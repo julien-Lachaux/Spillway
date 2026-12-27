@@ -16,7 +16,7 @@ mod declared;
 mod down;
 mod events;
 pub(crate) mod exec;
-mod git;
+pub mod git;
 mod project;
 mod provider;
 mod read;

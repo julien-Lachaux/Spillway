@@ -63,20 +63,20 @@ impl IsolationRequired {
 
     /// Why an agent of `project` in the standard mode is refused, and what to do about it.
     pub fn refusal(self, project: &str) -> String {
-        let why = match self {
+        let isolate = "set `agents.isolation` in .spillway/project.toml (`spillway project mode \
+                       <owner/repo> sandbox`) and merge the change into the base branch";
+        match self {
             Self::Always => format!(
-                "{project} is marked untrusted on this environment (SPILLWAY_UNTRUSTED_PROJECTS)"
+                "{project} is not trusted on this environment: its agents must run in a sandbox or \
+                 a container. To go on, {isolate}. If you trust its code, the operator can add the \
+                 repository to SPILLWAY_TRUSTED_REPOS in the settings of the environment instead"
             ),
             _ => format!(
                 "{project} has a task at the level the operator validates, on an environment that \
-                 is shared with other projects or roles"
+                 is shared with other projects or roles: the agent must run in a sandbox or a \
+                 container. To go on, {isolate}"
             ),
-        };
-        format!(
-            "{why}: the agent must run in a sandbox or a container. Set `agents.isolation` in \
-             .spillway/project.toml (`spillway project mode <owner/repo> sandbox`), merge the \
-             change into the base branch, then try again"
-        )
+        }
     }
 }
 

@@ -367,17 +367,21 @@ pub async fn isolation(
 }
 
 /// Refuse an agent of the shared account where the operator requires a sandbox or a container.
-fn may_share_the_account(
+async fn may_share_the_account(
     context: &Context<'_>,
-    project: &str,
+    project: &project::Project,
     top_level: bool,
 ) -> Result<(), ContractError> {
-    let required = projects::isolation_required(&context.settings, &context.root, project);
+    let git = Git::new(context.machine)?;
+    let repository = git.repository(&project.repo).await?;
+    let settings = &context.settings;
+    let required = projects::isolation_required(settings, &context.root, repository.as_deref());
     if !required.applies(top_level) {
         return Ok(());
     }
+    let name = repository.as_deref().unwrap_or(&project.name);
     Err(
-        ContractError::new(ErrorCode::NotPermitted, required.refusal(project))
+        ContractError::new(ErrorCode::NotPermitted, required.refusal(name))
             .detail("reason", "isolation_required"),
     )
 }
@@ -513,7 +517,7 @@ pub async fn start(
     let isolation = isolation(context, &record).await?;
     match &isolation {
         None => {
-            may_share_the_account(context, &project.name, asked.top_level)?;
+            may_share_the_account(context, &project, asked.top_level).await?;
             provider::program(context.machine, &configured.command[0]).ok_or_else(unusable)?;
         }
         Some(isolation) => {

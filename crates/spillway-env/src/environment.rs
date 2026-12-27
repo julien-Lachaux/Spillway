@@ -11,8 +11,10 @@ use spillway_common::environment::{
 use spillway_engine::{clean_text, ContainerEngine, EngineCheck, EngineError};
 
 use crate::machine::Machine;
+use crate::projects::Trust;
 use crate::sandbox::{sandbox, Sandbox, Tools};
 use crate::settings::{self, Settings, Source};
+use crate::workspaces::git::Git;
 use crate::workspaces::{approval, route};
 use crate::{identity, linux, process, projects, requests, runs};
 
@@ -236,21 +238,26 @@ async fn check_isolation(machine: &Machine, settings: &Settings, root: &Path) ->
         }
         faults.extend(Tools::load(machine, settings.kind, root).err());
     }
-    let exposed = projects::untrusted_without_isolation(settings, root);
-    if !exposed.is_empty() {
+    let trust = match Git::new(machine) {
+        Ok(git) => projects::trust(settings, root, &git).await,
+        Err(why) => {
+            faults.push(why.message);
+            Trust::default()
+        }
+    };
+    if !trust.without_agents.is_empty() {
         faults.push(format!(
-            "marked untrusted ({}) and without agents until they are in a sandbox or a container: {}",
-            settings::UNTRUSTED_PROJECTS,
-            exposed.join(", ")
+            "no agent runs for these until they are in a sandbox or a container, or trusted ({}): {}",
+            settings::TRUSTED_REPOS,
+            trust.without_agents.join(", ")
         ));
     }
     let ok = faults.is_empty() && !modes.mixed();
-    // Not a fault: a project is best marked before it is cloned.
-    let absent = projects::untrusted_and_absent(settings, root);
-    if !absent.is_empty() {
+    // Not a fault: a repository may be trusted before it is cloned.
+    if !trust.absent.is_empty() {
         faults.push(format!(
-            "marked untrusted but not on this environment: {}",
-            absent.join(", ")
+            "trusted but not on this environment: {}",
+            trust.absent.join(", ")
         ));
     }
     faults.push(modes.message());

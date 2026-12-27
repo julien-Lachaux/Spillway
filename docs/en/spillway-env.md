@@ -359,17 +359,18 @@ agent of the shared account can reach every worktree.
 
 **When isolation is required.** `agent start` answers `not_permitted` for a `standard` agent:
 
-- of a project listed in `SPILLWAY_UNTRUSTED_PROJECTS`: names separated by commas, without their group.
-  With an invalid value, every project is untrusted;
+- of a repository the operator does not trust. **None is trusted by default**: add those you trust to
+  `SPILLWAY_TRUSTED_REPOS` in the settings of the environment, as `github.com/acme/demo-site`, separated by
+  commas. The origin of the clone tells which repository it is. An invalid list trusts nothing;
 - of a task at the highest level of the matrix (`--top-level`, which the orchestrator passes), when the
   environment is shared: a workstation, several projects, or roles other than `dev` alone. Declare
   `SPILLWAY_ROLES=dev` on an environment that serves one project.
 
 To go on, put the project in a sandbox or a container ([`spillway project mode`](projects.md#agent-mode))
-and merge the pull request. `repo list --json` gives the rule per project (`isolation_required`: `never`,
-`top_level`, `always`), and the `isolation` check fails while an untrusted project is `standard`. It also
-names the listed projects that are not on the environment. The `settings` check fails on a misspelt
-`SPILLWAY_` name.
+and merge the pull request, or trust the repository if only its trust is missing. `repo list --json` gives
+the rule per project (`isolation_required`: `never`, `top_level`, `always`). The `isolation` check fails
+while an untrusted project is `standard`, and names the trusted repositories that are not on the
+environment. The `settings` check fails on a misspelt `SPILLWAY_` name.
 
 **Providers** are configured by the operator in `providers.toml`, beside the settings file
 (`/etc/spillway/providers.toml`, root's, on a remote environment; `~/.config/spillway/` on a
@@ -1004,7 +1005,7 @@ do not replace them.
 | `SPILLWAY_ROOT` | `~/spillway` | folder of the projects |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | network shared with the proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | local only: port of the proxy, in the URLs |
-| `SPILLWAY_UNTRUSTED_PROJECTS` | none | projects whose agents run only in a sandbox or a container, by name, comma-separated ([when isolation is required](#agents)) |
+| `SPILLWAY_TRUSTED_REPOS` | none | repositories whose agents may run in the `standard` mode, as `github.com/owner/repo`, comma-separated ([when isolation is required](#agents)) |
 | `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limits of the container or the sandbox of an isolated agent |
 | `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | ceiling of all the containers of an isolated workspace together |
 | `SPILLWAY_GATEWAY_IMAGE` | a `distroless/cc` image | image of the gateway of isolated agents, pinned by digest; the message of `agent start` names the default one |

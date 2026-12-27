@@ -131,6 +131,9 @@ dans un clone temporaire et poussée avec votre propre accès Git. `--image` est
 agents, toujours épinglée par empreinte ; elle peut être omise quand la définition en a une, et y reste
 quand on revient à `standard`. Une seule pull request de ce type peut être ouverte à la fois.
 
+En mode `standard`, aucun agent ne tourne tant que l'opérateur n'a pas déclaré le dépôt fiable sur l'environnement
+([quand l'isolation est exigée](spillway-env.md#agents)).
+
 En mode `sandbox`, les agents utilisent les programmes de l'environnement, confinés
 ([ce que l'opérateur prépare](spillway-env.md#agents-dans-un-sandbox)) ; aucune image n'est nécessaire.
 
@@ -148,4 +151,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: 6012272483d8f198e989bd9865b901076d94630c -->
+<!-- translates: de8e9a18f7a88bb10d997173e7e3f03976372e5f -->

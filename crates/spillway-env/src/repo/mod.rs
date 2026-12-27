@@ -425,7 +425,7 @@ impl Context<'_> {
             isolation_required: Some(projects::isolation_required(
                 self.settings,
                 &self.root,
-                &project.name,
+                url::identity(&source.web_url()).as_deref(),
             )),
         }
     }

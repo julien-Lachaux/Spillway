@@ -331,17 +331,18 @@ projets `standard` côtoient des projets isolés : un agent du compte partagé p
 
 **Quand l'isolation est exigée.** `agent start` répond `not_permitted` pour un agent `standard` :
 
-- d'un projet listé dans `SPILLWAY_UNTRUSTED_PROJECTS` : des noms séparés par des virgules, sans leur groupe. Avec une
-  valeur invalide, aucun projet n'est de confiance ;
+- d'un dépôt auquel l'opérateur ne fait pas confiance. **Aucun n'est fiable par défaut** : ajoutez ceux qui le sont à
+  `SPILLWAY_TRUSTED_REPOS` dans les réglages de l'environnement, sous la forme `github.com/acme/demo-site`, séparés par des
+  virgules. L'origine du clone dit de quel dépôt il s'agit. Avec une liste invalide, aucun dépôt n'est fiable ;
 - d'une tâche au niveau le plus haut de la matrice (`--top-level`, que passe l'orchestrateur), quand l'environnement est
   partagé : un poste, plusieurs projets, ou d'autres rôles que `dev` seul. Déclarez `SPILLWAY_ROLES=dev` sur un
   environnement qui ne sert qu'un projet.
 
 Pour continuer, mettez le projet dans un sandbox ou un conteneur ([`spillway project mode`](projects.md#mode-des-agents)) et
-fusionnez la pull request. `repo list --json` donne la règle de chaque projet (`isolation_required` : `never`, `top_level`,
-`always`), et la vérification `isolation` échoue tant qu'un projet qui n'est pas de confiance est en `standard`. Elle nomme
-aussi les projets listés qui ne sont pas sur l'environnement. La vérification `settings` échoue sur un nom en `SPILLWAY_` mal
-orthographié.
+fusionnez la pull request, ou déclarez le dépôt fiable si c'est tout ce qui manque. `repo list --json` donne la règle de chaque
+projet (`isolation_required` : `never`, `top_level`, `always`). La vérification `isolation` échoue tant qu'un projet non fiable
+est en `standard`, et nomme les dépôts fiables qui ne sont pas sur l'environnement. La vérification `settings` échoue sur un nom
+en `SPILLWAY_` mal orthographié.
 
 **Les fournisseurs** sont configurés par l'opérateur dans `providers.toml`, à côté du fichier de réglages
 (`/etc/spillway/providers.toml`, à root, sur un environnement distant ; `~/.config/spillway/` sur un environnement local) :
@@ -930,7 +931,7 @@ l'appelant ne les remplacent pas.
 | `SPILLWAY_ROOT` | `~/spillway` | dossier des projets |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | réseau partagé avec le proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | en local seulement : port du proxy, dans les URL |
-| `SPILLWAY_UNTRUSTED_PROJECTS` | aucun | projets dont les agents ne tournent que dans un sandbox ou un conteneur, par nom, séparés par des virgules ([quand l'isolation est exigée](#agents)) |
+| `SPILLWAY_TRUSTED_REPOS` | aucun | dépôts dont les agents peuvent tourner en mode `standard`, sous la forme `github.com/owner/repo`, séparés par des virgules ([quand l'isolation est exigée](#agents)) |
 | `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limites du conteneur ou du sandbox d'un agent isolé |
 | `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | plafond de tous les conteneurs d'un atelier isolé, ensemble |
 | `SPILLWAY_GATEWAY_IMAGE` | une image `distroless/cc` | image de la passerelle des agents isolés, épinglée par empreinte ; le message d'`agent start` nomme celle par défaut |
@@ -950,4 +951,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: 9a99e6909beed060b33d32395147dc4130cd72db -->
+<!-- translates: a51260fe01110eb19ef30037da437eedfd8bc76f -->

@@ -37,14 +37,14 @@ impl Definition {
     }
 
     /// Why no agent of the project may start there, asked before anything is recorded:
-    /// `spillway-env` refuses it too. An environment that does not tell counts as a shared one.
+    /// `spillway-env` refuses it too. An environment that does not tell trusts nothing.
     pub fn exposed(
         &self,
         project: &str,
         required: Option<IsolationRequired>,
         top_level: bool,
     ) -> Option<String> {
-        let required = required.unwrap_or(IsolationRequired::TopLevel);
+        let required = required.unwrap_or(IsolationRequired::Always);
         (!self.isolated && required.applies(top_level)).then(|| required.refusal(project))
     }
 }

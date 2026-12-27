@@ -590,7 +590,7 @@ fn an_untrusted_project_gets_agents_only_in_a_sandbox_or_a_container() {
         (State::Waiting, Some(WaitingReason::Operator))
     );
     let said = &task.log.last().unwrap().message;
-    assert!(said.contains("untrusted") && said.contains("agents.isolation"));
+    assert!(said.contains("not trusted") && said.contains("agents.isolation"));
     // Nothing was made there, and no attempt is lost.
     assert!(task.attempts.is_empty() && w.events().is_empty());
     assert!(w.fake.called("workspace.up").is_empty());
@@ -611,8 +611,8 @@ fn an_untrusted_project_gets_agents_only_in_a_sandbox_or_a_container() {
 
 #[test]
 fn a_top_level_task_goes_where_it_shares_nothing_or_is_isolated() {
-    // `None`: an environment that does not tell counts as shared.
-    for first in [Some("top_level"), None] {
+    // `None`: an environment that does not tell trusts nothing.
+    for (first, takes) in [(Some("top_level"), "one"), (None, "two")] {
         let w = World::new();
         w.fake.change("one", |m| m.isolation = first);
         let (low, high) = (w.add(1, 1), w.add(2, 2));
@@ -620,11 +620,12 @@ fn a_top_level_task_goes_where_it_shares_nothing_or_is_isolated() {
         w.request("task.approve", approve).unwrap();
         w.tick();
         w.tick();
-        assert_eq!(w.task(&low).environment, "one");
+        assert_eq!(w.task(&low).environment, takes);
         assert_eq!(w.task(&high).environment, "two");
         let starts = w.fake.called("agent.start");
-        let start = starts.iter().find(|(on, _)| on == "two").unwrap();
-        assert_eq!(start.1["top_level"], true);
+        assert!(starts
+            .iter()
+            .any(|(on, args)| on == "two" && args["top_level"] == true));
     }
 }
 
@@ -679,7 +680,7 @@ fn a_review_waits_too_when_the_project_becomes_untrusted() {
     assert_eq!(w.fake.called("agent.start").len(), starts);
     let task = w.task(&id);
     assert_eq!(task.state, State::Review);
-    assert!(task.log.last().unwrap().message.contains("untrusted"));
+    assert!(task.log.last().unwrap().message.contains("not trusted"));
 }
 
 #[test]

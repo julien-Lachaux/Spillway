@@ -12,6 +12,7 @@ use spillway_common::repository::IsolationRequired;
 
 use crate::machine::{read_bounded, Machine};
 use crate::settings::Settings;
+use crate::workspaces::git::Git;
 
 const MAX_DEFINITION_BYTES: u64 = 64 * 1024;
 /// Entries looked at in one folder.
@@ -180,9 +181,13 @@ pub fn is_shared(settings: &Settings, root: &Path) -> bool {
         || repos(root).len() != 1
 }
 
-/// Which agents of `project`, a name without its group, run only in a sandbox or a container.
-pub fn isolation_required(settings: &Settings, root: &Path, project: &str) -> IsolationRequired {
-    if settings.is_untrusted(project) {
+/// Which agents of a repository, given by its identity, run only in a sandbox or a container.
+pub fn isolation_required(
+    settings: &Settings,
+    root: &Path,
+    repository: Option<&str>,
+) -> IsolationRequired {
+    if !settings.trusts(repository) {
         IsolationRequired::Always
     } else if is_shared(settings, root) {
         IsolationRequired::TopLevel
@@ -191,30 +196,32 @@ pub fn isolation_required(settings: &Settings, root: &Path, project: &str) -> Is
     }
 }
 
-/// The projects marked untrusted whose agents are not isolated: they get none.
-pub fn untrusted_without_isolation(settings: &Settings, root: &Path) -> Vec<String> {
-    let mut found: Vec<String> = repos(root)
-        .iter()
-        .filter(|repo| !matches!(mode_of(repo), Some(Mode::Sandbox | Mode::Container)))
-        .filter_map(|repo| name_of(repo))
-        .filter(|name| settings.is_untrusted(name))
-        .collect();
-    found.sort();
-    found
+/// How the clones of an environment stand with the list of the operator.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Trust {
+    /// The projects without agents: untrusted, and in the standard mode.
+    pub without_agents: Vec<String>,
+    /// The trusted repositories that are not there: to clone, or misspelt.
+    pub absent: Vec<String>,
 }
 
-/// The projects marked untrusted that are not there: to clone, or misspelt.
-pub fn untrusted_and_absent(settings: &Settings, root: &Path) -> Vec<String> {
-    let there: Vec<String> = repos(root)
-        .iter()
-        .filter_map(|repo| name_of(repo))
-        .collect();
-    settings
-        .untrusted()
-        .into_iter()
-        .filter(|name| !there.iter().any(|n| n.eq_ignore_ascii_case(name)))
-        .map(String::from)
-        .collect()
+pub async fn trust(settings: &Settings, root: &Path, git: &Git<'_>) -> Trust {
+    let mut found = Trust::default();
+    let mut there = Vec::new();
+    for repo in repos(root) {
+        let repository = git.repository(&repo).await.ok().flatten();
+        let isolated = matches!(mode_of(&repo), Some(Mode::Sandbox | Mode::Container));
+        if !isolated && !settings.trusts(repository.as_deref()) {
+            let name = repository.clone().or_else(|| name_of(&repo));
+            found.without_agents.extend(name);
+        }
+        there.extend(repository);
+    }
+    found.without_agents.sort();
+    let absent = |name: &&str| !there.iter().any(|t| t.eq_ignore_ascii_case(name));
+    let listed = settings.trusted().into_iter();
+    found.absent = listed.filter(absent).map(String::from).collect();
+    found
 }
 
 /// The name of a project, without its group, from its clone.
@@ -326,37 +333,43 @@ mod tests {
         std::fs::write(root.join("group/.spillway-group"), "").unwrap();
         let required = |kind, text: &str| {
             let settings = Settings::parse(kind, "/conf".into(), text);
-            isolation_required(&settings, root, "demo")
+            isolation_required(&settings, root, Some("github.com/acme/demo"))
         };
         let (remote, local) = (Kind::Remote, Kind::Local);
-        let dev = "SPILLWAY_ROLES=dev\n";
+        let trusted = "SPILLWAY_TRUSTED_REPOS=gitlab.com/a/b/c, github.com/Acme/demo\n";
+        let dev = &format!("SPILLWAY_ROLES=dev\n{trusted}");
         // Its only project, on a machine that does nothing else.
         assert_eq!(required(remote, dev), IsolationRequired::Never);
         for (kind, text) in [
             (local, dev),
-            (remote, "SPILLWAY_ROLES=dev,runner\n"),
-            (remote, "SPILLWAY_ROLES=what\n"),
+            (remote, &format!("SPILLWAY_ROLES=dev,runner\n{trusted}")),
+            (remote, &format!("SPILLWAY_ROLES=what\n{trusted}")),
         ] {
             assert_eq!(required(kind, text), IsolationRequired::TopLevel, "{text}");
         }
-        // Marked by name, whatever its group; a list that cannot be read trusts nothing.
-        for list in ["demo", "other, Demo", "group/demo", "demo;x", ","] {
-            let text = format!("{dev}SPILLWAY_UNTRUSTED_PROJECTS={list}\n");
+        // Trusted by its repository only; a list that cannot be read trusts nothing.
+        for list in [
+            "github.com/acme/other",
+            "gitlab.com/acme/demo",
+            "demo",
+            "acme/demo",
+            "github.com/acme/*",
+            "github.com/acme/demo, what",
+            "https://github.com/acme/demo",
+            ",",
+        ] {
+            let text = format!("SPILLWAY_ROLES=dev\nSPILLWAY_TRUSTED_REPOS={list}\n");
             assert_eq!(required(remote, &text), IsolationRequired::Always, "{list}");
         }
-        let other = format!("{dev}SPILLWAY_UNTRUSTED_PROJECTS=demo-2\n");
-        assert_eq!(required(remote, &other), IsolationRequired::Never);
+        let silent = "SPILLWAY_ROLES=dev\n";
+        assert_eq!(required(remote, silent), IsolationRequired::Always);
+        // A clone that does not tell its repository.
+        let settings = Settings::parse(remote, "/conf".into(), dev);
+        let unknown = isolation_required(&settings, root, None);
+        assert_eq!(unknown, IsolationRequired::Always);
         // A second project shares the machine.
         project(root, "two", Some(CONTAINER));
         assert_eq!(required(remote, dev), IsolationRequired::TopLevel);
-
-        let all = Settings::parse(
-            remote,
-            "/conf".into(),
-            "SPILLWAY_UNTRUSTED_PROJECTS=demo,two,absent\n",
-        );
-        assert_eq!(untrusted_without_isolation(&all, root), ["demo"]);
-        assert_eq!(untrusted_and_absent(&all, root), ["absent"]);
     }
 
     #[test]

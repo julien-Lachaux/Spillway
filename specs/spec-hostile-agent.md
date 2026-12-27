@@ -113,13 +113,14 @@ An agent in the `standard` mode is refused in two cases. The environment decides
 | the project is **untrusted** | every agent |
 | the environment is **shared** | the agents of a task at the top level |
 
-- **Untrusted**: the operator says so on each environment, in `SPILLWAY_UNTRUSTED_PROJECTS`: names of
-  projects, comma-separated, without their group, so that moving a project does not make it trusted.
-  Case is ignored. A repository cannot say that it is trusted. If the value is invalid, every project
-  is untrusted.
+- **Untrusted**: every repository, until the operator trusts it on that environment, by adding it to
+  `SPILLWAY_TRUSTED_REPOS`: `github.com/owner/repo`, comma-separated, without wildcard. The repository is
+  trusted, not a folder: another one cloned under the same name is not. It is read from the origin of the
+  clone, and case is ignored. A repository cannot say that it is trusted. An invalid list trusts nothing,
+  and a clone whose origin does not tell is untrusted.
 - **Shared**: agents of the agent account could reach more than their project. That is an environment
   with several projects, with another role than `dev`, or on a workstation. One whose roles are not
-  declared or not valid is shared, and so is one that does not tell.
+  declared or not valid is shared.
 - **Top level**: the highest level of the matrix (level 5), the one the operator validates. A task is
   at it when it asks for it, or once an attempt is made with a model of that level. Its reviews are
   too.
@@ -131,16 +132,21 @@ starts by hand without it is refused for an untrusted project only. The mode mus
 definition, as for any agent: at the base branch or in the worktree.
 
 The orchestrator applies the same rule **before** it takes a place. It tries the next environment of the
-project; if none is left, the task waits for the operator with the message, and loses no attempt.
+project; if none is left, the task waits for the operator with the message, and loses no attempt. An
+environment that does not give the rule trusts nothing.
 A review waits in the same way. The rule comes in addition to the one on environments that are
 `orchestrator` and `dev`.
 
 `environment check` (`isolation`) fails while an untrusted project is in the standard mode, and names
-those listed that are not on the environment. Its `settings` entry fails on a `SPILLWAY_` name that
-nothing reads: a misspelt setting would protect nothing.
+the trusted repositories that are not on the environment. Its `settings` entry fails on a `SPILLWAY_` name
+that nothing reads.
 
 `top_level` is sent only to an environment that gives `isolation_required`: an older `spillway-env`
 refuses an argument it does not know.
+
+The settings file belongs to root on a remote environment. On a workstation it belongs to the account the
+agents share: the list is then a reminder, as approvals are, and not a control over a standard agent
+already running there.
 
 Not covered: an agent somebody runs in a terminal without `spillway-env`; `workspace.up`, tests and
 rules, which run commands the operator approved; a standard project beside an isolated one, still a
@@ -312,7 +318,9 @@ signing of commits and releases.
    modes: standard (default), sandbox, container.
 9. Points 1 to 3 first, required before any unattended run of the orchestrator; then the sandbox and
    container modes, one of which is required for an untrusted repository or a level 5 task on a
-   shared machine ([definitions](#when-isolation-is-required)).
+   shared machine ([definitions](#when-isolation-is-required)). Added on 2026-12-27: a repository is
+   untrusted until the operator says otherwise; a machine is shared when it has several projects or more
+   than the role `dev`, workstation included.
 
 Added the same day, for point 2: approving from the desktop application asks for the operator key's
 passphrase once per batch; an option uses `ssh-agent` instead, with a warning.

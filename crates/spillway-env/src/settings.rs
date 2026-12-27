@@ -12,6 +12,7 @@ use spillway_common::operator::{is_account_name, may_exist};
 use spillway_engine::{ImageRef, NetworkName};
 
 use crate::machine::{read_bounded, Machine};
+use crate::repo::url::identity;
 
 const REMOTE_FILE: &str = "etc/spillway/environment.conf";
 const LOCAL_FILE: &str = ".config/spillway/environment.conf";
@@ -52,8 +53,9 @@ pub const AGENT_MEMORY: &str = "SPILLWAY_AGENT_CONTAINER_MEMORY";
 pub const AGENT_PIDS: &str = "SPILLWAY_AGENT_CONTAINER_PIDS";
 pub const GATEWAY_IMAGE: &str = "SPILLWAY_GATEWAY_IMAGE";
 
-/// Projects whose code the operator does not trust, by name, comma-separated.
-pub const UNTRUSTED_PROJECTS: &str = "SPILLWAY_UNTRUSTED_PROJECTS";
+/// Repositories whose agents may share the agent account, as `github.com/owner/repo`,
+/// comma-separated. Any other is untrusted.
+pub const TRUSTED_REPOS: &str = "SPILLWAY_TRUSTED_REPOS";
 
 /// CPUs and memory of all the containers of an isolated workspace together.
 pub const WORKSPACE_CPUS: &str = "SPILLWAY_WORKSPACE_CPUS";
@@ -116,7 +118,7 @@ const KEYS: &[Key] = &[
         Some("WORKSPACE_CONTAINER_PIDS"),
         |v| is_count(v) && v.parse() != Ok(0u32),
     ),
-    key(UNTRUSTED_PROJECTS, None, |v| names(v).all(is_project_name)),
+    key(TRUSTED_REPOS, None, |v| names(v).all(is_repository)),
     key(AGENT_CPUS, None, is_cpus),
     key(WORKSPACE_CPUS, None, is_cpus),
     key(WORKSPACE_MEMORY, None, is_memory),
@@ -319,18 +321,16 @@ impl Settings {
         self.roles().is_none_or(|roles| roles.contains(&role))
     }
 
-    /// Whether the operator marked the project untrusted. The group it is in does not matter: moving
-    /// a project must not make it trusted. A list that cannot be read trusts nothing.
-    pub fn is_untrusted(&self, project: &str) -> bool {
-        self.is_invalid(UNTRUSTED_PROJECTS)
-            || self
-                .get(UNTRUSTED_PROJECTS)
-                .is_some_and(|list| names(list).any(|name| name.eq_ignore_ascii_case(project)))
+    /// Whether the operator trusts the repository, given by its [`identity`]. It is the repository
+    /// that is trusted, not a folder: another one cloned under the same name is not. A list that
+    /// cannot be read trusts nothing, and so does a clone whose repository cannot be told.
+    pub fn trusts(&self, repository: Option<&str>) -> bool {
+        repository.is_some_and(|repo| self.trusted().iter().any(|t| t.eq_ignore_ascii_case(repo)))
     }
 
-    /// The projects of the list, as written; none when it cannot be read.
-    pub fn untrusted(&self) -> Vec<&str> {
-        self.get(UNTRUSTED_PROJECTS)
+    /// The repositories of the list, as written; none when it cannot be read.
+    pub fn trusted(&self) -> Vec<&str> {
+        self.get(TRUSTED_REPOS)
             .map_or_else(Vec::new, |list| names(list).collect())
     }
 
@@ -523,10 +523,9 @@ fn parse_auto_update(value: &str) -> Option<AutoUpdate> {
     AutoUpdate::ALL.into_iter().find(|m| m.as_str() == value)
 }
 
-/// The folder of a project, without its group.
-fn is_project_name(name: &str) -> bool {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
-    (1..=128).contains(&name.len()) && name.chars().all(plain)
+/// `github.com/owner/repo`: what [`identity`] gives, in any case.
+fn is_repository(text: &str) -> bool {
+    identity(&format!("https://{text}")).is_some_and(|id| id == text.to_ascii_lowercase())
 }
 
 fn names(list: &str) -> impl Iterator<Item = &str> {

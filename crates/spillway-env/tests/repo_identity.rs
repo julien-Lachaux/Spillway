@@ -398,10 +398,13 @@ fn clone_then_list_and_check() {
         json!({"fingerprint": cloned["key"]["fingerprint"]})
     );
     // Which of its agents must be isolated follows the settings.
-    assert_eq!(listed["isolation_required"], "top_level");
+    assert_eq!(listed["isolation_required"], "always");
     for (more, required) in [
-        ("SPILLWAY_ROLES=dev", "never"),
-        ("SPILLWAY_UNTRUSTED_PROJECTS=demo", "always"),
+        ("SPILLWAY_TRUSTED_REPOS=github.com/acme/demo", "top_level"),
+        (
+            "SPILLWAY_ROLES=dev\nSPILLWAY_TRUSTED_REPOS=github.com/acme/demo",
+            "never",
+        ),
     ] {
         m.write(SETTINGS_FILE, &format!("{SETTINGS}{more}\n"));
         let listed = data(&m.call("repo.list", json!({})));
