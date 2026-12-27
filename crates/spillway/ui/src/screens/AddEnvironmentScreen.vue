@@ -6,13 +6,17 @@ import { nextTick, reactive, ref, useId, useTemplateRef, watch } from "vue";
 import { usePerform } from "../actions";
 import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
+import CheckBox from "../components/CheckBox.vue";
+import ChoiceCard from "../components/ChoiceCard.vue";
 import DialogAction from "../components/DialogAction.vue";
 import type { DataClient } from "../data/client";
 import type { OfferedEnvironment, Role } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { href } from "../route";
 import { envSettingsText, formText as say, role, roleHelp, text } from "../strings";
+import FormField from "../components/FormField.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
+import TextInput from "../components/TextInput.vue";
 
 const props = defineProps<{ client: DataClient }>();
 
@@ -202,45 +206,48 @@ async function add(): Promise<void> {
     <!-- This computer is always there: only a server can be added. -->
     <fieldset class="choices">
       <legend class="visually-hidden">{{ say.kind }}</legend>
-      <label class="choice">
-        <input type="radio" :name="`${id}-kind`" disabled />
-        <span><strong>{{ say.localChoice }}</strong><span class="detail">{{ say.localExists }}</span></span>
-      </label>
-      <label class="choice">
-        <input type="radio" :name="`${id}-kind`" checked />
-        <span><strong>{{ say.sshChoice }}</strong><span class="detail">{{ say.sshAbout }}</span></span>
-      </label>
+      <ChoiceCard model-value="ssh" value="local" :name="`${id}-kind`" disabled>
+        <strong>{{ say.localChoice }}</strong>
+        <span class="detail">{{ say.localExists }}</span>
+      </ChoiceCard>
+      <ChoiceCard model-value="ssh" value="ssh" :name="`${id}-kind`">
+        <strong>{{ say.sshChoice }}</strong>
+        <span class="detail">{{ say.sshAbout }}</span>
+      </ChoiceCard>
     </fieldset>
 
-    <template v-for="field in (['name', 'address'] as const)" :key="field">
-      <label :for="`${id}-${field}`">{{ say[field] }}</label>
-      <input
-        :id="`${id}-${field}`"
-        v-model.trim="form[field]"
-        type="text"
-        required
-        :maxlength="field === 'name' ? 63 : 255"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
-        :aria-invalid="refusal(field) !== null"
-        :aria-describedby="describedBy(field)"
-      />
-      <div v-if="refusal(field)" :id="`${id}-${field}-refused`" role="alert" class="reason">{{ failure!.text }}</div>
-      <p v-if="failure?.field === field && failure.detail"><TechnicalDetail :words="failure.detail" /></p>
-      <p :id="`${id}-${field}-hint`" class="detail">{{ field === "name" ? say.nameHint : say.addressHint }}</p>
-    </template>
+    <FormField
+      v-for="name in (['name', 'address'] as const)"
+      :id="`${id}-${name}`"
+      :key="name"
+      :label="say[name]"
+      :hint="name === 'name' ? say.nameHint : say.addressHint"
+      :error="refusal(name)?.text"
+    >
+      <template #default="field">
+        <TextInput
+          v-bind="field"
+          v-model.trim="form[name]"
+          required
+          :maxlength="name === 'name' ? 63 : 255"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+      </template>
+      <template v-if="failure?.detail" #error>
+        <p><TechnicalDetail :words="failure.detail" /></p>
+      </template>
+    </FormField>
 
     <fieldset :id="`${id}-roles`" class="choices" tabindex="-1" :aria-describedby="describedBy('roles')">
       <legend>{{ say.roles }}</legend>
-      <label v-for="name in ROLES" :key="name" class="check">
-        <input :id="`${id}-role-${name}`" v-model="form.roles" type="checkbox" :value="name" />
+      <CheckBox v-for="name in ROLES" :key="name" :id="`${id}-role-${name}`" v-model="form.roles" :value="name">
         <span><strong>{{ role[name] }}</strong> <span class="detail">{{ roleHelp[name] }}</span></span>
-      </label>
-      <label class="check">
-        <input type="checkbox" disabled />
+      </CheckBox>
+      <CheckBox disabled>
         <span><strong>{{ role.sensei }}</strong> <span class="detail">{{ say.senseiOnlyLocal }}</span></span>
-      </label>
+      </CheckBox>
       <p v-if="refusal('roles')" :id="`${id}-roles-refused`" role="alert" class="reason">{{ failure!.text }}</p>
       <p :id="`${id}-roles-hint`" class="detail">{{ say.rolesHint }}</p>
     </fieldset>
@@ -273,10 +280,9 @@ async function add(): Promise<void> {
       <p>{{ text.blockedAfter(offered.blocked) }}</p>
       <p>{{ say.rolesBlocked }}</p>
     </BaseBanner>
-    <label class="check">
-      <input v-model="confirmed" type="checkbox" />
+    <CheckBox v-model="confirmed">
       {{ text.confirmFingerprint }}
-    </label>
+    </CheckBox>
     <DialogAction>
       <BaseButton :unavailable="busy" @click="back">{{ say.back }}</BaseButton>
       <BaseButton type="submit" look="primary" :form="`${id}-add`" :unavailable="busy || !confirmed">{{ offered.blocked ? text.addAnyway : text.add }}</BaseButton>

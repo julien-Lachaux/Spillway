@@ -5,10 +5,13 @@ import { computed, nextTick, onMounted, reactive, ref, useId, useTemplateRef, wa
 
 import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
+import ChoiceCard from "../components/ChoiceCard.vue";
 import FailureNote from "../components/FailureNote.vue";
+import FormField from "../components/FormField.vue";
 import GithubRepositoryPicker from "../components/GithubRepositoryPicker.vue";
 import ProjectChecks from "../components/ProjectChecks.vue";
 import SelectBox from "../components/SelectBox.vue";
+import TextInput from "../components/TextInput.vue";
 import WorkstationKey, { type KeyTask } from "../components/WorkstationKey.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Owner, Wanted } from "../data/types";
@@ -153,34 +156,37 @@ onMounted(async () => {
     <h2 :id="`${id}-step`" ref="heading" tabindex="-1">{{ creates || step !== "what" ? say.step[step] : say.chooseRepository }}</h2>
 
     <template v-if="step === 'what' && creates">
-      <label :for="`${id}-name`">{{ say.name }}</label>
-      <input
-        :id="`${id}-name`"
-        ref="nameField"
-        v-model.trim="form.name"
-        type="text"
-        maxlength="100"
-        autocomplete="off"
-        spellcheck="false"
-        :aria-invalid="refused !== ''"
-        :aria-describedby="refused ? `${id}-refused ${id}-hint` : `${id}-hint`"
-      />
-      <p v-if="refused" :id="`${id}-refused`" role="alert" class="reason">{{ refused }}</p>
-      <p :id="`${id}-hint`" class="detail">{{ say.nameHint }}</p>
+      <FormField :label="say.name" :hint="say.nameHint" :error="refused" v-slot="field">
+        <TextInput
+          v-bind="field"
+          ref="nameField"
+          v-model.trim="form.name"
+          maxlength="100"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </FormField>
 
-      <label :for="`${id}-owner`">{{ say.owner }}</label>
-      <SelectBox
-        :id="`${id}-owner`"
-        v-model="form.owner"
-        :options="owners.map((o) => ({ value: o.account, label: say.ownerOption(o.account, o.organization) }))"
-      />
+      <FormField :label="say.owner" v-slot="field">
+        <SelectBox
+          v-bind="field"
+          v-model="form.owner"
+          :options="owners.map((o) => ({ value: o.account, label: say.ownerOption(o.account, o.organization) }))"
+        />
+      </FormField>
 
       <fieldset class="choices">
         <legend>{{ text.visibility }}</legend>
-        <label v-for="kind in (['private', 'public'] as const)" :key="kind" class="choice">
-          <input v-model="form.visibility" type="radio" :name="`${id}-visibility`" :value="kind" />
-          <span><strong>{{ say.visibility[kind].name }}</strong> <span class="detail">{{ say.visibility[kind].about }}</span></span>
-        </label>
+        <ChoiceCard
+          v-for="kind in (['private', 'public'] as const)"
+          :key="kind"
+          v-model="form.visibility"
+          :name="`${id}-visibility`"
+          :value="kind"
+        >
+          <strong>{{ say.visibility[kind].name }}</strong>
+          <span class="detail">{{ say.visibility[kind].about }}</span>
+        </ChoiceCard>
       </fieldset>
       <BaseBanner v-if="form.visibility === 'public'" severity="warning">
         <p>{{ say.publicWarning }}</p>
@@ -195,10 +201,17 @@ onMounted(async () => {
     <template v-else-if="step === 'where'">
       <p v-if="!creates" class="detail"><code>{{ form.repository }}</code></p>
       <fieldset class="choices" :aria-labelledby="`${id}-step`">
-        <label v-for="place in places" :key="place.name" class="choice">
-          <input v-model="form.environment" type="radio" :name="`${id}-environment`" :value="place.name" :disabled="place.blocked !== null" />
-          <span><strong>{{ place.name }}</strong> <span class="detail">{{ place.about }}</span></span>
-        </label>
+        <ChoiceCard
+          v-for="place in places"
+          :key="place.name"
+          v-model="form.environment"
+          :name="`${id}-environment`"
+          :value="place.name"
+          :disabled="place.blocked !== null"
+        >
+          <strong>{{ place.name }}</strong>
+          <span class="detail">{{ place.about }}</span>
+        </ChoiceCard>
       </fieldset>
       <p v-if="places.length === 0" class="detail">{{ text.noTarget }}</p>
       <p v-if="refused" role="alert" class="reason">{{ refused }}</p>

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
+import { computed, ref } from "vue";
 
 import type { Configuration, EnvironmentSnapshot, Settings } from "../data/types";
 import { hasRole } from "../model";
 import { configurationText, text } from "../strings";
+import FormField from "./FormField.vue";
 import SelectBox from "./SelectBox.vue";
 
 const props = defineProps<{
@@ -12,7 +13,6 @@ const props = defineProps<{
   save: (change: Partial<Settings>) => Promise<void>;
 }>();
 
-const id = useId();
 const said = ref("");
 const failed = ref(false);
 const chosen = computed(() => props.configuration.defaults ?? { orchestrator: "", execution: "" });
@@ -58,22 +58,22 @@ async function choose(key: "orchestrator" | "execution", value: string): Promise
 
 <template>
   <div class="form">
-    <label :for="`${id}-orchestrator`">{{ configurationText.newProjectOrchestrator }}</label>
-    <SelectBox
-      :id="`${id}-orchestrator`"
-      :model-value="chosen.orchestrator"
-      :options="orchestrators"
-      :aria-describedby="`${id}-orchestrator-hint`"
-      @update:model-value="choose('orchestrator', $event)"
-    />
-    <p :id="`${id}-orchestrator-hint`" class="detail">{{ configurationText.newProjectHint }}</p>
-    <label :for="`${id}-execution`">{{ configurationText.defaultExecution }}</label>
-    <SelectBox
-      :id="`${id}-execution`"
-      :model-value="chosen.execution"
-      :options="executions"
-      @update:model-value="choose('execution', $event)"
-    />
+    <FormField :label="configurationText.newProjectOrchestrator" :hint="configurationText.newProjectHint" v-slot="field">
+      <SelectBox
+        v-bind="field"
+        :model-value="chosen.orchestrator"
+        :options="orchestrators"
+        @update:model-value="choose('orchestrator', $event)"
+      />
+    </FormField>
+    <FormField :label="configurationText.defaultExecution" v-slot="field">
+      <SelectBox
+        v-bind="field"
+        :model-value="chosen.execution"
+        :options="executions"
+        @update:model-value="choose('execution', $event)"
+      />
+    </FormField>
     <p role="status" class="detail">{{ said }}</p>
     <p v-if="failed" role="alert">{{ text.saveFailed }}</p>
   </div>

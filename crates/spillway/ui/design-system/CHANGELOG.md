@@ -5,6 +5,14 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.4.0
+
+What a form is made of is a set of Vue components too.
+
+- Field 1.1.0: `FormField` links a label, a help and an error to its control; `TextInput`, `CheckBox` and `ChoiceCard` are every other control. The error is always written before the help.
+- Button 1.1.2: the fields of its question are those of the design system, drawn as before.
+- CommandPalette 1.0.1: its field is a `TextInput`, drawn as before.
+
 ## 1.3.0
 
 Cards, tiles and banners are Vue components too.

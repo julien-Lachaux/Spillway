@@ -4,7 +4,10 @@ import { computed, reactive, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
 import BaseButton from "../components/BaseButton.vue";
+import ChoiceCard from "../components/ChoiceCard.vue";
+import FormField from "../components/FormField.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
+import TextInput from "../components/TextInput.vue";
 import type { DataClient } from "../data/client";
 import type { GroupSaved, GroupValue, KnownGroup } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
@@ -96,57 +99,66 @@ async function submit(): Promise<void> {
     <p class="detail">{{ groupText.lead }}</p>
     <p v-if="made !== null" class="detail">{{ groupText.nameFixed(made) }}</p>
     <template v-else>
-      <label :for="`${id}-name`">{{ groupText.name }}</label>
-      <input
-        :id="`${id}-name`"
-        v-model="form.name"
-        type="text"
-        required
-        maxlength="100"
-        pattern="[a-z0-9][a-z0-9\-]*"
-        autocomplete="off"
-        spellcheck="false"
-        :placeholder="groupText.namePlaceholder"
-        :aria-invalid="taken || undefined"
-        :aria-describedby="`${id}-name-hint ${id}-name-error`"
-      />
-      <p :id="`${id}-name-hint`" class="detail">{{ groupText.nameHint }}</p>
-      <p :id="`${id}-name-error`" role="status" class="reason">{{ taken ? groupText.nameTaken : "" }}</p>
+      <FormField
+        :label="groupText.name"
+        :hint="groupText.nameHint"
+        live
+        :error="taken ? groupText.nameTaken : undefined"
+        v-slot="field"
+      >
+        <TextInput
+          v-bind="field"
+          v-model="form.name"
+          required
+          maxlength="100"
+          pattern="[a-z0-9][a-z0-9\-]*"
+          autocomplete="off"
+          spellcheck="false"
+          :placeholder="groupText.namePlaceholder"
+        />
+      </FormField>
     </template>
 
     <fieldset v-if="versions.length" class="choices">
       <legend>{{ groupText.chooseLegend }}</legend>
-      <label v-for="(one, index) in versions" :key="index" class="choice">
-        <input type="radio" :name="`${id}-version`" required :checked="chosen === index" @change="choose(index)" />
-        <span>
-          <strong>{{ one.description || groupText.noDescription }}</strong>
-          <span class="detail">
-            <code v-if="one.context">{{ repositoryName(one.context) }}</code>
-            <template v-else>{{ groupText.withoutContext }}</template>.
-            {{ groupText.heldBy(one.environments) }}
-          </span>
+      <ChoiceCard
+        v-for="(one, index) in versions"
+        :key="index"
+        :model-value="chosen"
+        :value="index"
+        :name="`${id}-version`"
+        required
+        @update:model-value="choose(index)"
+      >
+        <strong>{{ one.description || groupText.noDescription }}</strong>
+        <span class="detail">
+          <code v-if="one.context">{{ repositoryName(one.context) }}</code>
+          <template v-else>{{ groupText.withoutContext }}</template>.
+          {{ groupText.heldBy(one.environments) }}
         </span>
-      </label>
+      </ChoiceCard>
     </fieldset>
 
-    <label :for="`${id}-description`">{{ groupText.description }}</label>
-    <input :id="`${id}-description`" v-model="form.description" type="text" maxlength="500" autocomplete="off" :aria-describedby="`${id}-description-hint`" />
-    <p :id="`${id}-description-hint`" class="detail">{{ groupText.descriptionHint }}</p>
+    <FormField :label="groupText.description" :hint="groupText.descriptionHint" v-slot="field">
+      <TextInput v-bind="field" v-model="form.description" maxlength="500" autocomplete="off" />
+    </FormField>
 
-    <label :for="`${id}-context`">{{ groupText.contextField }}</label>
-    <input
-      :id="`${id}-context`"
-      v-model="form.context"
-      type="text"
-      maxlength="210"
-      autocomplete="off"
-      spellcheck="false"
-      :placeholder="groupText.contextPlaceholder"
-      :aria-invalid="wrongContext || undefined"
-      :aria-describedby="`${id}-context-hint ${id}-context-error`"
-    />
-    <p :id="`${id}-context-hint`" class="detail">{{ groupText.contextHint }}</p>
-    <p :id="`${id}-context-error`" role="status" class="reason">{{ wrongContext ? groupText.contextFormat : "" }}</p>
+    <FormField
+      :label="groupText.contextField"
+      :hint="groupText.contextHint"
+      live
+      :error="wrongContext ? groupText.contextFormat : undefined"
+      v-slot="field"
+    >
+      <TextInput
+        v-bind="field"
+        v-model="form.context"
+        maxlength="210"
+        autocomplete="off"
+        spellcheck="false"
+        :placeholder="groupText.contextPlaceholder"
+      />
+    </FormField>
 
     <p><BaseButton type="submit" look="primary" :unavailable="busy || taken || wrongContext || undecided">{{ made === null ? groupText.submitNew : groupText.submit }}</BaseButton></p>
     <p role="status" class="detail">{{ busy ? groupText.saving : "" }}</p>

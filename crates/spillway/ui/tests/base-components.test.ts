@@ -6,8 +6,12 @@ import { createApp, h, ref, type App, type Component } from "vue";
 import BaseBanner from "../src/components/BaseBanner.vue";
 import BaseButton from "../src/components/BaseButton.vue";
 import BaseCard from "../src/components/BaseCard.vue";
+import CheckBox from "../src/components/CheckBox.vue";
+import ChoiceCard from "../src/components/ChoiceCard.vue";
+import FormField from "../src/components/FormField.vue";
 import KpiTile from "../src/components/KpiTile.vue";
 import StatePill from "../src/components/StatePill.vue";
+import TextInput from "../src/components/TextInput.vue";
 import ToggleSwitch from "../src/components/ToggleSwitch.vue";
 import { axeViolations } from "./axe";
 
@@ -108,12 +112,120 @@ it("KpiTile says its label before its figure, and leads somewhere only with an a
   expect(screen.getByRole("link", { name: "Ateliers" }).getAttribute("href")).toBe("#/workspaces");
 });
 
+describe("FormField", () => {
+  const words = () => document.getElementById(screen.getByRole("textbox").getAttribute("aria-describedby")!.split(" ")[0]!);
+  function field(props: Record<string, unknown>, more: Record<string, () => string> = {}): void {
+    app = createApp({
+      render: () =>
+        h("main", [
+          h("h1", "Essai"),
+          h(FormField, { label: "Nom", ...props } as never, {
+            default: (given: object) => h(TextInput, { ...given, modelValue: "demo" }),
+            ...more,
+          }),
+        ]),
+    });
+    app.mount(document.body.appendChild(document.createElement("div")));
+  }
+
+  it("names its control, and links the help to it", async () => {
+    field({ hint: "En minuscules" });
+    const input = screen.getByRole("textbox", { name: "Nom" });
+    expect(input.hasAttribute("aria-invalid")).toBe(false);
+    expect(words()!.textContent).toBe("En minuscules");
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("says an error at once, links it first, and gives more about it", async () => {
+    field({ hint: "En minuscules", error: "Nom pris", describedby: "other", id: "name" }, { error: () => "Détail" });
+    const input = screen.getByRole("textbox", { name: "Nom" });
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toBe("name-error other name-hint");
+    expect(screen.getByRole("alert").id).toBe("name-error");
+    expect(screen.getByText(/Détail/)).toBeTruthy();
+  });
+
+  it("keeps the room of an error checked while typing, and says it politely", () => {
+    field({ live: true });
+    expect(screen.getByRole("status").textContent).toBe("");
+    app!.unmount();
+    field({ live: true, error: "Nom pris" });
+    expect(screen.getByRole("status").textContent).toBe("Nom pris");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(words()!.textContent).toBe("Nom pris");
+  });
+
+  it("leaves a quiet error to the control that takes the focus", () => {
+    field({ quiet: true, error: "Sans réponse" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(words()!.textContent).toBe("Sans réponse");
+  });
+});
+
+describe("the controls", () => {
+  const typed = ref<unknown>();
+  function control(component: Component, props: Record<string, unknown>, words?: string): void {
+    app = createApp({
+      setup: () => () =>
+        h(component, { ...props, modelValue: typed.value, "onUpdate:modelValue": (to: unknown) => (typed.value = to) }, () => words),
+    });
+    app.mount(document.body.appendChild(document.createElement("div")));
+  }
+
+  it("TextInput keeps the space being typed when what it gives is trimmed", () => {
+    typed.value = "";
+    control(TextInput, { "aria-label": "Nom", modelModifiers: { trim: true } });
+    const input = screen.getByRole<HTMLInputElement>("textbox");
+    input.focus();
+    fireEvent.input(input, { target: { value: "demo " } });
+    expect(typed.value).toBe("demo");
+    expect(input.value).toBe("demo ");
+  });
+
+  it("TextInput gives a number for a number, and takes several lines", () => {
+    typed.value = 1;
+    control(TextInput, { type: "number", "aria-label": "Limite" });
+    fireEvent.input(screen.getByRole("spinbutton"), { target: { value: "4" } });
+    expect(typed.value).toBe(4);
+    app!.unmount();
+    typed.value = "un";
+    control(TextInput, { multiline: true, rows: 3, "aria-label": "Idée" });
+    expect(screen.getByRole("textbox").tagName).toBe("TEXTAREA");
+    fireEvent.input(screen.getByRole("textbox"), { target: { value: "un\ndeux" } });
+    expect(typed.value).toBe("un\ndeux");
+  });
+
+  it("CheckBox is on or off, or one of a list", () => {
+    typed.value = false;
+    control(CheckBox, {}, "J’accepte");
+    fireEvent.click(screen.getByRole("checkbox", { name: "J’accepte" }));
+    expect(typed.value).toBe(true);
+    app!.unmount();
+    typed.value = ["dev"];
+    control(CheckBox, { value: "runner" }, "Runner");
+    expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(false);
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(typed.value).toEqual(["dev", "runner"]);
+  });
+
+  it("ChoiceCard is checked when it is the one chosen", () => {
+    typed.value = undefined;
+    control(ChoiceCard, { value: "private", name: "visibility" }, "Privé");
+    const radio = screen.getByRole<HTMLInputElement>("radio", { name: "Privé" });
+    expect(radio.checked).toBe(false);
+    fireEvent.click(radio);
+    expect(typed.value).toBe("private");
+  });
+});
+
 describe("the views use the components, not what they are made of", () => {
   // Where a component of the design system is made.
   const made: [string, RegExp, string[]][] = [
     ["<button>", /<button\b/, ["BaseButton", "SelectBox", "ToggleSwitch"]],
     ["a pill", /class="[^"]*\bbadge\b/, ["StatePill"]],
     ["a card, a tile or a banner", /class="([^"]* )?(card|tile|banner)[ "]/, ["BaseCard", "KpiTile", "BaseBanner"]],
+    // The rows of its table are the choices: neither a label beside them nor a frame.
+    ["a field", /<(label|input|textarea)\b/, ["FormField", "TextInput", "CheckBox", "ChoiceCard", "GithubRepositoryPicker"]],
     ["a button of Reka UI without BaseButton", /<(((Alert)?Dialog|Popover)(Trigger|Close|Cancel)|AlertDialogAction)\b(?!( v-else)? as-child)/, []],
   ];
   const views = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".vue"));

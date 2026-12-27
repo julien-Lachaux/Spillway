@@ -2,13 +2,16 @@
 import { computed, nextTick, reactive, ref, useId, watch } from "vue";
 
 import BaseButton from "../components/BaseButton.vue";
+import CheckBox from "../components/CheckBox.vue";
 import DialogAction from "../components/DialogAction.vue";
+import FormField from "../components/FormField.vue";
 import LevelApproval from "../components/LevelApproval.vue";
 import LevelModels from "../components/LevelModels.vue";
 import SelectBox from "../components/SelectBox.vue";
 import { usePerform } from "../actions";
 import { useSshAgent } from "../approvals";
 import FailureNote from "../components/FailureNote.vue";
+import TextInput from "../components/TextInput.vue";
 import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import values from "../data/task-values.json";
@@ -175,50 +178,59 @@ function leave(): void {
     <p class="detail">{{ formText.taskLead }}</p>
     <div class="two">
       <div class="field">
-        <label :for="`${id}-target`">{{ text.project }}</label>
-        <SelectBox
-          :id="`${id}-target`"
-          v-model="form.target"
-          :aria-invalid="!target"
-          :aria-describedby="target ? undefined : `${id}-target-gone`"
-          :options="targets.map((one) => ({ value: one.key, label: text.targetName(one.project, one.orchestrator) }))"
-        />
-        <p v-if="!target" :id="`${id}-target-gone`" role="alert" class="reason">{{ text.taskTargetGone }}</p>
+        <FormField :id="`${id}-target`" :label="text.project" :error="target ? undefined : text.taskTargetGone" v-slot="field">
+          <SelectBox
+            v-bind="field"
+            v-model="form.target"
+            :options="targets.map((one) => ({ value: one.key, label: text.targetName(one.project, one.orchestrator) }))"
+          />
+        </FormField>
       </div>
       <div class="field">
-        <label :for="`${id}-type`">{{ text.taskTypeLabel }}</label>
-        <SelectBox
-          :id="`${id}-type`"
-          v-model="form.type"
-          :options="values.types.map((type) => ({ value: type, label: taskType[type] ?? type }))"
-        />
+        <FormField :label="text.taskTypeLabel" v-slot="field">
+          <SelectBox
+            v-bind="field"
+            v-model="form.type"
+            :options="values.types.map((type) => ({ value: type, label: taskType[type] ?? type }))"
+          />
+        </FormField>
       </div>
     </div>
 
-    <label :for="`${id}-title`">{{ text.taskTitle }}</label>
-    <input :id="`${id}-title`" v-model="form.title" type="text" required maxlength="200" pattern=".*\S.*" :placeholder="formText.titlePlaceholder" />
+    <FormField :label="text.taskTitle" v-slot="field">
+      <TextInput v-bind="field" v-model="form.title" required maxlength="200" pattern=".*\S.*" :placeholder="formText.titlePlaceholder" />
+    </FormField>
 
-    <label :for="`${id}-instructions`">{{ text.instructions }}</label>
-    <textarea :id="`${id}-instructions`" v-model="form.instructions" rows="4" required maxlength="16000" :placeholder="formText.instructionsPlaceholder"></textarea>
+    <FormField :label="text.instructions" v-slot="field">
+      <TextInput
+        v-bind="field"
+        v-model="form.instructions"
+        multiline
+        rows="4"
+        required
+        maxlength="16000"
+        :placeholder="formText.instructionsPlaceholder"
+      />
+    </FormField>
 
     <div class="two">
       <div class="field">
-        <label :for="`${id}-level`">{{ text.level }}</label>
-        <SelectBox
-          :id="`${id}-level`"
-          v-model="form.level"
-          :aria-describedby="`${id}-level-hint`"
-          :options="levelName.map((label, index) => ({ value: index + 1, label }))"
-        />
-        <p :id="`${id}-level-hint`" class="detail">{{ text.levelHint }}</p>
+        <FormField :label="text.level" :hint="text.levelHint" v-slot="field">
+          <SelectBox
+            v-bind="field"
+            v-model="form.level"
+            :options="levelName.map((label, index) => ({ value: index + 1, label }))"
+          />
+        </FormField>
       </div>
       <div class="field">
-        <label :for="`${id}-agent`">{{ text.agent }}</label>
-        <SelectBox
-          :id="`${id}-agent`"
-          v-model="form.agent"
-          :options="values.agents.map((agent) => ({ value: agent, label: agent }))"
-        />
+        <FormField :label="text.agent" v-slot="field">
+          <SelectBox
+            v-bind="field"
+            v-model="form.agent"
+            :options="values.agents.map((agent) => ({ value: agent, label: agent }))"
+          />
+        </FormField>
       </div>
     </div>
 
@@ -226,10 +238,9 @@ function leave(): void {
       <p v-if="byDefault">{{ levelText.byDefault[byDefault](top) }}</p>
       <p v-else-if="picked >= top">{{ levelText.topWaits(top) }}</p>
       <p v-if="askable && remote && !repository" class="detail">{{ levelText.noRepository }}</p>
-      <label v-else-if="askable" class="check">
-        <input v-model="form.approveNow" type="checkbox" />
+      <CheckBox v-else-if="askable" v-model="form.approveNow">
         <span>{{ levelText.approveNow(top) }}</span>
-      </label>
+      </CheckBox>
       <LevelModels :matrix="matrix" :level="picked" :project="target.project" />
       <p class="detail">
         {{ levelText.picked }}
@@ -239,30 +250,38 @@ function leave(): void {
 
     <div class="two">
       <div class="field">
-        <label :for="`${id}-environment`">{{ text.executionEnvironment }}</label>
-        <SelectBox
-          :id="`${id}-environment`"
-          v-model="environment"
-          :aria-describedby="`${id}-environment-hint`"
-          :options="[{ value: '', label: text.automatic }, ...environments.map((name) => ({ value: name, label: name }))]"
-        />
-        <p :id="`${id}-environment-hint`" class="detail">{{ formText.environmentHint }}</p>
+        <FormField :label="text.executionEnvironment" :hint="formText.environmentHint" v-slot="field">
+          <SelectBox
+            v-bind="field"
+            v-model="environment"
+            :options="[{ value: '', label: text.automatic }, ...environments.map((name) => ({ value: name, label: name }))]"
+          />
+        </FormField>
       </div>
       <div class="field">
-        <label :for="`${id}-language`">{{ text.language }}</label>
-        <input :id="`${id}-language`" v-model="form.language" type="text" maxlength="32" />
+        <FormField :label="text.language" v-slot="field">
+          <TextInput v-bind="field" v-model="form.language" maxlength="32" />
+        </FormField>
       </div>
     </div>
 
     <div class="two">
       <div class="field">
-        <label :for="`${id}-card`">{{ formText.card }}</label>
-        <input :id="`${id}-card`" v-model="form.card" type="text" maxlength="200" autocomplete="off" spellcheck="false" :placeholder="formText.cardPlaceholder" :aria-describedby="`${id}-card-hint`" />
-        <p :id="`${id}-card-hint`" class="detail">{{ formText.cardHint }}</p>
+        <FormField :label="formText.card" :hint="formText.cardHint" v-slot="field">
+          <TextInput
+            v-bind="field"
+            v-model="form.card"
+            maxlength="200"
+            autocomplete="off"
+            spellcheck="false"
+            :placeholder="formText.cardPlaceholder"
+          />
+        </FormField>
       </div>
       <div v-if="form.card.trim()" class="field">
-        <label :for="`${id}-list`">{{ formText.cardList }}</label>
-        <input :id="`${id}-list`" v-model="form.list" type="text" required maxlength="200" pattern=".*\S.*" />
+        <FormField :label="formText.cardList" v-slot="field">
+          <TextInput v-bind="field" v-model="form.list" required maxlength="200" pattern=".*\S.*" />
+        </FormField>
       </div>
     </div>
 

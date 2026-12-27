@@ -5,6 +5,7 @@ import { actions, defaultKeys, keysOf, refusal, type Action, type OwnAction } fr
 import type { Screen } from "../route";
 import { settingsText, text } from "../strings";
 import BaseButton from "./BaseButton.vue";
+import TextInput from "./TextInput.vue";
 
 const props = defineProps<{
   chosen: Record<string, string>;
@@ -118,11 +119,10 @@ async function reset(): Promise<void> {
           <td>
             <span v-if="action.startsWith('go:')" class="prefix"><kbd>g</kbd> {{ text.then }}</span>
             <form v-if="editing === action" class="key-form" @submit.prevent="submit(action)" @keydown.esc.prevent.stop="close(action)">
-              <input
+              <TextInput
                 :id="`${id}-field`"
                 v-model="typed"
                 class="key"
-                type="text"
                 maxlength="1"
                 autocomplete="off"
                 :aria-label="text.keyFor(nameOf(action))"

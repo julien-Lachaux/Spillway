@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 
 import ApprovalSettings from "../components/ApprovalSettings.vue";
+import CheckBox from "../components/CheckBox.vue";
 import FontLicences from "../components/FontLicences.vue";
 import GithubSettings from "../components/GithubSettings.vue";
 import KeyEditor from "../components/KeyEditor.vue";
@@ -113,10 +114,7 @@ const shown = computed(() => items.find((i) => i === props.item) ?? "github");
       <section v-if="shown === 'shortcuts'" aria-labelledby="configuration-shortcuts">
         <h2 id="configuration-shortcuts" tabindex="-1">{{ text.shortcutsTitle }}</h2>
         <p>
-          <label>
-            <input type="checkbox" :checked="configuration.shortcuts_enabled" @change="toggle" />
-            {{ text.shortcutsEnabled }}
-          </label>
+          <CheckBox :model-value="configuration.shortcuts_enabled" @change="toggle">{{ text.shortcutsEnabled }}</CheckBox>
         </p>
         <p v-if="failed" role="alert">{{ text.saveFailed }}</p>
         <KeyEditor :chosen="configuration.shortcuts" :save="(shortcuts) => save({ shortcuts })" />

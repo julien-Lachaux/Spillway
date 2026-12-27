@@ -7,16 +7,19 @@ export const MIN_PASSPHRASE = 12;
 <script setup lang="ts">
 // The SSH key Git shows to GitHub: created, opened or completed here, then added to GitHub by
 // hand. A passphrase is given once to the core, and leaves this form whatever the answer.
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from "vue";
 
 import type { DataClient } from "../data/client";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { guidedText, ownKeyText as say } from "../strings";
 import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
+import CheckBox from "./CheckBox.vue";
 import CopyButton from "./CopyButton.vue";
 import FailureNote from "./FailureNote.vue";
+import FormField from "./FormField.vue";
 import GuidedPicture from "./GuidedPicture.vue";
+import TextInput from "./TextInput.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -32,7 +35,6 @@ const emit = defineEmits<{
   back: [];
 }>();
 
-const id = useId();
 const heading = useTemplateRef("heading");
 const first = useTemplateRef("first");
 const second = useTemplateRef("second");
@@ -132,47 +134,47 @@ const parts = (line: string) => line.split("**").map((words, index) => ({ words,
       {{ (task === "open" ? say.openLead : say.recoverLead)[0] }} <code>{{ file ?? ".ssh" }}</code>{{ (task === "open" ? say.openLead : say.recoverLead)[1] }}
     </p>
     <template v-if="asks">
-      <label :for="`${id}-first`">{{ task === "create" ? say.passphrase : say.passphraseOf }}</label>
-      <span class="with-button">
-        <input
-          :id="`${id}-first`"
-          ref="first"
-          v-model="passphrase"
-          :type="visible ? 'text' : 'password'"
-          :autocomplete="task === 'create' ? 'new-password' : 'off'"
-          autocapitalize="off"
-          spellcheck="false"
-          maxlength="256"
-          :readonly="busy"
-          :aria-invalid="refused?.field === 'first'"
-          :aria-describedby="refused?.field === 'first' ? `${id}-refused ${id}-hint` : `${id}-hint`"
-        />
-        <BaseButton :aria-pressed="visible" @click="visible = !visible">
-          {{ say.show }} <span class="visually-hidden">{{ say.showWhat }}</span>
-        </BaseButton>
-      </span>
-      <p v-if="refused?.field === 'first'" :id="`${id}-refused`" role="alert" class="reason">{{ refused.text }}</p>
-      <p :id="`${id}-hint`" class="detail">{{ task === "create" ? say.hint(MIN_PASSPHRASE) : say.hintOf }}</p>
+      <FormField
+        :label="task === 'create' ? say.passphrase : say.passphraseOf"
+        :hint="task === 'create' ? say.hint(MIN_PASSPHRASE) : say.hintOf"
+        :error="refused?.field === 'first' ? refused.text : undefined"
+        v-slot="field"
+      >
+        <span class="with-button">
+          <TextInput
+            v-bind="field"
+            ref="first"
+            v-model="passphrase"
+            :type="visible ? 'text' : 'password'"
+            :autocomplete="task === 'create' ? 'new-password' : 'off'"
+            autocapitalize="off"
+            spellcheck="false"
+            maxlength="256"
+            :readonly="busy"
+          />
+          <BaseButton :aria-pressed="visible" @click="visible = !visible">
+            {{ say.show }} <span class="visually-hidden">{{ say.showWhat }}</span>
+          </BaseButton>
+        </span>
+      </FormField>
     </template>
     <template v-if="task === 'create'">
       <template v-if="asks">
-        <label :for="`${id}-second`">{{ say.repeat }}</label>
-        <input
-          :id="`${id}-second`"
-          ref="second"
-          v-model="repeated"
-          :type="visible ? 'text' : 'password'"
-          autocomplete="new-password"
-          autocapitalize="off"
-          spellcheck="false"
-          maxlength="256"
-          :readonly="busy"
-          :aria-invalid="refused?.field === 'second'"
-          :aria-describedby="refused?.field === 'second' ? `${id}-refused` : undefined"
-        />
-        <p v-if="refused?.field === 'second'" :id="`${id}-refused`" role="alert" class="reason">{{ refused.text }}</p>
+        <FormField :label="say.repeat" :error="refused?.field === 'second' ? refused.text : undefined" v-slot="field">
+          <TextInput
+            v-bind="field"
+            ref="second"
+            v-model="repeated"
+            :type="visible ? 'text' : 'password'"
+            autocomplete="new-password"
+            autocapitalize="off"
+            spellcheck="false"
+            maxlength="256"
+            :readonly="busy"
+          />
+        </FormField>
       </template>
-      <label class="check"><input v-model="without" type="checkbox" :disabled="busy" @change="wipe(), (refused = null)" /> {{ say.without }}</label>
+      <CheckBox v-model="without" :disabled="busy" @change="wipe(), (refused = null)">{{ say.without }}</CheckBox>
       <div role="status">
         <BaseBanner v-if="without" severity="warning">
           <p><strong>{{ say.withoutTitle }}</strong> {{ say.withoutDetail }}</p>

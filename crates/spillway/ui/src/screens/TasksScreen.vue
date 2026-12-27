@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import BaseButton from "../components/BaseButton.vue";
+import FormField from "../components/FormField.vue";
 import PageHeader from "../components/PageHeader.vue";
-import { computed, ref, useId } from "vue";
+import { computed, ref } from "vue";
 
 import SelectBox from "../components/SelectBox.vue";
 import StatePill from "../components/StatePill.vue";
@@ -25,8 +26,6 @@ const states: { value: TaskState | ""; label: string }[] = [
   { value: "", label: text.allStates },
   ...Object.entries(taskState).map(([value, label]) => ({ value: value as TaskState, label })),
 ];
-const stateId = useId();
-const projectId = useId();
 const stateSelect = ref<{ focus(): void } | null>(null);
 
 const projects = computed(() => [...new Set(props.tasks.items.map((t) => t.task.project))].sort());
@@ -57,16 +56,18 @@ function clear(): void {
   <template v-else>
     <div class="filters">
       <p>
-        <label :for="stateId">{{ text.filterState }}</label>
-        <SelectBox :id="stateId" ref="stateSelect" v-model="state" :options="states" />
+        <FormField :label="text.filterState" v-slot="field">
+          <SelectBox v-bind="field" ref="stateSelect" v-model="state" :options="states" />
+        </FormField>
       </p>
       <p>
-        <label :for="projectId">{{ text.filterProject }}</label>
-        <SelectBox
-          :id="projectId"
-          v-model="project"
-          :options="[{ value: '', label: text.allProjects }, ...projects.map((name) => ({ value: name, label: name }))]"
-        />
+        <FormField :label="text.filterProject" v-slot="field">
+          <SelectBox
+            v-bind="field"
+            v-model="project"
+            :options="[{ value: '', label: text.allProjects }, ...projects.map((name) => ({ value: name, label: name }))]"
+          />
+        </FormField>
       </p>
       <p role="status" class="detail">{{ text.taskCount(shown.length) }}</p>
     </div>

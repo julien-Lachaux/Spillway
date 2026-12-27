@@ -4,7 +4,7 @@ import ActionButton from "../../src/components/ActionButton.vue";
 import BaseButton from "../../src/components/BaseButton.vue";
 import { fixed, states } from "../story";
 
-const meta: Meta = { title: "Composants basiques/Button", tags: ["stable", "v1.1.1"] };
+const meta: Meta = { title: "Composants basiques/Button", tags: ["stable", "v1.1.2"] };
 export default meta;
 
 /** A row of one variant: at rest, hovered, focused, not available. */

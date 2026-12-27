@@ -3,9 +3,11 @@ import { computed, onUnmounted, reactive, ref, useId, watch } from "vue";
 
 import BaseButton from "../components/BaseButton.vue";
 import DialogAction from "../components/DialogAction.vue";
+import FormField from "../components/FormField.vue";
 import SelectBox from "../components/SelectBox.vue";
 import { usePerform, useWatch } from "../actions";
 import FailureNote from "../components/FailureNote.vue";
+import TextInput from "../components/TextInput.vue";
 import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
@@ -119,36 +121,37 @@ async function create(): Promise<void> {
   <p v-if="targets.length === 0" class="detail">{{ text.noWorkspaceTarget }}</p>
   <form v-else :id="`${id}-form`" class="form" @submit.prevent="create">
     <p class="detail">{{ formText.workspaceLead }}</p>
-    <label :for="`${id}-project`">{{ text.project }}</label>
-    <SelectBox
-      :id="`${id}-project`"
-      :model-value="form.project"
-      :aria-invalid="!known"
-      :aria-describedby="known ? undefined : `${id}-project-gone`"
-      :options="projects.map((name) => ({ value: name, label: name }))"
-      @update:model-value="choose"
-    />
-    <p v-if="!known" :id="`${id}-project-gone`" role="alert" class="reason">{{ text.workspaceProjectGone }}</p>
+    <FormField :id="`${id}-project`" :label="text.project" :error="known ? undefined : text.workspaceProjectGone" v-slot="field">
+      <SelectBox
+        v-bind="field"
+        :model-value="form.project"
+        :options="projects.map((name) => ({ value: name, label: name }))"
+        @update:model-value="choose"
+      />
+    </FormField>
 
-    <label :for="`${id}-environment`">{{ text.environmentColumn }}</label>
-    <SelectBox
+    <FormField
       :id="`${id}-environment`"
-      :model-value="form.environment"
-      :aria-invalid="known && !target"
-      :aria-describedby="known && !target ? `${id}-environment-gone` : undefined"
-      :options="places.map((one) => ({ value: one.name, label: slots(one) }))"
-      @update:model-value="form.environment = $event"
-    />
-    <p v-if="known && !target" :id="`${id}-environment-gone`" role="alert" class="reason">{{ text.workspaceEnvironmentGone }}</p>
+      :label="text.environmentColumn"
+      :error="known && !target ? text.workspaceEnvironmentGone : undefined"
+      v-slot="field"
+    >
+      <SelectBox
+        v-bind="field"
+        :model-value="form.environment"
+        :options="places.map((one) => ({ value: one.name, label: slots(one) }))"
+        @update:model-value="form.environment = $event"
+      />
+    </FormField>
     <p v-if="full && !busy" class="reason">{{ full }}</p>
 
-    <label :for="`${id}-branch`">{{ text.branchName }}</label>
-    <input :id="`${id}-branch`" v-model="form.branch" type="text" required maxlength="200" pattern="\S+" :placeholder="formText.branchPlaceholder" :aria-describedby="`${id}-branch-hint`" />
-    <p :id="`${id}-branch-hint`" class="detail">{{ formText.branchHint }}</p>
+    <FormField :label="text.branchName" :hint="formText.branchHint" v-slot="field">
+      <TextInput v-bind="field" v-model="form.branch" required maxlength="200" pattern="\S+" :placeholder="formText.branchPlaceholder" />
+    </FormField>
 
-    <label :for="`${id}-base`">{{ text.baseBranch }}</label>
-    <input :id="`${id}-base`" v-model="form.base" type="text" maxlength="200" :aria-describedby="`${id}-base-hint`" />
-    <p :id="`${id}-base-hint`" class="detail">{{ text.baseHint }}</p>
+    <FormField :label="text.baseBranch" :hint="text.baseHint" v-slot="field">
+      <TextInput v-bind="field" v-model="form.base" maxlength="200" />
+    </FormField>
 
     <DialogAction>
       <BaseButton type="submit" look="primary" :form="`${id}-form`" :unavailable="busy">{{ text.create }}</BaseButton>

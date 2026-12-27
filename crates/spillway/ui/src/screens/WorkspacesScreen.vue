@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BaseButton from "../components/BaseButton.vue";
+import FormField from "../components/FormField.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, nextTick, ref, shallowRef, useId, watch } from "vue";
 
@@ -17,7 +18,6 @@ const props = defineProps<{ client: DataClient; environments: EnvironmentSnapsho
 const environment = ref("");
 const project = ref("");
 const environmentId = useId();
-const projectId = useId();
 
 const dev = computed(() =>
   props.environments.filter(
@@ -122,20 +122,22 @@ const leftovers = computed(() => {
   </PageHeader>
   <div class="filters">
     <p>
-      <label :for="environmentId">{{ text.filterEnvironment }}</label>
-      <SelectBox
-        :id="environmentId"
-        v-model="environment"
-        :options="[{ value: '', label: text.allEnvironments }, ...dev.map((e) => ({ value: e.name, label: e.name }))]"
-      />
+      <FormField :id="environmentId" :label="text.filterEnvironment" v-slot="field">
+        <SelectBox
+          v-bind="field"
+          v-model="environment"
+          :options="[{ value: '', label: text.allEnvironments }, ...dev.map((e) => ({ value: e.name, label: e.name }))]"
+        />
+      </FormField>
     </p>
     <p>
-      <label :for="projectId">{{ text.filterProject }}</label>
-      <SelectBox
-        :id="projectId"
-        v-model="project"
-        :options="[{ value: '', label: text.allProjects }, ...projects.map((name) => ({ value: name, label: name }))]"
-      />
+      <FormField :label="text.filterProject" v-slot="field">
+        <SelectBox
+          v-bind="field"
+          v-model="project"
+          :options="[{ value: '', label: text.allProjects }, ...projects.map((name) => ({ value: name, label: name }))]"
+        />
+      </FormField>
     </p>
     <p role="status" class="detail">{{ text.workspaceCount(rows.length) }}</p>
   </div>
