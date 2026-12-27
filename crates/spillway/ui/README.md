@@ -43,7 +43,7 @@ the window: a grid short of room takes fewer columns (`repeat(auto-fit, minmax(m
 and `@container content` queries), and no text leaves its block. Window media queries are for the
 shell only (sidebar, height of the page).
 
-Colours and sizes are those of the validated prototype and of its design system. Its tokens (colours,
+Storybook is the reference of the interface, and the design system that of colours and sizes. Its tokens (colours,
 fonts, text styles, spacings, sizes, radii, halos) are written in one place,
 `design-system/spillway.tokens.json`, in the Design Tokens format 2025.10 (DTCG); Style Dictionary, a
 development dependency, generates `src/tokens.css` from it. The rules of the elements are in
@@ -55,12 +55,11 @@ All three (SIL Open Font License 1.1) are bundled from the `@fontsource` package
 from elsewhere. The licence of each is part of the built application,
 which shows it under Configuration, Versions (`src/components/FontLicences.vue`).
 
-Hover and focus effects are the prototype's, set by element in `src/theme.css`: a framed control has
+Hover and focus effects are set by element in `src/theme.css`: a framed control has
 a halo of its own colour (`--glow`: red for a deletion), a button that is a picture alone (class `picture`)
 has no frame and its picture lights up, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its
 rail, an entry of a screen's sub-menu turns pink. A state is a sign and a label in its colour, without
-a frame; a warning and an error are two drawings (`src/assets/sign-*.svg`, `StateSign.vue` outside a badge). A new control takes one of these; `primary` and `danger` mark the two other frames. Write `BaseButton`, `ToggleSwitch`, `StatePill`, `BaseCard`, `KpiTile`, `BaseBanner`, `FormField`, `TextInput`, `CheckBox`, `ChoiceCard`, `DataTable`, `TabGroup`, `GaugeBar` and `EmptyState`, not their elements and classes: a test refuses them in the views. Drop-downs
-keep their former style until the prototype's are settled.
+a frame; a warning and an error are two drawings (`src/assets/sign-*.svg`, `StateSign.vue` outside a badge). A new control takes one of these; `primary` and `danger` mark the two other frames. Write `BaseButton`, `ToggleSwitch`, `StatePill`, `BaseCard`, `KpiTile`, `BaseBanner`, `FormField`, `TextInput`, `SelectBox`, `CheckBox`, `ChoiceCard`, `DataTable`, `TabGroup`, `GaugeBar` and `EmptyState`, not their elements and classes: a test refuses them in the views.
 
 ## Change the design system
 
