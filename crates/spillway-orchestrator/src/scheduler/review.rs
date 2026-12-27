@@ -7,6 +7,7 @@
 
 use serde_json::{json, Value};
 use spillway_common::envelope::ErrorCode;
+use spillway_common::repository::RepositoryList;
 use spillway_log::fields;
 use spillway_routing::{Lane, PickRequest, Refusal};
 
@@ -248,13 +249,12 @@ fn repository(scheduler: &Scheduler<'_>, task: &Task) -> Option<Cloned> {
     let list = scheduler
         .call(&task.environment, "repo.list", json!({}))
         .ok()?;
-    list["repositories"].as_array()?.iter().find_map(|r| {
-        let project = r["project"].as_str()?;
-        (project.rsplit('/').next() == Some(task.project.as_str())).then(|| Cloned {
-            project: project.to_string(),
-            repo: owner_repo(r["remote"].as_str().unwrap_or_default()).to_string(),
-            base: r["default_branch"].as_str().unwrap_or("main").to_string(),
-        })
+    let list: RepositoryList = serde_json::from_value(list).ok()?;
+    let clone = list.called(&task.project).ok()??;
+    Some(Cloned {
+        repo: owner_repo(&clone.remote).to_string(),
+        project: clone.project,
+        base: clone.default_branch.unwrap_or_else(|| "main".into()),
     })
 }
 
