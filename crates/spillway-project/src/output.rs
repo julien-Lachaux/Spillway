@@ -1,6 +1,9 @@
 //! Problems, exit statuses and rendering. The output is plain text: meaning is always in the
 //! words, never in a colour, so there is no ANSI sequence to switch off.
 
+/// Names and values come from files that may be hostile, and must not drive the terminal or forge
+/// a line of the report.
+pub use spillway_common::text::plain;
 use std::io::Write;
 
 use serde_json::{json, Map, Value};
@@ -136,21 +139,6 @@ impl Problem {
         }
         Value::Object(o)
     }
-}
-
-/// Escape control and text-direction characters: names and values come from files that may be
-/// hostile, and must not drive the terminal or forge a line of the report.
-pub fn plain(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        let direction = matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-        if c.is_control() || direction {
-            out.extend(c.escape_default());
-        } else {
-            out.push(c);
-        }
-    }
-    out
 }
 
 /// Result of a `check`.

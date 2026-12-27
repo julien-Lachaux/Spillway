@@ -1853,7 +1853,7 @@ fn accept(setup: &Setup) {
 fn what_waits_is_shown_with_its_files_and_approved_as_shown() {
     let setup = setup();
     accept(&setup);
-    let mut lying = json!(to_approve("up\u{202e}\n"));
+    let mut lying = json!(to_approve("up\u{202e}\u{2063}\n"));
     lying["fingerprint"] = json!("0".repeat(64));
     let review = json!({"commands": [lying], "skipped": [
         {"project": "other", "workspace": null, "message": "no definition"}]});
@@ -1863,11 +1863,11 @@ fn what_waits_is_shown_with_its_files_and_approved_as_shown() {
     assert_eq!(shown["missing"], json!(["local"]));
     assert_eq!(shown["skipped"][0]["project"], "other");
     let item = &shown["items"][0];
-    let fingerprint = to_approve("up\u{202e}\n").fingerprint();
+    let fingerprint = to_approve("up\u{202e}\u{2063}\n").fingerprint();
     assert_eq!(item["fingerprint"], json!(fingerprint));
     let file = &item["files"][0];
     assert_eq!(file["state"], "unknown");
-    let line = json!([{"kind": "same", "text": "up\\u{202e}"}]);
+    let line = json!([{"kind": "same", "text": "up\\u{202e}\\u{2063}"}]);
     assert_eq!(file["lines"], line, "nothing hidden");
 
     let args = json!({"commands": chosen(&shown), "passphrase": "x"});
@@ -1881,7 +1881,7 @@ fn what_waits_is_shown_with_its_files_and_approved_as_shown() {
     );
     assert_eq!(world.operator.len(), 1);
     // The hashes stand for the contents.
-    let bare = to_approve("up\u{202e}\n").without_contents();
+    let bare = to_approve("up\u{202e}\u{2063}\n").without_contents();
     assert_eq!(args["commands"], json!([bare]));
     assert!(!world.sent.iter().any(|(_, c, _)| c == "project.approve"));
 }
