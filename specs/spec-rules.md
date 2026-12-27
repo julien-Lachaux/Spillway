@@ -120,8 +120,8 @@ a branch whose pass still waits replaces its commit.
 | `rule.runs` | R | `project?`, `rule?`: the passes, the last first. Of one rule: its 50 finished ones kept and those that wait. Without `rule`, those of the project or of every project, 500 at most, each with its `project` and `rule`. `rule` alone is refused |
 | `rule.enable` | O | `project`, `rule`, `environment`, `enabled`. Disabling always works and drops the passes that wait; what has started goes on. |
 
-The `reason` of an environment is `unreachable`, `not_cloned` or `incompatible` (its
-`spillway-env` is too old): the rule cannot be enabled there.
+The `reason` of an environment is `unreachable`, `not_cloned`, `ambiguous` (several projects have
+this name there) or `incompatible` (its `spillway-env` is too old): the rule cannot be enabled there.
 
 On a remote environment, `rule.enable` with `enabled: true` is `not_permitted` outside the operator
 account; under it, `spillway-orchestrator rpc` writes the choice itself, and `rule` is null in its
