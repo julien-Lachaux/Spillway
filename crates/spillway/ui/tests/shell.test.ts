@@ -447,3 +447,56 @@ describe("the first launch", () => {
     expect(main().getByText(/Étape 2 · faite/)).toBeTruthy();
   });
 });
+
+describe("a sidebar come from the edge", () => {
+  const nav = () => document.querySelector<HTMLElement>("nav#sidebar")!;
+  const peek = async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("spillway.sidebar.hidden", "true");
+    mount(fakeClient(), "#/projects");
+    await arrived("Projets");
+    await user.hover(document.querySelector<HTMLElement>(".edge")!);
+    await expect.poll(() => nav().classList.contains("away")).toBe(false);
+    return user;
+  };
+  const shows = () => button("Afficher le menu");
+
+  it("gives its focus to the button that shows it, gone with Escape", async () => {
+    const user = await peek();
+    within(nav()).getByRole("button", { name: "Actualiser" }).focus();
+    await user.keyboard("{Escape}");
+    await expect.poll(focused).toBe(shows());
+  });
+
+  it("gives its focus to the button that shows it, gone after the pointer", async () => {
+    const user = await peek();
+    await user.hover(nav());
+    within(nav()).getByRole("button", { name: "Actualiser" }).focus();
+    await user.unhover(nav());
+    await expect.poll(() => nav().classList.contains("away")).toBe(true);
+    await expect.poll(focused).toBe(shows());
+  });
+
+  it("stays while the palette opened from it is there", async () => {
+    const user = await peek();
+    await user.click(within(nav()).getByRole("button", { name: /^Chercher ou agir/ }));
+    await page.findByRole("dialog");
+    nav().dispatchEvent(new PointerEvent("pointerleave"));
+    await new Promise((done) => setTimeout(done, 500));
+    expect(nav().classList.contains("away")).toBe(false);
+    // Closed with the pointer elsewhere, nothing keeps it any more.
+    await user.keyboard("{Escape}");
+    await expect.poll(() => nav().classList.contains("away")).toBe(true);
+    await expect.poll(focused).toBe(shows());
+  });
+});
+
+describe("the first launch", () => {
+  it("has no sidebar for Ctrl B to hide", async () => {
+    const user = userEvent.setup();
+    mount(fresh(), "#/welcome");
+    await page.findByRole("heading", { level: 1 });
+    await user.keyboard("{Control>}b{/Control}");
+    expect(localStorage.getItem("spillway.sidebar.hidden")).not.toBe("true");
+  });
+});

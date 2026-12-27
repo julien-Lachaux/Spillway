@@ -29,6 +29,9 @@ sa version.
   Avec le focus sur la bordure (`Tab`), les flèches la redimensionnent, `Début` ne garde que les icônes, `Fin`
   l'élargit au maximum, et `Entrée` bascule entre les icônes et la largeur d'avant. Au prochain lancement, vous
   la retrouvez comme vous l'avez laissée. Une fenêtre étroite démarre sur les icônes.
+  Le bouton en haut à gauche du menu, ou `Ctrl B`, le masque complètement. Laissez la souris sur le bord gauche
+  de la fenêtre et il revient par-dessus l'écran, puis repart quand la souris en sort ou avec `Échap` ; le même
+  bouton le garde affiché. « Afficher le menu » le fait aussi revenir, avec `Tab` ou sur un écran sans souris.
   Les tâches sont un onglet d'« Orchestrateur » ; « Activité » s'atteint par la palette.
 - Les flèches en haut du menu reviennent d'un écran et avancent de nouveau ; les écrans de détail indiquent la
   section à laquelle ils appartiennent.
@@ -340,4 +343,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 375829da3bd54e688e29d3eac6c6f3f46627bdd2 -->
+<!-- translates: e47e3621df2365daf2789df626cb9200909b3d91 -->

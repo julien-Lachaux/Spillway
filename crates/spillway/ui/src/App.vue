@@ -112,9 +112,42 @@ const rules = shallowRef<Collected<ProjectRules> | null>(null);
 const failed = ref(false);
 const palette = ref(false);
 const sidebar = useSidebar();
-const { width: sidebarWidth, folded, dragging } = sidebar;
+const { width: sidebarWidth, hidden: sidebarHidden, peeking, folded, dragging } = sidebar;
+const sidebarBar = useTemplateRef("sidebarBar");
+/** Hides the sidebar, or keeps it shown. The focus follows: it never stays on what is gone. */
+async function toggleSidebar(): Promise<void> {
+  const inside = document.activeElement?.closest("#sidebar, #show-sidebar");
+  sidebar.toggle();
+  await nextTick();
+  if (!inside) return;
+  if (sidebarHidden.value) document.getElementById("show-sidebar")?.focus();
+  else sidebarBar.value?.focus();
+}
 const route = useRoute();
 const { depth, furthest } = useHistory();
+// Come from the edge, it leaves by itself or with Escape: the focus it held goes to what shows it.
+watch(peeking, async (now) => {
+  if (now || !sidebarHidden.value || !document.activeElement?.closest("#sidebar")) return;
+  await nextTick();
+  document.getElementById("show-sidebar")?.focus();
+});
+/** What was opened from the sidebar keeps it there: the focus goes back to it on closing. */
+let pointerGone = false;
+function enterSidebar(): void {
+  pointerGone = false;
+  sidebar.enter();
+}
+function leaveSidebar(): void {
+  pointerGone = true;
+  if (!palette.value) sidebar.leave();
+}
+// No other leave comes once the palette is closed: without this the menu would stay.
+watch(
+  () => Boolean(palette.value),
+  (open) => {
+    if (!open && pointerGone) sidebar.leave();
+  },
+);
 const goBack = () => depth.value > 0 && history.back();
 const goForward = () => depth.value < furthest.value && history.forward();
 const environment = computed(() =>
@@ -589,9 +622,10 @@ function helpInSection(): void {
 provide(helpKey, (to) => void openHelp(to));
 /** Escape closes the panel, unless something above it takes the key. */
 function onEscape(event: KeyboardEvent): void {
-  if (event.key !== "Escape" || event.defaultPrevented || helped.value === null) return;
+  if (event.key !== "Escape" || event.defaultPrevented) return;
   const above = "[role=dialog], [role=alertdialog], [role=listbox], [role=menu], .row-menu[open], .key-form";
-  if (!document.querySelector(above)) void closeHelp();
+  if (document.querySelector(above) || sidebar.escape()) return;
+  if (helped.value !== null) void closeHelp();
 }
 // While capturing: what closes on this key is still there.
 onMounted(() => window.addEventListener("keydown", onEscape, true));
@@ -611,6 +645,10 @@ useShortcuts({
   palette: () => (palette.value = environments.value !== null),
   help,
   contextHelp: toggleHelp,
+  // The first launch has no sidebar: nothing would show what was changed.
+  sidebar: () => {
+    if (route.value.screen !== "welcome") void toggleSidebar();
+  },
   back: goBack,
   forward: goForward,
   refresh: () => void refresh(true),
@@ -651,14 +689,21 @@ watch(route, async () => {
   <!-- A region of its own, named once: by its label, not by the picture too. -->
   <section class="titlebar" aria-label="Spillway"><img :src="logotype" alt="" /></section>
   <div class="shell">
+    <!-- The left edge of the window, where the pointer rests to bring a hidden sidebar. -->
+    <div v-if="sidebarHidden" class="edge" @pointerenter="sidebar.enterEdge" @pointerleave="sidebar.leaveEdge"></div>
     <nav
       id="sidebar"
       class="sidebar"
-      :class="{ folded, tight: sidebarWidth < 216, dragging }"
+      :class="{ folded, tight: sidebarWidth < 216, peeking: sidebarHidden, away: sidebarHidden && !peeking, dragging }"
       :style="{ '--sidebar-now': `${sidebarWidth}px` }"
       :aria-label="text.sectionsLabel"
+      @pointerenter="enterSidebar"
+      @pointerleave="leaveSidebar"
     >
       <SidebarBar
+        ref="sidebarBar"
+        :hidden="sidebarHidden"
+        @toggle="toggleSidebar"
         :back="depth > 0"
         :forward="depth < furthest"
         :refreshing="refreshing"
@@ -705,6 +750,8 @@ watch(route, async () => {
       :refreshing="refreshing"
       :missed="missed"
       :said="refreshSaid"
+      :hidden="sidebarHidden"
+      @show="toggleSidebar"
       :help="route.screen === 'docs' || route.screen === 'welcome' ? null : helped !== null"
       @help="toggleHelp"
     />

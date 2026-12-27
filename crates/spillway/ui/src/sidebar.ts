@@ -1,10 +1,11 @@
 /**
- * The width of the sidebar, dragged by its edge down to a notch where only the pictures are left.
- * A preference of this workstation, kept by the view itself.
+ * The sidebar: its width, dragged by its edge down to a notch where only the pictures are left, and
+ * whether it is there at all. Preferences of this workstation, kept by the view itself.
  */
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 
 const WIDTH = "spillway.sidebar.width";
+const HIDDEN = "spillway.sidebar.hidden";
 /** Written by the versions that only folded the sidebar: read once. */
 const FOLDED = "spillway.sidebar.folded";
 
@@ -16,6 +17,10 @@ export const MAX = 280;
 const NOTCH = 130;
 /** One press of an arrow. */
 const STEP = 16;
+/** How long the pointer rests on the left edge before a hidden sidebar comes. */
+export const DWELL_MS = 250;
+/** Out of the sidebar this long, it hides again: a short slip outside is forgiven. */
+export const LEAVE_MS = 350;
 /** A window under this width starts on the pictures. */
 export const NARROW = "(max-width: 1000px)";
 
@@ -32,6 +37,14 @@ function read(key: string): string | null {
   }
 }
 
+function write(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Kept until the window closes.
+  }
+}
+
 /** What was left the last time; anything else than a width is the default. */
 function kept(): number {
   const width = read(WIDTH);
@@ -41,17 +54,9 @@ function kept(): number {
 
 export function useSidebar() {
   const wide = ref(kept());
-  watch(
-    wide,
-    (now) => {
-      try {
-        localStorage.setItem(WIDTH, String(now));
-      } catch {
-        // Kept until the window closes.
-      }
-    },
-    { flush: "sync" },
-  );
+  watch(wide, (now) => write(WIDTH, String(now)), { flush: "sync" });
+  const hidden = ref(read(HIDDEN) === "true");
+  watch(hidden, (now) => write(HIDDEN, String(now)), { flush: "sync" });
 
   // What is chosen in a narrow window is not kept for the others.
   const query = window.matchMedia?.(NARROW);
@@ -114,7 +119,55 @@ export function useSidebar() {
     width.value = asked;
   }
 
+  /** Hidden, but shown over the screen while the pointer is on it. */
+  const peeking = ref(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** A finger has no hover, and a held button is dragging something else. */
+  function enterEdge(event: PointerEvent): void {
+    if (event.pointerType === "touch" || event.buttons) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => (peeking.value = true), DWELL_MS);
+  }
+  /**
+   * The sidebar slides in over a pointer that may already be gone: it then never enters it, so
+   * leaving the edge for anything else sends it away too.
+   */
+  function leaveEdge(event: PointerEvent): void {
+    if (!peeking.value) clearTimeout(timer);
+    else if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest("#sidebar"))) leave();
+  }
+  function enter(): void {
+    if (peeking.value) clearTimeout(timer);
+  }
+  function leave(): void {
+    if (!peeking.value || dragging.value) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => (peeking.value = false), LEAVE_MS);
+  }
+  /** Hides the sidebar, or keeps the one shown for good. */
+  function toggle(): void {
+    clearTimeout(timer);
+    peeking.value = false;
+    hidden.value = !hidden.value;
+  }
+  /** Sends away a sidebar come from the edge; `false` when there is none. */
+  function escape(): boolean {
+    if (!peeking.value) return false;
+    clearTimeout(timer);
+    peeking.value = false;
+    return true;
+  }
+  onUnmounted(() => clearTimeout(timer));
+
   return {
+    hidden,
+    peeking,
+    enterEdge,
+    leaveEdge,
+    enter,
+    leave,
+    toggle,
+    escape,
     width,
     folded: computed(() => width.value === ICONS),
     dragging,

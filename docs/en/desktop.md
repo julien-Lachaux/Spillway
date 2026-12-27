@@ -27,6 +27,9 @@ checks its list of commands, its permissions, its content security policy and it
   alone; a double click on the edge brings back the usual width. With the focus on the edge (`Tab`), the
   arrows resize it, `Home` keeps the icons only, `End` widens it fully, and `Enter` switches between the icons
   and the width before. The next start finds it as you left it. A narrow window starts on the icons.
+  The button at the top left of the menu, or `Ctrl B`, hides it altogether. Rest the pointer on the left edge
+  of the window and it comes back over the screen, then leaves with the pointer or `Escape`; the same button
+  keeps it shown. "Afficher le menu" brings it back too, with `Tab` or on a screen without a mouse.
   Tasks are a tab of "Orchestrateur"; "Activité" is reached from the palette.
 - The arrows at the top of the menu go back one screen and forward again; detail screens show the section
   they belong to.
