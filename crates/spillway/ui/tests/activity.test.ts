@@ -3,12 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
-import type { Issue, Journal, JournalLine } from "../src/data/types";
-import { describe as words, journalLevel, journalLines } from "../src/model";
+import fake from "../src/data/fake.json";
+import type { EnvironmentSnapshot, Issue, Journal, JournalLine } from "../src/data/types";
+import { describe as words, groupedName, journalLevel, journalLines } from "../src/model";
 import { axeViolations } from "./axe";
 import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
+
+const fakeEnvironments = fake.environments as unknown as EnvironmentSnapshot[];
+const repository = fakeEnvironments.flatMap((e) => e.repositories ?? [])[0]!;
 
 const lines: JournalLine[] = [
   { environment: "local", at: "2026-12-23T08:00:00Z", entry: { event: "start", id: "a", at: "2026-12-23T08:00:00Z", task: "t-1", project: "demo-site", level: 2, model: "m", agent: "dev-front" } },
@@ -56,6 +60,33 @@ describe("the journal", () => {
     expect(screen.getByText("3 événements")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Environnement" }));
     expect(await axeViolations()).toEqual([]);
+  });
+});
+
+describe("a project of a group in the journal", () => {
+  const environments = fakeEnvironments.map((e) => ({ ...e, repositories: e.name === "local" ? [{ ...repository, project: "shop/demo-site" }] : [] }));
+  const added: JournalLine = { environment: "local", at: "2026-12-23T07:00:00Z", event: { type: "project-added", project: "shop/demo-site" } };
+
+  it("has one name in the filter, whoever tells the line", async () => {
+    const user = userEvent.setup();
+    const client = {
+      ...fakeClient(),
+      listEnvironments: async () => environments,
+      journal: async () => ({ items: [...lines, added], missing: [], unreadable: [] }),
+    };
+    const screen = mount(client, "#/journal");
+    await screen.findByText("4 événements");
+    await choose(user, screen.getByRole("combobox", { name: "Projet" }), "shop/demo-site");
+    expect(screen.getByText("3 événements")).toBeTruthy();
+  });
+
+  it("keeps the name it was given when two groups have it", () => {
+    const held = (name: string, ...projects: string[]) =>
+      ({ ...environments[0]!, name, repositories: projects.map((project) => ({ ...repository, project })) });
+    expect(groupedName("demo", "one", [held("one", "a/demo", "b/demo")])).toBe("demo");
+    expect(groupedName("demo", "one", [held("one", "a/demo"), held("two", "b/demo")])).toBe("a/demo");
+    expect(groupedName("demo", "one", [held("one"), held("two", "b/demo")])).toBe("b/demo");
+    expect(groupedName("gone", "one", [held("one", "a/demo")])).toBe("gone");
   });
 });
 
