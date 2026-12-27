@@ -2331,6 +2331,8 @@ export const projectFormText = {
   badName: "Saisissez un nom fait de lettres minuscules, de chiffres et de tirets, qui ne commence pas par un tiret.",
   noRepository: "Choisissez un dépôt dans la liste.",
   noEnvironment: "Aucun environnement ne peut recevoir ce projet pour l'instant.",
+  environmentGone: (name: string) =>
+    `L'environnement choisi, ${name}, ne peut plus recevoir ce projet : il ne répond plus ou sa limite est atteinte. Choisissez-en un autre, ou attendez.`,
   owner: "Propriétaire",
   ownerOption: (account: string, organization: boolean) => `${account} (${organization ? "organisation" : "votre compte"})`,
   visibility: {

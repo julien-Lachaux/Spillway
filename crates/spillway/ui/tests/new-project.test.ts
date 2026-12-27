@@ -287,6 +287,61 @@ describe("the form of a new project", () => {
     expect(page.getByRole<HTMLInputElement>("radio", { name: "Choisir acme/demo-docs" }).checked).toBe(true);
   });
 
+  describe("when the environments are read again", () => {
+    beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"] }));
+    afterEach(() => void vi.useRealTimers());
+
+    /** Two environments that can take a project; `dev-server-1` is the one chosen. */
+    async function chosen(user: User) {
+      const client = linked();
+      const local = (await client.listEnvironments()).find((e) => e.name === "local")!;
+      let cut = false;
+      client.listEnvironments = async () => [
+        local,
+        { ...local, name: "dev-server-1", ...(cut ? { status: "stale" as const, reason: "cut" } : {}) },
+      ];
+      const start = vi.spyOn(client, "startBrief");
+      mount(client, "#/new-project");
+      await user.type(await page.findByLabelText("Nom du projet"), "demo-new{Enter}");
+      await user.click(await page.findByRole("radio", { name: /^dev-server-1/ }));
+      const read = async (silent: boolean) => {
+        cut = silent;
+        vi.setSystemTime(Date.now() + 60_000);
+        window.dispatchEvent(new Event("focus"));
+        if (silent) await page.findByText(/^L'environnement choisi/);
+        else await expect.poll(() => page.queryByText(/^L'environnement choisi/)).toBeNull();
+      };
+      return { start, read };
+    }
+
+    it("keeps the one chosen, and goes no further while it is silent", async () => {
+      const user = userEvent.setup();
+      const { read } = await chosen(user);
+      await read(true);
+      expect(page.getByRole<HTMLInputElement>("radio", { name: /^dev-server-1/ }).checked).toBe(true);
+      expect(page.getByRole<HTMLInputElement>("radio", { name: /^local/ }).checked).toBe(false);
+      expect(await axeViolations()).toEqual([]);
+      await press(user, "Continuer");
+      expect(page.getByRole("heading", { name: "Cloner sur quel environnement ?" })).toBeTruthy();
+      await read(false);
+      await press(user, "Continuer");
+      expect(await page.findByRole("heading", { name: "Vérifications avant de commencer" })).toBeTruthy();
+    });
+
+    it("never starts on another one than the one that was checked", async () => {
+      const user = userEvent.setup();
+      const { start, read } = await chosen(user);
+      await press(user, "Continuer");
+      await page.findByText("Tout est prêt.");
+      await read(true);
+      await press(user, "Décrire le projet");
+      expect(start).not.toHaveBeenCalled();
+      await read(false);
+      await press(user, "Décrire le projet");
+      await expect.poll(() => start.mock.calls.map((call) => call[1])).toEqual(["dev-server-1"]);
+    });
+  });
+
   it("lists the repositories, and which have .spillway/", async () => {
     const user = userEvent.setup();
     const client = linked();
