@@ -6,10 +6,12 @@ const probe = `
     body { margin: 0; }
     #handle { position: absolute; left: 100px; top: 100px; width: 10px; height: 100px; touch-action: none; }
     #edge { position: absolute; left: 0; top: 0; width: 10px; height: 50px; }
+    /* Away from the two others: as wide as the page, it would sweep over the edge as it turns. */
+    i { position: absolute; left: 300px; top: 300px; width: 10px; }
     @keyframes turn { to { transform: rotate(1turn); } }
     @media (prefers-reduced-motion: no-preference) { i { animation: turn 1s linear infinite; } }
   </style>
-  <div id="handle"></div><div id="edge"></div><p><i style="display: block">·</i></p><output></output>
+  <div id="handle"></div><div id="edge"></div><i>·</i><output></output>
   <script>
     const handle = document.querySelector("#handle");
     const output = document.querySelector("output");
