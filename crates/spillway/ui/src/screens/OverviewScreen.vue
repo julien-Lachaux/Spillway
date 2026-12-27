@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BaseCard from "../components/BaseCard.vue";
+import GaugeBar from "../components/GaugeBar.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
@@ -56,9 +57,6 @@ const waiting = computed(() =>
 );
 const critical = computed(() => props.issues.filter((i) => i.severity === "danger").length);
 const load = computed(() => workspaceLoad(props.environments));
-const loadPercent = computed(() =>
-  load.value.limit > 0 ? Math.min(100, (load.value.used / load.value.limit) * 100) : 0,
-);
 const taskCount = (state: string) => props.tasks.items.filter((t) => t.task.state === state).length;
 /** No task was read from any orchestrator: what they do is not known to be nothing. */
 const tasksUnknown = computed(() => !!props.tasks.missing.length && !props.tasks.items.length);
@@ -107,10 +105,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
     <KpiTile :label="text.workspacesTile" :href="href('workspaces')">
       <template #figure>{{ load.used }} <small>/ {{ load.limit }}</small></template>
       <span class="detail">{{ text.devEnvironments(load.count) }}</span>
-      <svg class="gauge wide" :data-full="load.used >= load.limit" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" :aria-label="text.workspacesGauge(load.used, load.limit)">
-        <rect class="gauge-track" width="100" height="6" />
-        <rect class="gauge-fill" :width="loadPercent" height="6" />
-      </svg>
+      <GaugeBar class="wide" :used="load.used" :limit="load.limit" :description="text.workspacesGauge(load.used, load.limit)" />
     </KpiTile>
     <KpiTile :label="overviewText.tasksTile" :href="href('orchestrator')">
       <template #figure>{{ tasksUnknown ? text.runsUnknown : taskCount("running") }}</template>

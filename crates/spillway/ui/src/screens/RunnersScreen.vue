@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DataTable from "../components/DataTable.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
@@ -40,54 +41,47 @@ const last = (list: Run[]) =>
   <PageHeader :subtitle="text.runnersAbout" />
   <p v-if="runners.length === 0" class="detail">{{ text.noRunner }}</p>
   <p v-else-if="runs === undefined" role="status">{{ text.loading }}</p>
-  <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.runners">
-    <table>
-      <caption class="visually-hidden">{{ text.sections.runners }}</caption>
-      <thead>
-        <tr>
-          <th v-for="column in text.runnerColumns" :key="column" scope="col">{{ column }}</th>
-          <th scope="col"><span class="visually-hidden">{{ text.actionsColumn }}</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="runner in runners" :key="runner.name">
-          <th scope="row"><a :href="href('environments', runner.name)">{{ runner.name }}</a></th>
-          <td><StatusBadge :status="runner.status" /></td>
-          <template v-if="runs?.get(runner.name)">
-            <td>
-              {{ count(runs.get(runner.name)!.items, "running") }} / {{ runner.info?.limits.max_runs ?? "?" }}
-              <span v-for="run in runs.get(runner.name)!.items.filter((r) => r.state === 'running')" :key="run.id" class="detail">
-                {{ runnerText.runningRun(run.task, run.project) }}
-              </span>
-            </td>
-            <td>{{ count(runs.get(runner.name)!.items, "waiting") }}</td>
-          </template>
-          <template v-else>
-            <td>{{ text.unknown }}</td>
-            <td>{{ text.unknown }}</td>
-          </template>
-          <td>
-            <a v-for="other in feeders(environments, runner.name)" :key="other.name ?? ''" class="clone" :href="href('environments', other.name!)">{{ other.name }}</a>
-            <span v-if="feeders(environments, runner.name).length === 0" class="detail">{{ text.noResult }}</span>
-          </td>
-          <td>
-            <template v-if="runs?.get(runner.name) && last(runs.get(runner.name)!.items)">
-              <StatePill :run="last(runs.get(runner.name)!.items)!.state">{{ runState[last(runs.get(runner.name)!.items)!.state] }}</StatePill>
-              <span class="detail">
-                {{ last(runs.get(runner.name)!.items)!.task }} · {{ dateTime(last(runs.get(runner.name)!.items)!.finished_at!) }}
-              </span>
-            </template>
-            <span v-else class="detail">{{ runs?.get(runner.name) ? text.noResult : text.unknown }}</span>
-            <span v-if="runs?.get(runner.name)?.observed_at" class="detail stale">
-              {{ text.readOn(dateTime(runs.get(runner.name)!.observed_at!)) }}
-            </span>
-          </td>
-          <td>
-            <a class="btn ghost" :href="href('environments', runner.name, 'queue')" :aria-label="runnerText.queueName(runner.name)">{{ runnerText.queue }}</a>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <DataTable
+    v-else
+    :caption="text.sections.runners"
+    :columns="[...text.runnerColumns, { name: text.actionsColumn, hidden: true }]"
+  >
+    <tr v-for="runner in runners" :key="runner.name">
+      <th scope="row"><a :href="href('environments', runner.name)">{{ runner.name }}</a></th>
+      <td><StatusBadge :status="runner.status" /></td>
+      <template v-if="runs?.get(runner.name)">
+        <td>
+          {{ count(runs.get(runner.name)!.items, "running") }} / {{ runner.info?.limits.max_runs ?? "?" }}
+          <span v-for="run in runs.get(runner.name)!.items.filter((r) => r.state === 'running')" :key="run.id" class="detail">
+            {{ runnerText.runningRun(run.task, run.project) }}
+          </span>
+        </td>
+        <td>{{ count(runs.get(runner.name)!.items, "waiting") }}</td>
+      </template>
+      <template v-else>
+        <td>{{ text.unknown }}</td>
+        <td>{{ text.unknown }}</td>
+      </template>
+      <td>
+        <a v-for="other in feeders(environments, runner.name)" :key="other.name ?? ''" class="clone" :href="href('environments', other.name!)">{{ other.name }}</a>
+        <span v-if="feeders(environments, runner.name).length === 0" class="detail">{{ text.noResult }}</span>
+      </td>
+      <td>
+        <template v-if="runs?.get(runner.name) && last(runs.get(runner.name)!.items)">
+          <StatePill :run="last(runs.get(runner.name)!.items)!.state">{{ runState[last(runs.get(runner.name)!.items)!.state] }}</StatePill>
+          <span class="detail">
+            {{ last(runs.get(runner.name)!.items)!.task }} · {{ dateTime(last(runs.get(runner.name)!.items)!.finished_at!) }}
+          </span>
+        </template>
+        <span v-else class="detail">{{ runs?.get(runner.name) ? text.noResult : text.unknown }}</span>
+        <span v-if="runs?.get(runner.name)?.observed_at" class="detail stale">
+          {{ text.readOn(dateTime(runs.get(runner.name)!.observed_at!)) }}
+        </span>
+      </td>
+      <td>
+        <a class="btn ghost" :href="href('environments', runner.name, 'queue')" :aria-label="runnerText.queueName(runner.name)">{{ runnerText.queue }}</a>
+      </td>
+    </tr>
+  </DataTable>
   <p v-if="runners.length" class="detail">{{ runnerText.closing }}</p>
 </template>

@@ -5,6 +5,15 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.5.0
+
+Tables, tabs and gauges are Vue components too.
+
+- Table 1.1.0: `DataTable` is every table, with its caption, its columns and its scroll.
+- Tabs 1.1.0: `TabGroup` is every group of tabs, `FilterTabs` the choice that narrows a list.
+- Card 1.1.1: a table inside follows `DataTable`, drawn as before.
+- Meter 1.1.0: `GaugeBar` is the bar alone, that `LoadGauge` and the overview share.
+
 ## 1.4.0
 
 What a form is made of is a set of Vue components too.

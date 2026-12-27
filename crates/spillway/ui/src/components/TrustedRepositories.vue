@@ -11,6 +11,7 @@ import { agentModeText, trustText as words } from "../strings";
 import { isIsolated } from "../trust";
 import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
+import DataTable from "./DataTable.vue";
 import FailureNote from "./FailureNote.vue";
 import StatePill from "./StatePill.vue";
 import TechnicalDetail from "./TechnicalDetail.vue";
@@ -89,43 +90,33 @@ const running = (project: string | null) =>
         </div>
       </BaseBanner>
       <p v-if="rows.length === 0" class="detail">{{ words.none }}</p>
-      <div v-else class="scroll" role="region" tabindex="0" :aria-label="words.caption(environment.name)">
-        <table>
-          <caption class="visually-hidden">{{ words.caption(environment.name) }}</caption>
-          <thead>
-            <tr>
-              <th v-for="column in words.columns" :key="column" scope="col">{{ column }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="{ one, refused, state, severity, effect, mode } in rows" :key="one.repository">
-              <th scope="row">
-                <code>{{ one.repository }}</code>
-                <span v-if="one.project === null" class="detail">{{ words.notThere }}</span>
-                <span v-else class="detail"><a :href="href('projects', one.project)">{{ one.project }}</a> · {{ mode }}</span>
-              </th>
-              <td><StatePill :severity="severity">{{ state }}</StatePill></td>
-              <td>
-                <template v-if="refused"><strong>{{ words.effect.refusedTitle }}</strong>{{ ` ${words.effect.refused}` }}</template>
-                <template v-else>{{ effect }}<template v-if="one.trusted && one.project !== null && shared">{{ ` ${words.effect.shared}` }}</template></template>
-              </td>
-              <td>
-                <span class="action">
-                  <BaseButton
-                    :look="refused ? undefined : 'ghost'"
-                    aria-haspopup="dialog"
-                    :name="(one.trusted ? words.untrustName : words.trustName)(one.repository, environment.name)"
-                    @click="asked = one"
-                  >
-                    {{ one.trusted ? words.untrust : words.trust }}
-                  </BaseButton>
-                  <a v-if="refused && one.project" class="btn ghost" :href="href('projects', one.project)" :aria-label="words.changeModeName(one.project)">{{ words.changeMode }}</a>
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <DataTable v-else :caption="words.caption(environment.name)" :columns="words.columns">
+        <tr v-for="{ one, refused, state, severity, effect, mode } in rows" :key="one.repository">
+          <th scope="row">
+            <code>{{ one.repository }}</code>
+            <span v-if="one.project === null" class="detail">{{ words.notThere }}</span>
+            <span v-else class="detail"><a :href="href('projects', one.project)">{{ one.project }}</a> · {{ mode }}</span>
+          </th>
+          <td><StatePill :severity="severity">{{ state }}</StatePill></td>
+          <td>
+            <template v-if="refused"><strong>{{ words.effect.refusedTitle }}</strong>{{ ` ${words.effect.refused}` }}</template>
+            <template v-else>{{ effect }}<template v-if="one.trusted && one.project !== null && shared">{{ ` ${words.effect.shared}` }}</template></template>
+          </td>
+          <td>
+            <span class="action">
+              <BaseButton
+                :look="refused ? undefined : 'ghost'"
+                aria-haspopup="dialog"
+                :name="(one.trusted ? words.untrustName : words.trustName)(one.repository, environment.name)"
+                @click="asked = one"
+              >
+                {{ one.trusted ? words.untrust : words.trust }}
+              </BaseButton>
+              <a v-if="refused && one.project" class="btn ghost" :href="href('projects', one.project)" :aria-label="words.changeModeName(one.project)">{{ words.changeMode }}</a>
+            </span>
+          </td>
+        </tr>
+      </DataTable>
     </template>
     <TrustDialog
       v-if="asked"

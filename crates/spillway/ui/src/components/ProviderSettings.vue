@@ -6,6 +6,7 @@ import type { Configuration, EnvironmentSnapshot, ModelMatrix } from "../data/ty
 import { useLoad } from "../load";
 import { configurationText, settingsText, text } from "../strings";
 import BaseButton from "./BaseButton.vue";
+import DataTable from "./DataTable.vue";
 import StatePill from "./StatePill.vue";
 
 const props = defineProps<{
@@ -67,41 +68,33 @@ async function run(one?: { provider: string; environment: string }): Promise<voi
   </ul>
   <p v-if="configuration.providers.length === 0 && unanswered.length === 0" class="detail">{{ text.noProvider }}</p>
   <template v-if="configuration.providers.length">
-    <div class="scroll" role="region" tabindex="0" :aria-label="text.providersTable">
-      <table>
-        <caption class="visually-hidden">{{ text.providersTable }}</caption>
-        <thead>
-          <tr><th v-for="column in text.providerColumns" :key="column" scope="col">{{ column }}</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="one in configuration.providers" :key="`${one.provider}/${one.environment}`">
-            <th scope="row">{{ one.provider }}</th>
-            <td>{{ one.environment }}</td>
-            <td>{{ access(one.provider) }}</td>
-            <td>{{ one.configured ? text.yes : text.no }}</td>
-            <td>
-              <span v-if="one.responds === null" class="detail">{{ text.notTested }}</span>
-              <StatePill v-else :status="one.responds ? 'ok' : 'error'">{{ one.responds ? text.yes : text.no }}</StatePill>
-            </td>
-            <td>
-              <template v-if="one.quota">{{ one.quota }}</template>
-              <span v-else class="detail">{{ configurationText.noQuota }}</span>
-            </td>
-            <td class="detail">{{ one.note }}</td>
-            <td>
-              <BaseButton
-                v-if="one.configured"
-                :unavailable="testing"
-                :name="configurationText.testName(one.provider, one.environment)"
-                @click="run(one)"
-              >
-                {{ configurationText.test }}
-              </BaseButton>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <DataTable :caption="text.providersTable" :columns="text.providerColumns">
+      <tr v-for="one in configuration.providers" :key="`${one.provider}/${one.environment}`">
+        <th scope="row">{{ one.provider }}</th>
+        <td>{{ one.environment }}</td>
+        <td>{{ access(one.provider) }}</td>
+        <td>{{ one.configured ? text.yes : text.no }}</td>
+        <td>
+          <span v-if="one.responds === null" class="detail">{{ text.notTested }}</span>
+          <StatePill v-else :status="one.responds ? 'ok' : 'error'">{{ one.responds ? text.yes : text.no }}</StatePill>
+        </td>
+        <td>
+          <template v-if="one.quota">{{ one.quota }}</template>
+          <span v-else class="detail">{{ configurationText.noQuota }}</span>
+        </td>
+        <td class="detail">{{ one.note }}</td>
+        <td>
+          <BaseButton
+            v-if="one.configured"
+            :unavailable="testing"
+            :name="configurationText.testName(one.provider, one.environment)"
+            @click="run(one)"
+          >
+            {{ configurationText.test }}
+          </BaseButton>
+        </td>
+      </tr>
+    </DataTable>
     <p><BaseButton :unavailable="testing" @click="run()">{{ text.testProviders }}</BaseButton></p>
     <p role="status" class="detail">{{ said }}</p>
   </template>
@@ -112,26 +105,18 @@ async function run(one?: { provider: string; environment: string }): Promise<voi
   <p v-if="matrix === null" role="alert">{{ configurationText.matrixFailed }}</p>
   <p v-else-if="matrix?.problem" class="detail">{{ configurationText.matrixRefused(matrix.problem) }}</p>
   <p v-else-if="matrix && matrix.models.length === 0" class="detail">{{ configurationText.noMatrix }}</p>
-  <div v-else-if="matrix" class="scroll" role="region" tabindex="0" :aria-label="configurationText.matrixTitle">
-    <table>
-      <caption class="visually-hidden">{{ configurationText.matrixTitle }}</caption>
-      <thead>
-        <tr><th v-for="column in configurationText.matrixColumns" :key="column" scope="col">{{ column }}</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="(model, index) in matrix.models" :key="index">
-          <td>{{ model.level }} · {{ levels.get(model.level) }}</td>
-          <th scope="row" class="mono">
-            {{ model.id }}
-            <span v-if="model.lane === 'single'" class="detail">{{ configurationText.singleCall }}</span>
-          </th>
-          <td>{{ model.provider }}</td>
-          <td>
-            {{ configurationText.access[model.access] }}
-            <span v-if="model.validation" class="detail">{{ configurationText.onValidation }}</span>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <DataTable v-else-if="matrix" :caption="configurationText.matrixTitle" :columns="configurationText.matrixColumns">
+    <tr v-for="(model, index) in matrix.models" :key="index">
+      <td>{{ model.level }} · {{ levels.get(model.level) }}</td>
+      <th scope="row" class="mono">
+        {{ model.id }}
+        <span v-if="model.lane === 'single'" class="detail">{{ configurationText.singleCall }}</span>
+      </th>
+      <td>{{ model.provider }}</td>
+      <td>
+        {{ configurationText.access[model.access] }}
+        <span v-if="model.validation" class="detail">{{ configurationText.onValidation }}</span>
+      </td>
+    </tr>
+  </DataTable>
 </template>

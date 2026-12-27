@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ActionButton from "../components/ActionButton.vue";
+import DataTable from "../components/DataTable.vue";
 import PageHeader from "../components/PageHeader.vue";
 import RolePills from "../components/RolePills.vue";
 import StatePill from "../components/StatePill.vue";
@@ -62,59 +63,51 @@ const compatibility = (environment: EnvironmentSnapshot) =>
   <PageHeader>
     <template #actions><a class="btn primary" :href="href('add-environment')">{{ text.addEnvironment }}</a></template>
   </PageHeader>
-  <div class="scroll" role="region" tabindex="0" :aria-label="text.sections.environments">
-    <table>
-      <caption class="visually-hidden">{{ text.sections.environments }}</caption>
-      <thead>
-        <tr>
-          <th v-for="column in envSettingsText.columns" :key="column" scope="col">{{ column }}</th>
-          <th scope="col"><span class="visually-hidden">{{ envSettingsText.actions }}</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="environment in environments" :key="environmentName(environment)" :class="{ 'is-stale': environment.status === 'stale' }">
-          <th scope="row">
-            <a v-if="environment.name !== null" :href="href('environments', environment.name)">{{ environment.name }}</a>
-            <template v-else>{{ environment.address }}</template>
-            <span class="detail">{{ environment.name === "local" ? text.local : environment.name && environment.address }}</span>
-          </th>
-          <td>
-            <RolePills v-if="environment.info?.roles" :roles="environment.info.roles" />
-            <template v-else>{{ text.unknown }}</template>
-          </td>
-          <td>{{ environment.name === "local" ? text.accessLocal : text.accessSsh }}</td>
-          <td>
-            <StatusBadge :status="environment.status" />
-            <span v-if="environment.status === 'stale' && environment.last_contact" class="detail">
-              <span class="stale-tag">{{ overviewText.staleAt(shortTime(environment.last_contact)) }}</span>
-            </span>
-            <!-- An unreachable or incompatible environment says why in a banner above. -->
-            <span v-if="(environment.status === 'error' || environment.status === 'unconfirmed')" class="detail">{{ environmentReason(environment) }}</span>
-          </td>
-          <td class="mono">{{ environment.version ?? "—" }}</td>
-          <td>
-            <StatePill v-if="compatibility(environment) === 'ok'" severity="ok">{{ text.compatible }}</StatePill>
-            <StatePill v-else-if="compatibility(environment) === 'no'" severity="warning">{{ text.incompatibleContract }}</StatePill>
-            <span v-else class="detail">{{ text.compatibilityUnknown }}</span>
-          </td>
-          <td>
-            <span class="mono">{{ limit(environment).most }}</span>
-            <span v-if="limit(environment).ceiling !== null" class="detail">{{ detailText.ceiling(limit(environment).ceiling!) }}</span>
-          </td>
-          <td class="mono">{{ usage(environment) }}</td>
-          <td>
-            <span v-if="environment.name !== null" class="actions">
-              <ActionButton
-                :label="envSettingsText.check"
-                :name="envSettingsText.checkOf(environment.name)"
-                :done="text.checked"
-                :action="() => client.checkEnvironment(environment.name!)"
-              />
-              <a class="btn" :href="href('environments', environment.name)" :aria-label="envSettingsText.detailOf(environment.name)">{{ envSettingsText.detail }}</a>
-            </span>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <DataTable
+    :caption="text.sections.environments"
+    :columns="[...envSettingsText.columns, { name: envSettingsText.actions, hidden: true }]"
+  >
+    <tr v-for="environment in environments" :key="environmentName(environment)" :class="{ 'is-stale': environment.status === 'stale' }">
+      <th scope="row">
+        <a v-if="environment.name !== null" :href="href('environments', environment.name)">{{ environment.name }}</a>
+        <template v-else>{{ environment.address }}</template>
+        <span class="detail">{{ environment.name === "local" ? text.local : environment.name && environment.address }}</span>
+      </th>
+      <td>
+        <RolePills v-if="environment.info?.roles" :roles="environment.info.roles" />
+        <template v-else>{{ text.unknown }}</template>
+      </td>
+      <td>{{ environment.name === "local" ? text.accessLocal : text.accessSsh }}</td>
+      <td>
+        <StatusBadge :status="environment.status" />
+        <span v-if="environment.status === 'stale' && environment.last_contact" class="detail">
+          <span class="stale-tag">{{ overviewText.staleAt(shortTime(environment.last_contact)) }}</span>
+        </span>
+        <!-- An unreachable or incompatible environment says why in a banner above. -->
+        <span v-if="(environment.status === 'error' || environment.status === 'unconfirmed')" class="detail">{{ environmentReason(environment) }}</span>
+      </td>
+      <td class="mono">{{ environment.version ?? "—" }}</td>
+      <td>
+        <StatePill v-if="compatibility(environment) === 'ok'" severity="ok">{{ text.compatible }}</StatePill>
+        <StatePill v-else-if="compatibility(environment) === 'no'" severity="warning">{{ text.incompatibleContract }}</StatePill>
+        <span v-else class="detail">{{ text.compatibilityUnknown }}</span>
+      </td>
+      <td>
+        <span class="mono">{{ limit(environment).most }}</span>
+        <span v-if="limit(environment).ceiling !== null" class="detail">{{ detailText.ceiling(limit(environment).ceiling!) }}</span>
+      </td>
+      <td class="mono">{{ usage(environment) }}</td>
+      <td>
+        <span v-if="environment.name !== null" class="actions">
+          <ActionButton
+            :label="envSettingsText.check"
+            :name="envSettingsText.checkOf(environment.name)"
+            :done="text.checked"
+            :action="() => client.checkEnvironment(environment.name!)"
+          />
+          <a class="btn" :href="href('environments', environment.name)" :aria-label="envSettingsText.detailOf(environment.name)">{{ envSettingsText.detail }}</a>
+        </span>
+      </td>
+    </tr>
+  </DataTable>
 </template>

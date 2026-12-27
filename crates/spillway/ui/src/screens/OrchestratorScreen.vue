@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import BaseCard from "../components/BaseCard.vue";
+import DataTable from "../components/DataTable.vue";
 import PageHeader from "../components/PageHeader.vue";
-import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { computed } from "vue";
 
 import ProjectPlace from "../components/ProjectPlace.vue";
 import StatePill from "../components/StatePill.vue";
+import TabGroup from "../components/TabGroup.vue";
 import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, Orchestrator, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
@@ -55,18 +56,21 @@ const opened = computed(() =>
   <PageHeader>
     <template #actions><a class="btn primary" :href="href('tasks', 'new')">{{ text.newTask }}</a></template>
   </PageHeader>
-  <TabsRoot :model-value="opened" activation-mode="automatic" @update:model-value="$emit('turn', String($event))">
-    <TabsList class="tabs" :aria-label="text.orchestratorTabs">
-      <TabsTrigger value="tasks">{{ text.tabTasks }} <span class="tab-count">({{ tasks.items.length }})</span></TabsTrigger>
-      <TabsTrigger value="projects">{{ text.tabProjects }} <span class="tab-count">({{ projects.length }})</span></TabsTrigger>
-      <TabsTrigger value="processes">{{ text.tabProcesses }} <span class="tab-count">({{ orchestrators?.length ?? 0 }})</span></TabsTrigger>
-    </TabsList>
-
-    <TabsContent value="tasks">
+  <TabGroup
+    :model-value="opened"
+    :label="text.orchestratorTabs"
+    :tabs="[
+      { value: 'tasks', label: text.tabTasks, count: `(${tasks.items.length})` },
+      { value: 'projects', label: text.tabProjects, count: `(${projects.length})` },
+      { value: 'processes', label: text.tabProcesses, count: `(${orchestrators?.length ?? 0})` },
+    ]"
+    @update:model-value="$emit('turn', $event)"
+  >
+    <template #tasks>
       <TasksScreen :tasks="tasks" :environments="environments" embedded />
-    </TabsContent>
+    </template>
 
-    <TabsContent value="projects">
+    <template #projects>
       <p v-if="orchestrators === null" class="reason">{{ text.unknown }}</p>
       <p v-else-if="projects.length === 0" class="detail">{{ text.noOrchestrator }}</p>
       <template v-else>
@@ -92,41 +96,33 @@ const opened = computed(() =>
           />
         </BaseCard>
       </template>
-    </TabsContent>
+    </template>
 
-    <TabsContent value="processes">
+    <template #processes>
       <p v-if="orchestrators === null" class="reason">{{ text.unknown }}</p>
       <p v-else-if="orchestrators.length === 0" class="detail">{{ text.noOrchestrator }}</p>
       <template v-else>
-        <div class="scroll" role="region" tabindex="0" :aria-label="text.tabProcesses">
-          <table>
-            <caption class="visually-hidden">{{ text.tabProcesses }}</caption>
-            <thead>
-              <tr><th v-for="column in text.processColumns" :key="column" scope="col">{{ column }}</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="one in orchestrators" :key="one.environment">
-                <th scope="row">
-                  <span class="mono">spillway-orchestrator</span>
-                  <span class="detail">{{ one.version ?? text.unknown }}</span>
-                </th>
-                <td><a :href="href('environments', one.environment)">{{ where(one.environment) }}</a></td>
-                <td>
-                  <StatePill :state="one.state === 'running' ? 'running' : 'stopped'">{{ text.orchestratorState[one.state] }}</StatePill>
-                </td>
-                <td>{{ one.since ? dateTime(one.since) : "—" }}</td>
-                <td>
-                  <ul v-if="worked(one).length" class="chips">
-                    <li v-for="name in worked(one)" :key="name" class="chip"><a :href="href('projects', name)">{{ name }}</a></li>
-                  </ul>
-                  <span v-else class="detail">{{ text.noResult }}</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <DataTable :caption="text.tabProcesses" :columns="text.processColumns">
+          <tr v-for="one in orchestrators" :key="one.environment">
+            <th scope="row">
+              <span class="mono">spillway-orchestrator</span>
+              <span class="detail">{{ one.version ?? text.unknown }}</span>
+            </th>
+            <td><a :href="href('environments', one.environment)">{{ where(one.environment) }}</a></td>
+            <td>
+              <StatePill :state="one.state === 'running' ? 'running' : 'stopped'">{{ text.orchestratorState[one.state] }}</StatePill>
+            </td>
+            <td>{{ one.since ? dateTime(one.since) : "—" }}</td>
+            <td>
+              <ul v-if="worked(one).length" class="chips">
+                <li v-for="name in worked(one)" :key="name" class="chip"><a :href="href('projects', name)">{{ name }}</a></li>
+              </ul>
+              <span v-else class="detail">{{ text.noResult }}</span>
+            </td>
+          </tr>
+        </DataTable>
         <p class="detail">{{ text.processNote }}</p>
       </template>
-    </TabsContent>
-  </TabsRoot>
+    </template>
+  </TabGroup>
 </template>

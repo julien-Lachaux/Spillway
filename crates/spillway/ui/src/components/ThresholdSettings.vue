@@ -5,6 +5,7 @@ import type { Configuration, EnvironmentSnapshot, Settings } from "../data/types
 import { text } from "../strings";
 import BaseButton from "./BaseButton.vue";
 import BaseCard from "./BaseCard.vue";
+import DataTable from "./DataTable.vue";
 import FormField from "./FormField.vue";
 import TextInput from "./TextInput.vue";
 
@@ -66,33 +67,25 @@ function writeOwn(name: string): Promise<void> {
       <BaseButton type="submit">{{ text.saveThresholds }}</BaseButton>
     </form>
   </BaseCard>
-  <div v-if="names.length" class="scroll" role="region" tabindex="0" :aria-label="text.ownThresholds">
-    <table>
-      <caption class="visually-hidden">{{ text.ownThresholds }}</caption>
-      <thead>
-        <tr><th v-for="column in text.thresholdColumns" :key="column" scope="col">{{ column }}</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="name in names" :key="name">
-          <th scope="row">{{ name }}</th>
-          <td v-for="measure in measures" :key="measure">
-            <FormField :label="text.ownThresholdLabel(text.measure[measure], name)" label-hidden v-slot="field">
-              <TextInput
-                v-bind="field"
-                v-model="own[name]![measure]"
-                type="number"
-                min="1"
-                max="100"
-                step="1"
-                :placeholder="text.globalValue(configuration.thresholds[measure])"
-              />
-            </FormField>
-          </td>
-          <td><BaseButton :name="text.saveOwnName(name)" @click="writeOwn(name)">{{ text.saveOwn }}</BaseButton></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <DataTable v-if="names.length" :caption="text.ownThresholds" :columns="text.thresholdColumns">
+    <tr v-for="name in names" :key="name">
+      <th scope="row">{{ name }}</th>
+      <td v-for="measure in measures" :key="measure">
+        <FormField :label="text.ownThresholdLabel(text.measure[measure], name)" label-hidden v-slot="field">
+          <TextInput
+            v-bind="field"
+            v-model="own[name]![measure]"
+            type="number"
+            min="1"
+            max="100"
+            step="1"
+            :placeholder="text.globalValue(configuration.thresholds[measure])"
+          />
+        </FormField>
+      </td>
+      <td><BaseButton :name="text.saveOwnName(name)" @click="writeOwn(name)">{{ text.saveOwn }}</BaseButton></td>
+    </tr>
+  </DataTable>
   <p class="detail">{{ text.emptyFollows }}</p>
   <p role="status" class="detail">{{ said }}</p>
 </template>

@@ -8,6 +8,7 @@ import { agentHref, commandText, isEnabled } from "../model";
 import { href } from "../route";
 import { agentName, ruleEvent, rulesText, ruleTrigger, text } from "../strings";
 import BaseCard from "./BaseCard.vue";
+import DataTable from "./DataTable.vue";
 import PassResult from "./PassResult.vue";
 import RuleSwitch from "./RuleSwitch.vue";
 import StateSign from "./StateSign.vue";
@@ -111,27 +112,19 @@ const taskOf = (pass: RulePass) =>
       <summary>{{ rulesText.history }} ({{ rule.pass_count }})<span class="visually-hidden"> : {{ rule.title }}</span></summary>
       <p v-if="open && runs === undefined" role="status">{{ text.loading }}</p>
       <p v-else-if="runs === null" class="reason">{{ rulesText.historyFailed }}</p>
-      <div v-else-if="runs" class="scroll" role="region" tabindex="0" :aria-label="rulesText.historyOf(rule.title)">
-        <table>
-          <caption class="visually-hidden">{{ rulesText.historyOf(rule.title) }}</caption>
-          <thead>
-            <tr><th v-for="column in rulesText.historyColumns" :key="column" scope="col">{{ column }}</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="pass in runs" :key="pass.id">
-              <th scope="row"><time :datetime="pass.at" :title="dateTime(pass.at)">{{ shortTime(pass.at) }}</time></th>
-              <td>{{ pass.environment }}</td>
-              <td>{{ ruleEvent(pass.event) }}</td>
-              <td><PassResult :pass="pass" /></td>
-              <td>{{ pass.duration_seconds === null ? "—" : duration(pass.duration_seconds) }}</td>
-              <td>
-                {{ pass.note }}
-                <a v-if="taskOf(pass)" class="inline" :href="href('tasks', `${orchestrator}/${pass.task}`)" :aria-label="rulesText.openTaskOf(dateTime(pass.at))">{{ rulesText.openTask }}</a>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <DataTable v-else-if="runs" :caption="rulesText.historyOf(rule.title)" :columns="rulesText.historyColumns">
+        <tr v-for="pass in runs" :key="pass.id">
+          <th scope="row"><time :datetime="pass.at" :title="dateTime(pass.at)">{{ shortTime(pass.at) }}</time></th>
+          <td>{{ pass.environment }}</td>
+          <td>{{ ruleEvent(pass.event) }}</td>
+          <td><PassResult :pass="pass" /></td>
+          <td>{{ pass.duration_seconds === null ? "—" : duration(pass.duration_seconds) }}</td>
+          <td>
+            {{ pass.note }}
+            <a v-if="taskOf(pass)" class="inline" :href="href('tasks', `${orchestrator}/${pass.task}`)" :aria-label="rulesText.openTaskOf(dateTime(pass.at))">{{ rulesText.openTask }}</a>
+          </td>
+        </tr>
+      </DataTable>
     </details>
   </BaseCard>
 </template>

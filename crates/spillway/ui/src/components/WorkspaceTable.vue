@@ -11,6 +11,7 @@ import { overviewText, text, workspaceState } from "../strings";
 import { webLink } from "../url";
 import ActionButton from "./ActionButton.vue";
 import CopyButton from "./CopyButton.vue";
+import DataTable, { type Column } from "./DataTable.vue";
 import OpenButton from "./OpenButton.vue";
 import RestartButton from "./RestartButton.vue";
 import RowMenu from "./RowMenu.vue";
@@ -39,83 +40,76 @@ const props = defineProps<{
 const removal = useRemoval();
 /** Shown where the worktrees are read. */
 const showWorktree = computed(() => props.rows.some((row) => row.worktree));
+const columns = computed<Column[]>(() => [
+  text.columns.workspace,
+  ...(props.showEnvironment ? [text.environmentColumn] : []),
+  text.columns.state,
+  text.columns.url,
+  ...(showWorktree.value ? [text.columns.worktree] : []),
+  text.columns.created,
+  { name: text.actionsColumn, hidden: true, class: "row-actions" },
+]);
 const creator = (by: string) => (by === "operator" ? text.byOperator : text.byAgent(by));
 const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 </script>
 
 <template>
   <!-- Focusable so that the keyboard can scroll it when it is wider than the window. -->
-  <div class="scroll workspaces" role="region" tabindex="0" :aria-label="caption">
-    <table>
-      <caption class="visually-hidden">{{ caption }}</caption>
-      <thead>
-        <tr>
-          <th scope="col">{{ text.columns.workspace }}</th>
-          <th v-if="showEnvironment" scope="col">{{ text.environmentColumn }}</th>
-          <th scope="col">{{ text.columns.state }}</th>
-          <th scope="col">{{ text.columns.url }}</th>
-          <th v-if="showWorktree" scope="col">{{ text.columns.worktree }}</th>
-          <th scope="col">{{ text.columns.created }}</th>
-          <th scope="col" class="row-actions"><span class="visually-hidden">{{ text.actionsColumn }}</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="{ environment, stale, seenAt, workspace, worktree, readAt } in rows" :key="`${environment}/${workspace.slug}`" :class="{ 'is-stale': stale }">
-          <th scope="row">
-            <a class="mono" :href="href('workspaces', `${environment}/${workspace.slug}`)">{{ workspace.branch }}</a>
-            <span class="detail">{{ workspace.project }}</span>
-          </th>
-          <td v-if="showEnvironment">
-            <a :href="href('environments', environment)">{{ environment }}</a>
-            {{ " " }}
-            <span v-if="stale" class="stale-tag">{{ seenAt ? overviewText.staleAt(shortTime(seenAt)) : text.stale }}</span>
-          </td>
-          <td>
-            <StatePill :state="workspace.state">{{ workspaceState[workspace.state] }}</StatePill>
-            <span v-if="workspace.error" class="detail error">{{ workspaceReason(workspace.error.code) }}</span>
-          </td>
-          <td class="url">
-            <span v-if="workspace.url === null" class="detail">{{ text.noUrl }}</span>
-            <span v-else class="url-line">
-              <a v-if="webLink(workspace.url)" class="mono short" :href="workspace.url" :title="workspace.url" target="_blank" rel="noreferrer">{{ short(workspace.url) }}</a>
-              <span v-else class="mono short" :title="workspace.url">{{ workspace.url }}</span>
-              <CopyButton :value="workspace.url" />
-            </span>
-          </td>
-          <td v-if="showWorktree" class="worktree">
-            <WorkStatus v-if="worktree" :worktree="worktree" />
-            <span v-if="worktree && readAt" class="detail stale">{{ text.readOn(dateTime(readAt)) }}</span>
-          </td>
-          <td>
-            <time :datetime="workspace.created_at" :title="dateTime(workspace.created_at)">{{ shortTime(workspace.created_at) }}</time>
-            <span class="detail">{{ creator(workspace.created_by) }}</span>
-          </td>
-          <td class="row-actions">
-            <span v-if="stale" class="detail">{{ text.noActionStale }}</span>
-            <div v-else class="row-buttons">
-              <OpenButton :client="client" :environment="environment" :workspace="workspace" compact />
-              <RowMenu :label="text.moreActions(workspace.slug)">
-                <a
-                  :href="href('workspaces', `${environment}/${workspace.slug}`, 'logs')"
-                  :aria-label="text.workspaceLogName(workspace.slug)"
-                  >{{ text.workspaceLog }}</a
-                >
-                <RestartButton :client="client" :environment="environment" :workspace="workspace" />
-                <ActionButton
-                  :label="text.removeLeftover"
-                  :name="text.deleteName(workspace.slug)"
-                  :done="text.removed(workspace.slug)"
-                  :confirm="removal(environment, workspace.slug)"
-                  hold
-                  :action="() => client.workspaceDown(environment, workspace.slug)"
-                />
-              </RowMenu>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <DataTable class="workspaces" :caption="caption" :columns="columns">
+    <tr v-for="{ environment, stale, seenAt, workspace, worktree, readAt } in rows" :key="`${environment}/${workspace.slug}`" :class="{ 'is-stale': stale }">
+      <th scope="row">
+        <a class="mono" :href="href('workspaces', `${environment}/${workspace.slug}`)">{{ workspace.branch }}</a>
+        <span class="detail">{{ workspace.project }}</span>
+      </th>
+      <td v-if="showEnvironment">
+        <a :href="href('environments', environment)">{{ environment }}</a>
+        {{ " " }}
+        <span v-if="stale" class="stale-tag">{{ seenAt ? overviewText.staleAt(shortTime(seenAt)) : text.stale }}</span>
+      </td>
+      <td>
+        <StatePill :state="workspace.state">{{ workspaceState[workspace.state] }}</StatePill>
+        <span v-if="workspace.error" class="detail error">{{ workspaceReason(workspace.error.code) }}</span>
+      </td>
+      <td class="url">
+        <span v-if="workspace.url === null" class="detail">{{ text.noUrl }}</span>
+        <span v-else class="url-line">
+          <a v-if="webLink(workspace.url)" class="mono short" :href="workspace.url" :title="workspace.url" target="_blank" rel="noreferrer">{{ short(workspace.url) }}</a>
+          <span v-else class="mono short" :title="workspace.url">{{ workspace.url }}</span>
+          <CopyButton :value="workspace.url" />
+        </span>
+      </td>
+      <td v-if="showWorktree" class="worktree">
+        <WorkStatus v-if="worktree" :worktree="worktree" />
+        <span v-if="worktree && readAt" class="detail stale">{{ text.readOn(dateTime(readAt)) }}</span>
+      </td>
+      <td>
+        <time :datetime="workspace.created_at" :title="dateTime(workspace.created_at)">{{ shortTime(workspace.created_at) }}</time>
+        <span class="detail">{{ creator(workspace.created_by) }}</span>
+      </td>
+      <td class="row-actions">
+        <span v-if="stale" class="detail">{{ text.noActionStale }}</span>
+        <div v-else class="row-buttons">
+          <OpenButton :client="client" :environment="environment" :workspace="workspace" compact />
+          <RowMenu :label="text.moreActions(workspace.slug)">
+            <a
+              :href="href('workspaces', `${environment}/${workspace.slug}`, 'logs')"
+              :aria-label="text.workspaceLogName(workspace.slug)"
+              >{{ text.workspaceLog }}</a
+            >
+            <RestartButton :client="client" :environment="environment" :workspace="workspace" />
+            <ActionButton
+              :label="text.removeLeftover"
+              :name="text.deleteName(workspace.slug)"
+              :done="text.removed(workspace.slug)"
+              :confirm="removal(environment, workspace.slug)"
+              hold
+              :action="() => client.workspaceDown(environment, workspace.slug)"
+            />
+          </RowMenu>
+        </div>
+      </td>
+    </tr>
+  </DataTable>
 </template>
 
 <style scoped>

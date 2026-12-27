@@ -7,6 +7,7 @@ import type { BriefReading } from "../data/types";
 import { commandText } from "../model";
 import { agentName, agentReason, agentsText, agentText, briefText as say, commandName } from "../strings";
 import BaseBanner from "./BaseBanner.vue";
+import DataTable from "./DataTable.vue";
 import StatePill from "./StatePill.vue";
 
 const props = defineProps<{ reading: BriefReading }>();
@@ -15,26 +16,18 @@ const agents = computed(() => [...props.reading.agents].sort((a, b) => Number(b.
 
 <template>
   <p class="say">{{ say.agentsLead(agents.filter((a) => a.active).length, agents.length) }}</p>
-  <div class="scroll" role="region" tabindex="0" :aria-label="say.steps.agents">
-    <table>
-      <caption class="visually-hidden">{{ say.steps.agents }}</caption>
-      <thead>
-        <tr><th v-for="column in say.agentColumns" :key="column" scope="col">{{ column }}</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="agent in agents" :key="agent.key">
-          <th scope="row">
-            {{ agentName(agent.key) }}
-            <span class="detail">{{ agentText[agent.key]?.mission }}</span>
-          </th>
-          <td>
-            <StatePill :severity="agent.active ? 'ok' : 'warning'">{{ agent.active ? agentsText.active : agentsText.inactive }}</StatePill>
-          </td>
-          <td>{{ agentReason[agent.reason] ?? agent.reason }}</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <DataTable :caption="say.steps.agents" :columns="say.agentColumns">
+    <tr v-for="agent in agents" :key="agent.key">
+      <th scope="row">
+        {{ agentName(agent.key) }}
+        <span class="detail">{{ agentText[agent.key]?.mission }}</span>
+      </th>
+      <td>
+        <StatePill :severity="agent.active ? 'ok' : 'warning'">{{ agent.active ? agentsText.active : agentsText.inactive }}</StatePill>
+      </td>
+      <td>{{ agentReason[agent.reason] ?? agent.reason }}</td>
+    </tr>
+  </DataTable>
   <section v-if="reading.commands.length" class="brief-commands">
     <h2>{{ say.commands }}</h2>
     <p class="detail">{{ say.commandsDetail }}</p>

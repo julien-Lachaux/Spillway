@@ -1,11 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
 
+import BaseButton from "../../src/components/BaseButton.vue";
+import DataTable from "../../src/components/DataTable.vue";
 import RowMenu from "../../src/components/RowMenu.vue";
+import StatePill from "../../src/components/StatePill.vue";
 import { fixed } from "../story";
 
 const meta: Meta = {
   title: "Composants complexes/Table",
-  tags: ["stable", "v1.0.1"],
+  tags: ["stable", "v1.1.0"],
   parameters: fixed,
 };
 export default meta;
@@ -19,22 +22,17 @@ const rows = [
 /** The frame scrolls when short of room: the keyboard then reaches it. */
 export const Table: StoryObj = {
   render: () => ({
-    components: { RowMenu },
-    setup: () => ({ rows }),
-    template: `<div class="scroll" role="region" tabindex="0" aria-label="Ateliers">
-      <table>
-        <caption class="visually-hidden">Ateliers de dev-1</caption>
-        <thead><tr><th scope="col">Atelier</th><th scope="col">État</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.name">
-            <th scope="row"><span class="mono">{{ row.name }}</span><span class="detail">{{ row.project }}</span></th>
-            <td><span class="badge" :data-state="row.state">{{ row.words }}</span></td>
-            <td class="row-actions"><div class="row-buttons">
-              <button type="button" :aria-label="'Ouvrir ' + row.name">Ouvrir</button>
-              <RowMenu :label="'Autres actions sur ' + row.name"><button type="button">Redémarrer</button><button type="button" class="danger">Supprimer</button></RowMenu>
-            </div></td>
-          </tr>
-        </tbody>
-      </table></div>`,
+    components: { BaseButton, DataTable, RowMenu, StatePill },
+    setup: () => ({ rows, columns: ["Atelier", "État", { name: "Actions", hidden: true }] }),
+    template: `<DataTable caption="Ateliers de dev-1" :columns="columns">
+      <tr v-for="row in rows" :key="row.name">
+        <th scope="row"><span class="mono">{{ row.name }}</span><span class="detail">{{ row.project }}</span></th>
+        <td><StatePill :state="row.state">{{ row.words }}</StatePill></td>
+        <td class="row-actions"><div class="row-buttons">
+          <BaseButton :aria-label="'Ouvrir ' + row.name">Ouvrir</BaseButton>
+          <RowMenu :label="'Autres actions sur ' + row.name"><BaseButton>Redémarrer</BaseButton><BaseButton look="danger">Supprimer</BaseButton></RowMenu>
+        </div></td>
+      </tr>
+    </DataTable>`,
   }),
 };

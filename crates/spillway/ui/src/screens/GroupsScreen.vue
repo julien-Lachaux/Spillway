@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import DataTable from "../components/DataTable.vue";
 import PageHeader from "../components/PageHeader.vue";
 import StatePill from "../components/StatePill.vue";
 import type { KnownGroup } from "../data/types";
@@ -27,32 +28,24 @@ const loose = computed(() => props.projects.filter((p) => p.group === null));
     </template>
   </PageHeader>
   <p v-if="groups.length === 0" class="detail"><strong>{{ text.noGroupYet }}</strong> {{ text.noGroupDetail }}</p>
-  <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.groups">
-    <table>
-      <caption class="visually-hidden">{{ text.sections.groups }}</caption>
-      <thead>
-        <tr><th v-for="column in text.groupColumns" :key="column" scope="col">{{ column }}</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="{ group, value, members, workspaces } in rows" :key="group.name">
-          <th scope="row">
-            <a :href="href('groups', group.name)">{{ group.name }}</a>
-            <span v-if="value?.description" class="detail wrap">{{ value.description }}</span>
-          </th>
-          <td>
-            <a v-for="project in members" :key="project.id" class="clone" :href="href('projects', project.id)">{{ project.id }}</a>
-            <span v-if="members.length === 0" class="detail">{{ text.noGroup }}</span>
-          </td>
-          <td>{{ workspaces }}</td>
-          <td>
-            <StatePill v-if="group.values.length > 1" severity="warning">{{ groupText.differ }}</StatePill>
-            <code v-else-if="value?.context">{{ repositoryName(value.context) }}</code>
-            <span v-else class="detail">{{ text.noGroup }}</span>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <DataTable v-else :caption="text.sections.groups" :columns="text.groupColumns">
+    <tr v-for="{ group, value, members, workspaces } in rows" :key="group.name">
+      <th scope="row">
+        <a :href="href('groups', group.name)">{{ group.name }}</a>
+        <span v-if="value?.description" class="detail wrap">{{ value.description }}</span>
+      </th>
+      <td>
+        <a v-for="project in members" :key="project.id" class="clone" :href="href('projects', project.id)">{{ project.id }}</a>
+        <span v-if="members.length === 0" class="detail">{{ text.noGroup }}</span>
+      </td>
+      <td>{{ workspaces }}</td>
+      <td>
+        <StatePill v-if="group.values.length > 1" severity="warning">{{ groupText.differ }}</StatePill>
+        <code v-else-if="value?.context">{{ repositoryName(value.context) }}</code>
+        <span v-else class="detail">{{ text.noGroup }}</span>
+      </td>
+    </tr>
+  </DataTable>
   <p v-if="loose.length" class="detail">
     {{ text.ungrouped }}
     <template v-for="(project, index) in loose" :key="project.id"

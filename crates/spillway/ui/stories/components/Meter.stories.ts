@@ -6,7 +6,7 @@ import { fixed } from "../story";
 
 const meta: Meta = {
   title: "Composants basiques/Meter",
-  tags: ["stable", "v1.0.0"],
+  tags: ["stable", "v1.1.0"],
   parameters: fixed,
 };
 export default meta;

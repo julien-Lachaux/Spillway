@@ -5,6 +5,7 @@ import type { ProjectAgents, Rule } from "../data/types";
 import type { Project } from "../model";
 import { href } from "../route";
 import { agentName, agentReason, agentsText, agentText, text } from "../strings";
+import DataTable from "./DataTable.vue";
 import StatePill from "./StatePill.vue";
 
 const props = defineProps<{
@@ -39,33 +40,25 @@ watch(() => props.read, async (value, before) => {
     <p v-else-if="read === null" class="reason">{{ agentsText.failed }}</p>
     <template v-else>
       <p v-if="!read.defined">{{ agentsText.undefined }}</p>
-      <div class="scroll" role="region" tabindex="0" :aria-label="agentsText.caption(project.id)">
-        <table class="agents">
-          <caption class="visually-hidden">{{ agentsText.caption(project.id) }}</caption>
-          <thead>
-            <tr><th v-for="column in agentsText.columns" :key="column" scope="col">{{ column }}</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="agent in read.agents" :key="agent.key" :class="{ asked: part === `agent-${agent.key}` }">
-              <th :id="`agent-${agent.key}`" scope="row" tabindex="-1">
-                {{ agentName(agent.key) }}
-                <span class="detail mono">{{ agentsText.file(agent.key) }}</span>
-              </th>
-              <td>{{ agentText[agent.key]?.mission }}</td>
-              <td>
-                <StatePill :severity="agent.active ? 'ok' : 'warning'">{{ agent.active ? agentsText.active : agentsText.inactive }}</StatePill>
-              </td>
-              <td>{{ agentReason[agent.reason] ?? agent.reason }}</td>
-              <td>
-                <template v-if="rulesOf(agent.key).length">
-                  <a v-for="rule in rulesOf(agent.key)" :key="rule.name" class="inline rule-link" :href="href('rules', project.id)">{{ rule.title }}</a>
-                </template>
-                <template v-else>—</template>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <DataTable class="agents" :caption="agentsText.caption(project.id)" :columns="agentsText.columns">
+        <tr v-for="agent in read.agents" :key="agent.key" :class="{ asked: part === `agent-${agent.key}` }">
+          <th :id="`agent-${agent.key}`" scope="row" tabindex="-1">
+            {{ agentName(agent.key) }}
+            <span class="detail mono">{{ agentsText.file(agent.key) }}</span>
+          </th>
+          <td>{{ agentText[agent.key]?.mission }}</td>
+          <td>
+            <StatePill :severity="agent.active ? 'ok' : 'warning'">{{ agent.active ? agentsText.active : agentsText.inactive }}</StatePill>
+          </td>
+          <td>{{ agentReason[agent.reason] ?? agent.reason }}</td>
+          <td>
+            <template v-if="rulesOf(agent.key).length">
+              <a v-for="rule in rulesOf(agent.key)" :key="rule.name" class="inline rule-link" :href="href('rules', project.id)">{{ rule.title }}</a>
+            </template>
+            <template v-else>—</template>
+          </td>
+        </tr>
+      </DataTable>
     </template>
   </section>
 </template>
