@@ -1,7 +1,10 @@
 import { screen as page, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createApp, h, nextTick, reactive, type App } from "vue";
 
+import { performKey } from "../src/actions";
+import TrustButton from "../src/components/TrustButton.vue";
 import { fakeClient, type DataClient } from "../src/data/client";
 import fake from "../src/data/fake.json";
 import type { EnvironmentSnapshot, Isolation, Repository, TrackedTask } from "../src/data/types";
@@ -109,6 +112,31 @@ describe("the page of a project", () => {
     expect((await screen.findAllByText("Non fiable · agents isolés")).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Aucun agent ne démarre/)).toBeNull();
     expect(screen.getAllByRole("button", add)).toHaveLength(1);
+  });
+});
+
+describe("the confirmation, once open", () => {
+  let app: App | undefined;
+  afterEach(() => app?.unmount());
+
+  it("stays about the repository that was read when the task waits for another one", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    const change = vi.spyOn(client, "changeTrust");
+    const other = place("always");
+    other.environment = { ...other.environment, name: "dev-server-3" };
+    other.repository = { ...other.repository, remote: "github/other/demo-api" };
+    const given = reactive({ client, place: place("always"), mode: "standard" as const, tone: "primary" as const });
+    app = createApp({ render: () => h(TrustButton, given) });
+    app.provide(performKey, async (action: () => Promise<void>) => action());
+    app.mount(document.body.appendChild(document.createElement("div")));
+    await user.click(page.getByRole("button", add));
+    await user.click(within(await page.findByRole("dialog")).getByRole("checkbox"));
+    given.place = other;
+    await nextTick();
+    expect(page.getByRole("dialog").textContent).toContain(api);
+    await user.type(page.getByLabelText("Phrase secrète de la clé opérateur"), "made up{Enter}");
+    expect(change).toHaveBeenCalledWith("dev-server-1", api, true, "made up");
   });
 });
 
