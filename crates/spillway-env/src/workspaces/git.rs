@@ -11,6 +11,7 @@ use spillway_engine::clean_text;
 use super::changes::{parse_numstat, FileChange};
 use super::exec::{self, Captured, Spec};
 use crate::machine::Machine;
+use crate::repo::url;
 
 pub(super) const LOCAL_LIMIT: Duration = Duration::from_secs(120);
 const FETCH_LIMIT: Duration = Duration::from_secs(120);
@@ -151,6 +152,17 @@ impl<'a> Git<'a> {
     /// A setting of the clone, shared by its worktrees.
     pub async fn config(&self, repo: &Path, key: &str) -> Result<Option<String>, ContractError> {
         self.line(repo, &["config", "--local", "--get", key]).await
+    }
+
+    /// Which repository a clone is of (`github.com/owner/repo`); `None` when its origin does not
+    /// tell. The stored value: `remote get-url` would apply the rewrites of the configuration.
+    pub async fn repository(&self, repo: &Path) -> Result<Option<String>, ContractError> {
+        // Without its own `.git`, Git would answer for a repository above.
+        if !repo.join(".git").exists() {
+            return Ok(None);
+        }
+        let origin = self.config(repo, "remote.origin.url").await?;
+        Ok(origin.as_deref().and_then(url::identity))
     }
 
     /// `key` and `value` are ours or checked by the caller: neither can be an option.

@@ -54,6 +54,9 @@ A job that cannot be required is listed with the reason. A CI other than GitHub 
 | Sandbox | a sandbox of the system, which shows it its workspace only |
 | Conteneur | a container of its own, with its workspace only |
 
-Choose **Sandbox** or **Conteneur** for a repository you do not trust. **Changer** opens a pull request, and
+A new project is in the Standard mode, and **no agent runs in it until you trust the repository** on the
+environment: add it to [`SPILLWAY_TRUSTED_REPOS`](../spillway-env.md#agents) in the settings there. Without that
+trust, choose **Sandbox** or **Conteneur**. A level 5 task needs one of the two on a shared machine, even for a
+trusted repository. **Changer** opens a pull request, and
 the mode changes for the next sessions once you merge it. In these two modes, the start command of the
 project does not run, and [the environment must be prepared](../spillway-env.md#agents-in-containers).

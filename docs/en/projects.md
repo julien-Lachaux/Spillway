@@ -132,6 +132,9 @@ a temporary clone and pushed with your own Git access. `--image` is the default 
 agents, always pinned by digest; it can be left out when the definition has one, and stays there
 when going back to `standard`. Only one such pull request can be open at a time.
 
+In the `standard` mode, no agent runs until the operator trusts the repository on the environment
+([when isolation is required](spillway-env.md#agents)).
+
 In `sandbox` mode, agents run the programs of the environment, confined
 ([what the operator prepares](spillway-env.md#agents-in-a-sandbox)); no image is needed.
 

@@ -11,8 +11,10 @@ use spillway_common::environment::{
 use spillway_engine::{clean_text, ContainerEngine, EngineCheck, EngineError};
 
 use crate::machine::Machine;
+use crate::projects::Trust;
 use crate::sandbox::{sandbox, Sandbox, Tools};
 use crate::settings::{self, Settings, Source};
+use crate::workspaces::git::Git;
 use crate::workspaces::{approval, route};
 use crate::{identity, linux, process, projects, requests, runs};
 
@@ -236,7 +238,28 @@ async fn check_isolation(machine: &Machine, settings: &Settings, root: &Path) ->
         }
         faults.extend(Tools::load(machine, settings.kind, root).err());
     }
+    let trust = match Git::new(machine) {
+        Ok(git) => projects::trust(settings, root, &git).await,
+        Err(why) => {
+            faults.push(why.message);
+            Trust::default()
+        }
+    };
+    if !trust.without_agents.is_empty() {
+        faults.push(format!(
+            "no agent runs for these until they are in a sandbox or a container, or trusted ({}): {}",
+            settings::TRUSTED_REPOS,
+            trust.without_agents.join(", ")
+        ));
+    }
     let ok = faults.is_empty() && !modes.mixed();
+    // Not a fault: a repository may be trusted before it is cloned.
+    if !trust.absent.is_empty() {
+        faults.push(format!(
+            "trusted but not on this environment: {}",
+            trust.absent.join(", ")
+        ));
+    }
     faults.push(modes.message());
     entry(CheckId::Isolation, ok, faults.join("; "))
 }
@@ -254,6 +277,12 @@ fn check_settings(settings: &Settings) -> Check {
     let mut faults = settings.problems.clone();
     if !missing.is_empty() {
         faults.push(format!("not set: {}", missing.join(", ")));
+    }
+    if !settings.unknown.is_empty() {
+        faults.push(format!(
+            "names this version does not know, without effect: {}",
+            settings.unknown.join(", ")
+        ));
     }
     let mut message = if faults.is_empty() {
         format!("{file} is complete")

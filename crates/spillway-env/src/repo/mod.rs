@@ -24,6 +24,7 @@ use spillway_engine::Timestamp;
 use crate::command::{row, Answer};
 use crate::linux;
 use crate::machine::{read_bounded, Machine};
+use crate::projects;
 use crate::settings::Settings;
 use crate::workspaces::approval;
 
@@ -45,6 +46,7 @@ pub fn project_of(url: &str) -> Option<String> {
 
 struct Context<'a> {
     machine: &'a Machine,
+    settings: &'a Settings,
     root: PathBuf,
     git: Git<'a>,
     ssh: Ssh<'a>,
@@ -80,6 +82,7 @@ pub async fn run(
     })?;
     let context = Context {
         machine,
+        settings,
         root: layout::root(machine, settings)?,
         git: Git::new(machine)?,
         ssh: Ssh::new(machine)?,
@@ -419,6 +422,11 @@ impl Context<'_> {
             has_up_command: has_up_command(&clone),
             min_version: min_version(&clone),
             last_fetch: last_fetch(&clone),
+            isolation_required: Some(projects::isolation_required(
+                self.settings,
+                &self.root,
+                url::identity(&source.web_url()).as_deref(),
+            )),
         }
     }
 

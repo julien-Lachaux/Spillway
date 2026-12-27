@@ -1712,8 +1712,17 @@ fn with_agent(body: &str) -> Machine {
     );
     m.program("agent", body);
     m.program("agent-test", "exit 0");
+    let origin = "git@github-acme-demo:acme/demo.git";
+    m.git(&m.repo("demo"), &["config", "remote.origin.url", origin]);
+    m.write(
+        "root/etc/spillway/environment.conf",
+        &format!("{SETTINGS}{TRUSTED}"),
+    );
     m
 }
+
+/// The operator trusts the project of `with_agent`: its agents may run in the standard mode.
+const TRUSTED: &str = "SPILLWAY_TRUSTED_REPOS=github.com/acme/demo\n";
 
 fn start_args() -> Value {
     json!({"slug": "demo-feat", "role": "dev-back", "provider": "fake", "model": "model-a@1",
@@ -1899,6 +1908,46 @@ fn the_outcome_follows_the_exit_status_and_the_time_limit() {
             "{body}"
         );
     }
+}
+
+#[test]
+fn a_standard_agent_is_refused_where_isolation_is_required() {
+    let m = with_agent("true");
+    let conf = "root/etc/spillway/environment.conf";
+    let mut top = start_args();
+    top["top_level"] = json!(true);
+    let refused = |args: &Value, said: &str| {
+        let error = failure(&m.rpc("agent.start", args.clone()), "not_permitted");
+        assert_eq!(error["details"]["reason"], "isolation_required");
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains(said), "{message}");
+        assert!(message.contains("agents.isolation") && message.contains("project mode"));
+        assert_eq!(m.agent("agent.show")["started_at"], Value::Null);
+    };
+    // Untrusted until the operator says otherwise, whatever the level.
+    m.write(conf, SETTINGS);
+    refused(&start_args(), "not trusted");
+    m.write(conf, &format!("{SETTINGS}{TRUSTED}"));
+    let origin = |url: &str| m.git(&m.repo("demo"), &["config", "remote.origin.url", url]);
+    // Another repository in the same folder.
+    origin("git@github-other-demo:other/demo.git");
+    refused(&start_args(), "github.com/other/demo");
+    origin("https://github.com/Acme/demo");
+    // Shared with another role: the top level only.
+    m.write(
+        conf,
+        &format!("{SETTINGS}{TRUSTED}SPILLWAY_ROLES=dev,runner\n"),
+    );
+    refused(&top, "shared");
+    top["top_level"] = json!("yes");
+    failure(&m.rpc("agent.start", top.clone()), "invalid_request");
+    data(&m.rpc("agent.start", start_args()));
+    m.finished();
+    // Alone on its environment.
+    m.write(conf, &format!("{SETTINGS}{TRUSTED}SPILLWAY_ROLES=dev\n"));
+    top["top_level"] = json!(true);
+    data(&m.rpc("agent.start", top));
+    m.finished();
 }
 
 const CONTAINERS: &str = "[agents]\nisolation = \"container\"\n\
@@ -3008,7 +3057,14 @@ fn an_agent_in_a_sandbox_is_given_its_worktree_only_and_its_work_is_committed() 
     let list =
         format!("folders = [\"{tools}\"]\npath = [\"{tools}/bin\"]\nenv = {{ A = \"b\" }}\n");
     m.write("root/etc/spillway/sandbox.toml", &list);
-    data(&m.rpc("agent.start", start_args()));
+    // Even untrusted, and at the top level on a shared environment.
+    m.write(
+        "root/etc/spillway/environment.conf",
+        &format!("{SETTINGS}SPILLWAY_ROLES=dev,runner\n"),
+    );
+    let mut args = start_args();
+    args["top_level"] = json!(true);
+    data(&m.rpc("agent.start", args));
     let done = m.finished();
     let log = m.log_lines();
     assert_eq!(

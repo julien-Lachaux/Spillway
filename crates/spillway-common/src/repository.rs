@@ -41,6 +41,45 @@ fn tested<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Access>, 
     )
 }
 
+/// Which agents of a project run only in a sandbox or a container (`spec-hostile-agent`, section
+/// "When isolation is required"). The environment decides, never the project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IsolationRequired {
+    Never,
+    /// Those of a task at the level the operator validates.
+    TopLevel,
+    Always,
+}
+
+impl IsolationRequired {
+    pub fn applies(self, top_level: bool) -> bool {
+        match self {
+            Self::Never => false,
+            Self::TopLevel => top_level,
+            Self::Always => true,
+        }
+    }
+
+    /// Why an agent of `project` in the standard mode is refused, and what to do about it.
+    pub fn refusal(self, project: &str) -> String {
+        let isolate = "set `agents.isolation` in .spillway/project.toml (`spillway project mode \
+                       <owner/repo> sandbox`) and merge the change into the base branch";
+        match self {
+            Self::Always => format!(
+                "{project} is not trusted on this environment: its agents must run in a sandbox or \
+                 a container. To go on, {isolate}. If you trust its code, the operator can add the \
+                 repository to SPILLWAY_TRUSTED_REPOS in the settings of the environment instead"
+            ),
+            _ => format!(
+                "{project} has a task at the level the operator validates, on an environment that \
+                 is shared with other projects or roles: the agent must run in a sandbox or a \
+                 container. To go on, {isolate}"
+            ),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Repository {
     /// `[<group>/]<project>`.
@@ -58,6 +97,9 @@ pub struct Repository {
     pub min_version: Option<String>,
     /// UTC, RFC 3339.
     pub last_fetch: Option<String>,
+    /// `None`: an environment too old to tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isolation_required: Option<IsolationRequired>,
 }
 
 /// `repo.list`.

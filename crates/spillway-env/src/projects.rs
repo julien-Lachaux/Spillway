@@ -7,7 +7,12 @@ use std::path::{Path, PathBuf};
 /// How a project has its agents run: `agents.isolation` of its definition.
 pub use spillway_project::definition::Isolation as Mode;
 
+use spillway_common::environment::{Kind, Role};
+use spillway_common::repository::IsolationRequired;
+
 use crate::machine::{read_bounded, Machine};
+use crate::settings::Settings;
+use crate::workspaces::git::Git;
 
 const MAX_DEFINITION_BYTES: u64 = 64 * 1024;
 /// Entries looked at in one folder.
@@ -168,6 +173,62 @@ pub fn repos(root: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// Whether agents of the shared account can reach more here than their own project: another one, or
+/// what the other roles and a workstation hold. What cannot be told counts as shared.
+pub fn is_shared(settings: &Settings, root: &Path) -> bool {
+    settings.kind == Kind::Local
+        || settings.roles().is_none_or(|roles| roles != [Role::Dev])
+        || repos(root).len() != 1
+}
+
+/// Which agents of a repository, given by its identity, run only in a sandbox or a container.
+pub fn isolation_required(
+    settings: &Settings,
+    root: &Path,
+    repository: Option<&str>,
+) -> IsolationRequired {
+    if !settings.trusts(repository) {
+        IsolationRequired::Always
+    } else if is_shared(settings, root) {
+        IsolationRequired::TopLevel
+    } else {
+        IsolationRequired::Never
+    }
+}
+
+/// How the clones of an environment stand with the list of the operator.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Trust {
+    /// The projects without agents: untrusted, and in the standard mode.
+    pub without_agents: Vec<String>,
+    /// The trusted repositories that are not there: to clone, or misspelt.
+    pub absent: Vec<String>,
+}
+
+pub async fn trust(settings: &Settings, root: &Path, git: &Git<'_>) -> Trust {
+    let mut found = Trust::default();
+    let mut there = Vec::new();
+    for repo in repos(root) {
+        let repository = git.repository(&repo).await.ok().flatten();
+        let isolated = matches!(mode_of(&repo), Some(Mode::Sandbox | Mode::Container));
+        if !isolated && !settings.trusts(repository.as_deref()) {
+            let name = repository.clone().or_else(|| name_of(&repo));
+            found.without_agents.extend(name);
+        }
+        there.extend(repository);
+    }
+    found.without_agents.sort();
+    let absent = |name: &&str| !there.iter().any(|t| t.eq_ignore_ascii_case(name));
+    let listed = settings.trusted().into_iter();
+    found.absent = listed.filter(absent).map(String::from).collect();
+    found
+}
+
+/// The name of a project, without its group, from its clone.
+fn name_of(repo: &Path) -> Option<String> {
+    Some(repo.parent()?.file_name()?.to_str()?.to_string())
+}
+
 /// `None`: the definition is there but cannot be understood. The file is untrusted.
 fn mode_of(repo: &Path) -> Option<Mode> {
     let bytes = match read_bounded(&repo.join(".spillway/project.toml"), MAX_DEFINITION_BYTES) {
@@ -263,6 +324,53 @@ mod tests {
     }
 
     const CONTAINER: &str = "[agents]\nisolation = \"container\"\n";
+
+    #[test]
+    fn the_environment_decides_which_agents_must_be_isolated() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        project(root, "group/demo", None);
+        std::fs::write(root.join("group/.spillway-group"), "").unwrap();
+        let required = |kind, text: &str| {
+            let settings = Settings::parse(kind, "/conf".into(), text);
+            isolation_required(&settings, root, Some("github.com/acme/demo"))
+        };
+        let (remote, local) = (Kind::Remote, Kind::Local);
+        let trusted = "SPILLWAY_TRUSTED_REPOS=gitlab.com/a/b/c, github.com/Acme/demo\n";
+        let dev = &format!("SPILLWAY_ROLES=dev\n{trusted}");
+        // Its only project, on a machine that does nothing else.
+        assert_eq!(required(remote, dev), IsolationRequired::Never);
+        for (kind, text) in [
+            (local, dev),
+            (remote, &format!("SPILLWAY_ROLES=dev,runner\n{trusted}")),
+            (remote, &format!("SPILLWAY_ROLES=what\n{trusted}")),
+        ] {
+            assert_eq!(required(kind, text), IsolationRequired::TopLevel, "{text}");
+        }
+        // Trusted by its repository only; a list that cannot be read trusts nothing.
+        for list in [
+            "github.com/acme/other",
+            "gitlab.com/acme/demo",
+            "demo",
+            "acme/demo",
+            "github.com/acme/*",
+            "github.com/acme/demo, what",
+            "https://github.com/acme/demo",
+            ",",
+        ] {
+            let text = format!("SPILLWAY_ROLES=dev\nSPILLWAY_TRUSTED_REPOS={list}\n");
+            assert_eq!(required(remote, &text), IsolationRequired::Always, "{list}");
+        }
+        let silent = "SPILLWAY_ROLES=dev\n";
+        assert_eq!(required(remote, silent), IsolationRequired::Always);
+        // A clone that does not tell its repository.
+        let settings = Settings::parse(remote, "/conf".into(), dev);
+        let unknown = isolation_required(&settings, root, None);
+        assert_eq!(unknown, IsolationRequired::Always);
+        // A second project shares the machine.
+        project(root, "two", Some(CONTAINER));
+        assert_eq!(required(remote, dev), IsolationRequired::TopLevel);
+    }
 
     #[test]
     fn projects_are_found_at_the_root_and_in_groups() {

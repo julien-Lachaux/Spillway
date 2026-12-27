@@ -588,6 +588,42 @@ fn mixed_isolation_modes_are_a_warning() {
 }
 
 #[test]
+fn a_standard_project_fails_the_isolation_check_until_it_is_trusted() {
+    let m = Machine::new();
+    fs::create_dir_all(m.path("home/spillway/demo/repo/.git")).unwrap();
+    m.program(
+        "git",
+        "case \"$*\" in *useConfigOnly*) echo true ;;\n\
+         *remote.origin.url*) echo git@github-acme-demo:acme/demo.git ;;\n\
+         *) echo agent@example.com ;; esac",
+    );
+    let with = |line: &str| {
+        let text = format!("{SETTINGS}{line}\n");
+        m.write(&format!("root/{SETTINGS_FILE}"), &text);
+        data(&m.call("environment.check"))
+    };
+    let isolation = |report: &Value| check(report, "isolation").unwrap()["message"].to_string();
+
+    let report = with("");
+    assert_eq!(failed(&report), ["isolation"]);
+    let message = isolation(&report);
+    assert!(message.contains("SPILLWAY_TRUSTED_REPOS"), "{message}");
+    assert!(message.contains("github.com/acme/demo"), "{message}");
+
+    let report = with("SPILLWAY_TRUSTED_REPOS=github.com/acme/demo,github.com/acme/later");
+    assert_eq!(failed(&report), Vec::<String>::new());
+    // Told, without a failure: it may be about to be cloned.
+    let message = isolation(&report);
+    assert!(message.contains("not on this environment: github.com/acme/later"));
+
+    // A misspelt setting has no effect, and is named.
+    let report = with("SPILLWAY_TRUSTED_REPO=github.com/acme/demo");
+    assert_eq!(failed(&report), ["settings", "isolation"]);
+    let message = check(&report, "settings").unwrap()["message"].to_string();
+    assert!(message.contains("SPILLWAY_TRUSTED_REPO"), "{message}");
+}
+
+#[test]
 fn an_environment_of_isolated_projects_passes_the_isolation_check() {
     let m = Machine::new();
     m.write(

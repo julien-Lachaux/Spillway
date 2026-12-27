@@ -321,7 +321,7 @@ fn fake_env(home: &Path) {
     let repos = json!({"repositories": [{
         "project": "demo", "forge": "github.com", "dir": "/r", "remote": "github/acme/demo",
         "default_branch": "main", "key": {"fingerprint": "SHA256:x"}, "has_up_command": false,
-        "min_version": null, "last_fetch": null}]});
+        "min_version": null, "last_fetch": null, "isolation_required": "never"}]});
     let providers = json!({"providers": [{"provider": "acme", "configured": true}]});
     let changes = json!({"files": [{"path": "README", "added": 1, "removed": 0}]});
     let data = |value: &Value| {

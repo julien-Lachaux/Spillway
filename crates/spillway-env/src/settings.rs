@@ -12,6 +12,7 @@ use spillway_common::operator::{is_account_name, may_exist};
 use spillway_engine::{ImageRef, NetworkName};
 
 use crate::machine::{read_bounded, Machine};
+use crate::repo::url::identity;
 
 const REMOTE_FILE: &str = "etc/spillway/environment.conf";
 const LOCAL_FILE: &str = ".config/spillway/environment.conf";
@@ -51,6 +52,10 @@ pub const AGENT_CPUS: &str = "SPILLWAY_AGENT_CONTAINER_CPUS";
 pub const AGENT_MEMORY: &str = "SPILLWAY_AGENT_CONTAINER_MEMORY";
 pub const AGENT_PIDS: &str = "SPILLWAY_AGENT_CONTAINER_PIDS";
 pub const GATEWAY_IMAGE: &str = "SPILLWAY_GATEWAY_IMAGE";
+
+/// Repositories whose agents may share the agent account, as `github.com/owner/repo`,
+/// comma-separated. Any other is untrusted.
+pub const TRUSTED_REPOS: &str = "SPILLWAY_TRUSTED_REPOS";
 
 /// CPUs and memory of all the containers of an isolated workspace together.
 pub const WORKSPACE_CPUS: &str = "SPILLWAY_WORKSPACE_CPUS";
@@ -113,6 +118,7 @@ const KEYS: &[Key] = &[
         Some("WORKSPACE_CONTAINER_PIDS"),
         |v| is_count(v) && v.parse() != Ok(0u32),
     ),
+    key(TRUSTED_REPOS, None, |v| names(v).all(is_repository)),
     key(AGENT_CPUS, None, is_cpus),
     key(WORKSPACE_CPUS, None, is_cpus),
     key(WORKSPACE_MEMORY, None, is_memory),
@@ -121,6 +127,17 @@ const KEYS: &[Key] = &[
     key(GATEWAY_IMAGE, None, |v| {
         ImageRef::new(v).is_ok_and(|image| image.is_pinned())
     }),
+];
+
+/// Settings of the same file that only the setup scripts read.
+const OF_THE_SCRIPTS: [&str; 7] = [
+    "SPILLWAY_HTTPS_REDIRECT",
+    "SPILLWAY_RUNQ_RUNNER_HOST",
+    "SPILLWAY_RUNQ_RUNNER_HOSTKEY",
+    "SPILLWAY_RUNQ_RUNNER_USER",
+    "SPILLWAY_TS_TAG_DEV",
+    "SPILLWAY_TS_TAG_ORCHESTRATOR",
+    "SPILLWAY_TS_TAG_RUNNER",
 ];
 
 /// Whether the file could be read.
@@ -143,6 +160,9 @@ pub struct Settings {
     pub problems: Vec<String>,
     /// Old names in use, with the new ones.
     pub deprecated: Vec<(&'static str, &'static str)>,
+    /// Names of Spillway's that nothing reads: a typing mistake, or a later version's. Only
+    /// `environment.check` says so.
+    pub unknown: Vec<String>,
 }
 
 impl Settings {
@@ -180,10 +200,11 @@ impl Settings {
             invalid: Vec::new(),
             problems: Vec::new(),
             deprecated: Vec::new(),
+            unknown: Vec::new(),
         }
     }
 
-    fn parse(kind: Kind, file: PathBuf, text: &str) -> Self {
+    pub(crate) fn parse(kind: Kind, file: PathBuf, text: &str) -> Self {
         let mut settings = Self::empty(kind, Source::Read(file));
         let mut problems = Vec::new();
         // The last line of a key wins.
@@ -200,6 +221,13 @@ impl Settings {
                 _ => problems.push(format!("line {} is not KEY=VALUE", at + 1)),
             }
         }
+        settings.unknown = lines
+            .keys()
+            .filter(|name| name.starts_with("SPILLWAY_"))
+            .filter(|name| !OF_THE_SCRIPTS.contains(name) && KEYS.iter().all(|k| k.name != **name))
+            .take(MAX_PROBLEMS)
+            .map(|name| (*name).to_string())
+            .collect();
         for key in KEYS {
             let old = key.old.and_then(|old| Some((old, *lines.get(old)?)));
             if let Some((old, _)) = old {
@@ -291,6 +319,19 @@ impl Settings {
     /// look at it rather than hide a failure.
     pub fn may_have_role(&self, role: Role) -> bool {
         self.roles().is_none_or(|roles| roles.contains(&role))
+    }
+
+    /// Whether the operator trusts the repository, given by its [`identity`]. It is the repository
+    /// that is trusted, not a folder: another one cloned under the same name is not. A list that
+    /// cannot be read trusts nothing, and so does a clone whose repository cannot be told.
+    pub fn trusts(&self, repository: Option<&str>) -> bool {
+        repository.is_some_and(|repo| self.trusted().iter().any(|t| t.eq_ignore_ascii_case(repo)))
+    }
+
+    /// The repositories of the list, as written; none when it cannot be read.
+    pub fn trusted(&self) -> Vec<&str> {
+        self.get(TRUSTED_REPOS)
+            .map_or_else(Vec::new, |list| names(list).collect())
     }
 
     /// `None` when the value is invalid: what the updater does then is not known here.
@@ -482,6 +523,15 @@ fn parse_auto_update(value: &str) -> Option<AutoUpdate> {
     AutoUpdate::ALL.into_iter().find(|m| m.as_str() == value)
 }
 
+/// `github.com/owner/repo`: what [`identity`] gives, in any case.
+fn is_repository(text: &str) -> bool {
+    identity(&format!("https://{text}")).is_some_and(|id| id == text.to_ascii_lowercase())
+}
+
+fn names(list: &str) -> impl Iterator<Item = &str> {
+    list.split(',').map(str::trim)
+}
+
 /// `dev,runner`: at least one role, each named once.
 fn parse_roles(value: &str) -> Option<Vec<Role>> {
     let mut roles = Vec::new();
@@ -517,6 +567,10 @@ mod tests {
         assert_eq!(s.auto_update(), Some(AutoUpdate::Off));
         assert!(s.missing(&[ENV_NAME, DEV_DOMAIN, OPERATOR]).is_empty());
         assert_eq!(s.log_lines(), Vec::<String>::new());
+        assert_eq!(s.unknown, ["SPILLWAY_LATER"]);
+        // Neither the setup scripts' settings nor another program's.
+        let s = parse("SPILLWAY_HTTPS_REDIRECT=on\nSPILLWAY_TS_TAG_DEV=tag:dev\nOTHER=x\n");
+        assert_eq!(s.unknown, Vec::<String>::new());
     }
 
     #[test]

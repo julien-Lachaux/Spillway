@@ -52,7 +52,7 @@ contract number does not move):
 
 | Command | Class | Behaviour |
 | --- | --- | --- |
-| `agent.start` | M | `slug`, `role`, `provider`, `model`, `brief` (text, 64 KiB at most), `attempt`, `timeout_seconds`. Starts a detached session in the workspace's worktree. `busy` if one is alive there. `not_configured` when the project's definition (at the default base branch or in the worktree) cannot be read, or asks for `agents.isolation = "sandbox"` or `"container"` on an environment that lacks what that mode needs: never a fallback to the environment. |
+| `agent.start` | M | `slug`, `role`, `provider`, `model`, `brief` (text, 64 KiB at most), `attempt`, `timeout_seconds`, `top_level` (optional: the task is at the level the operator validates). Starts a detached session in the workspace's worktree. `busy` if one is alive there. `not_configured` when the project's definition (at the default base branch or in the worktree) cannot be read, or asks for `agents.isolation = "sandbox"` or `"container"` on an environment that lacks what that mode needs: never a fallback to the environment. `not_permitted` for a standard agent where [isolation is required](spec-hostile-agent.md#when-isolation-is-required). |
 | `agent.show` | R | `state` (`running`, `exited`), `exit_code`, `started_at`, `finished_at`, `tokens_in`, `tokens_out` (null when unknown), `outcome` (`done`, `gave-up`, `quota`, `error`). |
 | `agent.stop` | M | `slug`. Stops the session's process group. |
 | `agent.logs` | R | `slug`, `tail?`: raw lines, untrusted. |
@@ -188,7 +188,8 @@ request.
 
 `environment` is a name or `automatic`: the first `dev` environment, in the operator's order, that
 is reachable, has a compatible contract, has the project cloned, offers the capabilities of
-`container.requires`, is under `MAX_WORKSPACES` and has the provider of a pickable model. Waiting
+`container.requires`, is under `MAX_WORKSPACES`, has the provider of a pickable model and accepts the
+project's agent mode ([when isolation is required](spec-hostile-agent.md#when-isolation-is-required)). Waiting
 tasks are served in creation order, across projects. A task keeps its environment for all its
 attempts, because its work is there. An environment that becomes unreachable leaves its tasks
 `running` with `environment_unreachable`: they are never restarted elsewhere automatically.

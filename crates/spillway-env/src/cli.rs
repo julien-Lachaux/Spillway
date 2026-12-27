@@ -86,7 +86,7 @@ Commands:
   route list [--probe]
   route remove <host or URL>
   agent start <slug> --role <role> --provider <name> --model <model>
-              --brief-file <path> --attempt <n> --timeout-seconds <n>
+              --brief-file <path> --attempt <n> --timeout-seconds <n> [--top-level]
                       detached agent session in the worktree (operator, orchestrator)
   agent show <slug>   state, outcome and tokens of the session
   agent stop <slug>   end the session and its processes (operator, orchestrator)

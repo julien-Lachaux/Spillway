@@ -150,7 +150,7 @@ describe("the mode of the agents on the page of a project", () => {
     client.changeAgentMode = () => Promise.reject(new CommandFailure("git_commit_failed", "cannot commit: no identity"));
     mount(client, "#/projects/demo-site");
     const { dialog, submit } = await openDialog(user);
-    expect(dialog.textContent).toContain("Sandbox ou conteneur est recommandé");
+    expect(dialog.textContent).toContain("Sandbox ou conteneur est exigé pour un dépôt pas encore déclaré fiable");
     await user.click(within(dialog).getByRole("radio", { name: /Standard/ }));
     await user.click(submit);
     const alert = await within(dialog).findByRole("alert");

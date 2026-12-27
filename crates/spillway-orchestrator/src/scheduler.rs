@@ -127,6 +127,8 @@ struct Chosen {
     /// The agent is one the project turns off.
     inactive: bool,
     language: Option<String>,
+    /// The task is at the level the operator validates.
+    top_level: bool,
 }
 
 /// Why a waiting task gets no environment.
@@ -135,6 +137,8 @@ enum Unchosen {
     Missing(Missing, Option<String>),
     /// The project pins a version this orchestrator cannot serve.
     Version(String),
+    /// Agents of the project must be in a sandbox or a container wherever there is room.
+    Isolation(String),
 }
 
 /// What is missing to choose; the later of two says more.
@@ -364,7 +368,7 @@ impl Scheduler<'_> {
             Err(Unchosen::Missing(missing, why)) => {
                 return self.wait(&task, missing.reason(), RETRY_SECONDS, None, why);
             }
-            Err(Unchosen::Version(why)) => {
+            Err(Unchosen::Version(why) | Unchosen::Isolation(why)) => {
                 return self.wait(
                     &task,
                     WaitingReason::Operator,
@@ -462,6 +466,7 @@ impl Scheduler<'_> {
             vec![task.environment.clone()]
         };
         let mut missing = Missing::Environment;
+        let mut exposed = None;
         // Why the approval cannot be told.
         let mut unknown = None;
         for environment in candidates {
@@ -547,6 +552,12 @@ impl Scheduler<'_> {
                     continue;
                 }
             };
+            let top_level = task.level.max(pick.model.level) >= matrix.top_level();
+            let required = repository.isolation_required;
+            if let Some(why) = definition.exposed(&task.project, required, top_level) {
+                exposed.get_or_insert(format!("{environment}: {why}"));
+                continue;
+            }
             // Where agents can read the orchestrator's key and state, no top level runs
             // without the operator having said so for this task.
             let shared = info
@@ -569,12 +580,15 @@ impl Scheduler<'_> {
                 approval: approval.filter(|_| pick.level_5 == Some(Level5::Approval)),
                 inactive: !definition.active(&task.agent),
                 language: definition.language,
+                top_level,
                 environment,
                 repository,
             }));
         }
-        let why = unknown.filter(|_| missing == Missing::Approval);
-        Ok(Err(Unchosen::Missing(missing, why)))
+        Ok(Err(match (missing, exposed) {
+            (Missing::Environment, Some(why)) => Unchosen::Isolation(why),
+            _ => Unchosen::Missing(missing, unknown.filter(|_| missing == Missing::Approval)),
+        }))
     }
 
     /// Whether the environment already has the workspace of the task: one that did not come up
@@ -710,15 +724,16 @@ impl Scheduler<'_> {
             return journal::finish(self.journal, (self.now)(), ended)
                 .map_err(|why| Failure::new("journal_unavailable", why));
         };
-        let answer = self.call(
-            &chosen.environment,
-            "agent.start",
-            json!({
-                "slug": slug, "role": agent, "provider": chosen.provider,
-                "model": chosen.model, "brief": brief(&running, &branch),
-                "attempt": number, "timeout_seconds": session_timeout(project),
-            }),
-        );
+        let mut args = json!({
+            "slug": slug, "role": agent, "provider": chosen.provider,
+            "model": chosen.model, "brief": brief(&running, &branch),
+            "attempt": number, "timeout_seconds": session_timeout(project),
+        });
+        // One that does not tell the rule does not know the argument, and refuses it.
+        if chosen.top_level && chosen.repository.isolation_required.is_some() {
+            args["top_level"] = true.into();
+        }
+        let answer = self.call(&chosen.environment, "agent.start", args);
         match answer {
             Ok(_) => {
                 // Stopped while it was starting: do not leave it at work.

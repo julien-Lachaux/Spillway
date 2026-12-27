@@ -2118,7 +2118,7 @@ export const agentModeText = {
   byDefault: "(par défaut)",
   current: "(actuel)",
   requirement:
-    "Sandbox ou conteneur est recommandé pour un dépôt non fiable, ou pour une tâche de niveau 5 sur une machine partagée.",
+    "Sandbox ou conteneur est exigé pour un dépôt pas encore déclaré fiable sur l'environnement, et pour une tâche de niveau 5 sur une machine partagée.",
   imageLabel: "Image des agents",
   imageHelp: "Épinglée par empreinte : registre/chemin[:étiquette]@sha256:<64 caractères hexadécimaux>.",
   imageDeclared: "Image déclarée par le projet :",

@@ -18,14 +18,11 @@ use super::exec::{self, Spec};
 use super::git::Git;
 use super::project::{self, Project, Runs};
 use super::{declared, tests_run, Context, Output};
-use crate::repo::url;
 use crate::{runs, settings};
 
 const MAX_TEMPLATE_BYTES: u64 = 64 * 1024;
 /// Where `runq-remote` reads the name of the project.
 const PROJECT_KEY: &str = "runq.project";
-/// The stored value: `remote get-url` would apply the rewrites of the configuration.
-const ORIGIN_KEY: &str = "remote.origin.url";
 /// A runner that does not answer delays a workspace by this much, no more.
 const DECLARE_LIMIT: Duration = Duration::from_secs(20);
 
@@ -63,7 +60,7 @@ pub async fn show(
     let (commit, declared) = declared_runs(&git, &project, &base).await?;
     let runner_project = runner_name(context, &project, &declared)?;
     let env_template = template(&git, &project, &commit, &declared).await?;
-    let repository = repository(&git, &project).await?;
+    let repository = git.repository(&project.repo).await?;
     Ok(Output::RunSettings(Box::new(RunSettings {
         input: input(repository.as_deref(), &declared, env_template.as_ref()),
         project: project.id,
@@ -75,12 +72,6 @@ pub async fn show(
         env: declared.env,
         env_template,
     })))
-}
-
-/// Which repository this is, for the runner to tell apart two projects with the same name.
-async fn repository(git: &Git<'_>, project: &Project) -> Result<Option<String>, ContractError> {
-    let origin = git.config(&project.repo, ORIGIN_KEY).await?;
-    Ok(origin.as_deref().and_then(url::identity))
 }
 
 async fn template(
@@ -142,7 +133,7 @@ pub async fn name_on_runner(
     };
     let input = async {
         let template = template(git, project, &commit, &declared).await?;
-        let repository = repository(git, project).await?;
+        let repository = git.repository(&project.repo).await?;
         Ok::<_, ContractError>(input(repository.as_deref(), &declared, template.as_ref()))
     };
     match input.await {

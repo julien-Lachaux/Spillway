@@ -76,6 +76,8 @@ struct Machine {
     rules: Option<String>,
     branches_there: BTreeMap<&'static str, &'static str>,
     pull_requests: BTreeMap<u64, &'static str>,
+    /// Which agents must be isolated there; `None`: an environment that does not tell.
+    isolation: Option<&'static str>,
     /// What `rule.show` answers.
     run: Option<&'static str>,
 }
@@ -155,7 +157,8 @@ impl Environments for Fake {
                 "project": if machine.ungrouped { "demo" } else { "group/demo" }, "forge": "github.com", "dir": "/r",
                 "remote": "github/acme/demo-site", "default_branch": "main",
                 "key": {"fingerprint": "SHA256:x"}, "has_up_command": false,
-                "min_version": null, "last_fetch": null}]}),
+                "min_version": null, "last_fetch": null,
+                "isolation_required": machine.isolation}]}),
             "provider.check" => {
                 let providers: Vec<_> = machine
                     .providers
@@ -267,6 +270,7 @@ impl World {
                 max: 4,
                 providers: vec!["acme", "other"],
                 lock: Some(Value::Null),
+                isolation: Some("never"),
                 ..Machine::default()
             };
             fake.machines.lock().unwrap().insert(name.into(), machine);
@@ -568,6 +572,115 @@ fn the_top_level_waits_for_the_approval_and_keeps_it() {
         panic!("{events:?}");
     };
     assert_eq!(s.approval.as_deref(), Some(a.id.as_str()));
+}
+
+const SANDBOXED: &str = "languages = [\"rust\"]\n[agents]\nisolation = \"sandbox\"\n";
+
+#[test]
+fn an_untrusted_project_gets_agents_only_in_a_sandbox_or_a_container() {
+    let w = World::new();
+    for name in ["one", "two"] {
+        w.fake.change(name, |m| m.isolation = Some("always"));
+    }
+    let id = w.add(1, 1);
+    w.tick();
+    let task = w.task(&id);
+    assert_eq!(
+        state(&task),
+        (State::Waiting, Some(WaitingReason::Operator))
+    );
+    let said = &task.log.last().unwrap().message;
+    assert!(said.contains("not trusted") && said.contains("agents.isolation"));
+    // Nothing was made there, and no attempt is lost.
+    assert!(task.attempts.is_empty() && w.events().is_empty());
+    assert!(w.fake.called("workspace.up").is_empty());
+    // The project moved to a sandbox.
+    for name in ["one", "two"] {
+        w.fake
+            .change(name, |m| m.definition = Some(SANDBOXED.into()));
+    }
+    w.later(OPERATOR_SECONDS + 1);
+    w.tick();
+    assert_eq!(w.task(&id).state, State::Running);
+    assert_eq!(
+        w.fake.called("agent.start")[0].1.get("top_level"),
+        None,
+        "only said of a task at that level"
+    );
+}
+
+#[test]
+fn a_top_level_task_goes_where_it_shares_nothing_or_is_isolated() {
+    // `None`: an environment that does not tell trusts nothing.
+    for (first, takes) in [(Some("top_level"), "one"), (None, "two")] {
+        let w = World::new();
+        w.fake.change("one", |m| m.isolation = first);
+        let (low, high) = (w.add(1, 1), w.add(2, 2));
+        let approve = json!({"task": high, "level": 2, "by": "Jane Doe"});
+        w.request("task.approve", approve).unwrap();
+        w.tick();
+        w.tick();
+        assert_eq!(w.task(&low).environment, takes);
+        assert_eq!(w.task(&high).environment, "two");
+        let starts = w.fake.called("agent.start");
+        assert!(starts
+            .iter()
+            .any(|(on, args)| on == "two" && args["top_level"] == true));
+    }
+}
+
+/// `spillway-env` refuses an argument it does not know.
+#[test]
+fn the_top_level_is_told_only_to_an_environment_that_knows_the_rule() {
+    for (isolation, told) in [(Some("top_level"), json!(true)), (None, Value::Null)] {
+        let world = || {
+            let w = World::new();
+            w.fake.change("one", |m| {
+                m.isolation = isolation;
+                m.definition = Some(SANDBOXED.into());
+            });
+            w
+        };
+        // The author.
+        let w = world();
+        let id = w.add(1, 2);
+        let approve = json!({"task": id, "level": 2, "by": "Jane Doe"});
+        w.request("task.approve", approve).unwrap();
+        w.tick();
+        let starts = w.fake.called("agent.start");
+        assert_eq!((starts.len(), starts[0].0.as_str()), (1, "one"));
+        assert_eq!(starts[0].1["top_level"], told, "{isolation:?}");
+        // The reviewer of an attempt made at the top level.
+        let w = world();
+        let id = w.add(1, 1);
+        w.tick();
+        let mut task = w.task(&id);
+        task.attempts[0].level = 2;
+        w.store.save_task(&task).unwrap();
+        let slug = task.workspace.unwrap();
+        w.fake.end("one", &slug, "done", Some(0));
+        w.tick();
+        w.tick();
+        let starts = w.fake.called("agent.start");
+        assert_eq!(starts[1].1["role"], "review-code");
+        assert_eq!(starts[1].1["top_level"], told, "{isolation:?}");
+    }
+}
+
+#[test]
+fn a_review_waits_too_when_the_project_becomes_untrusted() {
+    let w = World::new();
+    let id = w.reviewed();
+    w.review(&id, "accepted");
+    let starts = w.fake.called("agent.start").len();
+    for name in ["one", "two"] {
+        w.fake.change(name, |m| m.isolation = Some("always"));
+    }
+    w.tick();
+    assert_eq!(w.fake.called("agent.start").len(), starts);
+    let task = w.task(&id);
+    assert_eq!(task.state, State::Review);
+    assert!(task.log.last().unwrap().message.contains("not trusted"));
 }
 
 #[test]
