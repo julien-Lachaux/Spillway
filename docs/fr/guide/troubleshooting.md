@@ -40,6 +40,7 @@ code qu'une commande affiche entre parenthèses à la fin de son message.
 | `unreachable` | Vérifiez que la machine est allumée, que le réseau privé fonctionne, et `ssh -o BatchMode=yes <adresse> true`. |
 | `ssh_key_refused` | La machine répond mais refuse votre clé : vérifiez l'utilisateur, et que votre clé publique y est autorisée. |
 | `spillway_env_missing`, `legacy_spillway_env` | [Installez Spillway](../install.md) sur la machine. Celle qui a l'ancien outil est d'abord migrée. |
+| `not_installed` | Ce poste n'a pas `spillway-env` : il n'accueille ni projet ni atelier. Rien n'est en panne. Un environnement est un système Linux : sous Windows, [ajoutez-en un distant](environments.md) ; sous Linux, [préparez ce poste](../spillway-env.md#environnement-local) si vous voulez y travailler. |
 | `incompatible` (`incompatible_contract`) | Le message dit quel côté est trop ancien : [mettez-le à jour](../install.md#mise-à-jour). |
 | `fingerprint_changed`, `host_key_changed` | La clé de la machine a changé depuis votre confirmation. Si vous ne l'avez pas réinstallée, arrêtez-vous et cherchez pourquoi. |
 | `not_configured` | Il manque un réglage sur la machine : lancez-y `spillway-env environment check`. |
@@ -67,4 +68,4 @@ Une machine réinstallée a une nouvelle clé d'hôte : retirez l'environnement,
 - Sur l'environnement, `spillway-env environment check` dit ce qui ne va pas et
   `spillway-env workspace logs <slug>` donne les journaux.
 - **Journal** liste ce que les agents ont fait.
-<!-- translates: ffc058fcdc4eaac40232aa13f8e0b89c0cbf712d -->
+<!-- translates: f60c3e855255b1f8d63566773a777e8419b2b4a9 -->

@@ -36,8 +36,8 @@ the draft. Only the title, the notes and the pre-release and latest marks can st
 
 The identifier of the desktop application is `dev.spillway.desktop` (`identifier` in
 `crates/spillway/src-tauri/tauri.conf.json`), settled on 2026-12-26. Do not change it once a release
-is out: Windows keeps the data of the web view under it. The view stores nothing there today, so a
-change would only leave a folder behind, but it would lose whatever is stored there later.
+is out: Windows keeps the data of the web view under it. The view stores there the language of
+the documentation and the folded sidebar: a change would leave a folder behind and lose them.
 
 ### 1. The key
 

@@ -7,6 +7,7 @@ import fake from "../src/data/fake.json";
 import type { EnvironmentSnapshot } from "../src/data/types";
 import { text } from "../src/strings";
 import { axeViolations } from "./axe";
+import { withoutLocal } from "../stories/screens/scenarios";
 import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
@@ -37,6 +38,48 @@ describe("the environments screen", () => {
     const found = await row(name);
     expect(found.textContent).toContain(status);
     expect(found.textContent).toContain(detail);
+  });
+});
+
+describe("the workstation without its own spillway-env", () => {
+  it("is said not installed, with nothing to deal with nor to switch on", async () => {
+    const screen = mount(fakeClient(withoutLocal()));
+    const line = (await screen.findByRole("rowheader", { name: /^local/ })).closest("tr")!;
+    expect(within(line).getByText("Non installé").getAttribute("data-severity")).toBe("none");
+    expect(line.classList.contains("is-stale")).toBe(false);
+    expect(document.body.textContent).not.toMatch(/injoignable|allumé/i);
+    expect(document.querySelector(".banner")).toBeNull();
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it.each([
+    ["#/projects", "Projets"],
+    ["#/workspaces", "Ateliers"],
+  ])("is not among what could not be read, on %s", async (hash, title) => {
+    const screen = mount(fakeClient(withoutLocal()), hash);
+    await screen.findByRole("heading", { level: 1, name: title });
+    await screen.findAllByRole("link", { name: /demo-site|fix/ });
+    expect(document.querySelector("main .reason")).toBeNull();
+  });
+
+  it("is not offered for a new project", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(withoutLocal()), "#/new-project");
+    const screen = within(document.body);
+    await user.type(await screen.findByLabelText("Nom du projet"), "demo-new{Enter}");
+    expect(await screen.findByRole("radio", { name: /dev-server-1/ })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /local/ })).toBeNull();
+  });
+
+  it("says on its page what is missing, and where the documentation tells of it", async () => {
+    const user = userEvent.setup();
+    const screen = mount(fakeClient(withoutLocal()), "#/environments/local");
+    const said = await screen.findByText(/spillway-env n'est pas installé sur ce poste/);
+    expect(said.closest(".banner")!.getAttribute("data-severity")).toBe("info");
+    expect(screen.queryByRole("heading", { name: "Rôles" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Que faire ?" }));
+    expect(await screen.findByText(/An environment is a Linux system|Un environnement est un système Linux/)).toBeTruthy();
+    expect(await axeViolations()).toEqual([]);
   });
 });
 

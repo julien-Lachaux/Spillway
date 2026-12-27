@@ -300,8 +300,8 @@ avec `spillway env add` ([environnements](environments.md)) ; compilez le client
 Lier GitHub garde les jetons dans le Gestionnaire d'identification de Windows, comme identifiant générique
 nommé `spillway:github` de l'utilisateur connecté, gardé sur ce poste (il n'est pas itinérant). Il faut `curl`
 (inclus dans Windows). Une ouverture de session sans jeu d'identifiants, comme certaines sessions SSH, est
-refusée. L'état du client (le verrou GitHub, les déploiements) est dans `%LOCALAPPDATA%\spillway\client`. Ni le
-client ni l'application n'ont encore été utilisés sous Windows.
+refusée. L'état du client (le verrou GitHub, les déploiements) est dans `%LOCALAPPDATA%\spillway\client`. L'application
+a été lancée et parcourue sous Windows, sans GitHub, ni clé, ni environnement joignable : cela reste à y essayer.
 
 ## Compiler sous Linux
 
@@ -336,4 +336,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: eb88bc4eea212eebde63459bc6386c69ce63c99e -->
+<!-- translates: 1ffe07ccc061c6231c4eff72eca8519182236352 -->

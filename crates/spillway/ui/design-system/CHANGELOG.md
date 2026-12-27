@@ -5,6 +5,12 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.6.2
+
+A workstation that is not an environment is not a broken one.
+
+- Pill 1.1.1: `StatusBadge` shows `absent`, « Non installé », with the empty circle.
+
 ## 1.6.1
 
 The search lists what it finds by category. No token changes.

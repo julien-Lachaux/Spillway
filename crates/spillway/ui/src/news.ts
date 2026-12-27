@@ -32,6 +32,7 @@ export interface Told {
 const statusWords: Record<Extract<Fact, { type: "environment-status" }>["status"], [Level, (name: string) => string]> = {
   ok: ["ok", (name) => `${name} répond de nouveau`],
   stale: ["danger", (name) => `Connexion perdue avec ${name}`],
+  absent: ["info", () => "spillway-env n'est pas installé sur ce poste"],
   incompatible: ["warning", (name) => `Version incompatible sur ${name} : actions bloquées`],
   error: ["danger", (name) => `Erreur de ${name}`],
   unconfirmed: ["warning", (name) => `Clé d'hôte de ${name} à confirmer`],

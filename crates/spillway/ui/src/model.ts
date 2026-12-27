@@ -49,8 +49,9 @@ export function launchedFrom(run: { task: string }, slug: string): boolean {
   return run.task === slug || run.task.startsWith(`${slug}@`);
 }
 
-/** An environment whose roles are not known is taken to run workspaces. */
+/** An environment whose roles are not known is taken to run workspaces, unless it is not one. */
 export function hasRole(environment: EnvironmentSnapshot, role: Role): boolean {
+  if (environment.status === "absent") return false;
   const roles = environment.info?.roles;
   return roles ? roles.includes(role) : role === "dev";
 }
