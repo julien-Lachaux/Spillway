@@ -387,7 +387,9 @@ sont gardés), telles quelles : **non fiables**.
 `removed` (`null` pour un fichier binaire). Il ne récupère rien.
 
 `provider check` donne par fournisseur `configured` (son programme est là) et `responds` (`null` sauf avec `--test`, qui lance sa
-commande `test` ; avec `--provider`, seulement celle de ce fournisseur), avec son `quota` et sa `note` quand le fichier les a.
+commande `test` ; avec `--provider`, seulement celle de ce fournisseur ; les essais
+se font en même temps, et un essai de plus de 40 secondes ne répond pas), avec son `quota` et sa `note` quand le fichier
+les a.
 
 ### Agents en conteneur
 
@@ -951,4 +953,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: a51260fe01110eb19ef30037da437eedfd8bc76f -->
+<!-- translates: 94404feedf60121605ff5c66943fb97a34c311a6 -->

@@ -255,7 +255,8 @@ pub fn read(
     }
 }
 
-/// What each development environment of the managed projects says about its providers.
+/// What each development environment of the managed projects says about its providers. They are
+/// asked at the same time: the client waits for the whole answer as long as this for each of them.
 fn providers(
     store: &Store,
     environments: &dyn Environments,
@@ -269,41 +270,59 @@ fn providers(
         .collect();
     names.sort();
     names.dedup();
+    let answers: Vec<_> = std::thread::scope(|scope| {
+        let calls: Vec<_> = names
+            .iter()
+            .map(|name| scope.spawn(|| providers_of(environments, name, test, only)))
+            .collect();
+        calls.into_iter().map(|call| call.join().ok()).collect()
+    });
     let (mut providers, mut unreachable) = (Vec::new(), Vec::new());
-    for name in names {
-        let Ok(info) = environments.call(&name, "environment.info", json!({})) else {
-            unreachable.push(name);
-            continue;
-        };
-        let dev = info["roles"]
-            .as_array()
-            .is_none_or(|r| r.iter().any(|r| r == "dev"));
-        if !dev {
-            continue;
-        }
-        let mut args = json!({"test": test});
-        // Only when asked: an older environment refuses the argument.
-        if let Some(only) = only {
-            args["provider"] = only.into();
-        }
-        let Ok(answer) = environments.call(&name, "provider.check", args) else {
-            unreachable.push(name);
-            continue;
-        };
-        for p in answer["providers"].as_array().into_iter().flatten() {
-            let mut entry = json!({
-                "environment": name, "provider": p["provider"],
-                "configured": p["configured"], "responds": p["responds"],
-            });
-            for key in ["quota", "note"] {
-                if p[key].is_string() {
-                    entry[key] = p[key].clone();
-                }
-            }
-            providers.push(entry);
+    for (name, answer) in names.into_iter().zip(answers) {
+        match answer.flatten() {
+            Some(found) => providers.extend(found),
+            None => unreachable.push(name),
         }
     }
     Ok(json!({ "providers": providers, "unreachable": unreachable }))
+}
+
+/// `None`: it does not answer. One that is not for development has none.
+fn providers_of(
+    environments: &dyn Environments,
+    name: &str,
+    test: bool,
+    only: Option<&str>,
+) -> Option<Vec<Value>> {
+    let info = environments
+        .call(name, "environment.info", json!({}))
+        .ok()?;
+    let dev = info["roles"]
+        .as_array()
+        .is_none_or(|r| r.iter().any(|r| r == "dev"));
+    if !dev {
+        return Some(Vec::new());
+    }
+    let mut args = json!({"test": test});
+    // Only when asked: an older environment refuses the argument.
+    if let Some(only) = only {
+        args["provider"] = only.into();
+    }
+    let answer = environments.call(name, "provider.check", args).ok()?;
+    let entry = |p: &Value| {
+        let mut entry = json!({
+            "environment": name, "provider": p["provider"],
+            "configured": p["configured"], "responds": p["responds"],
+        });
+        for key in ["quota", "note"] {
+            if p[key].is_string() {
+                entry[key] = p[key].clone();
+            }
+        }
+        entry
+    };
+    let listed = answer["providers"].as_array().into_iter().flatten();
+    Some(listed.map(entry).collect())
 }
 
 /// Said where this machine also runs agents: they can read what the orchestrator holds.
@@ -766,6 +785,60 @@ mod tests {
         fn call(&self, _: &str, _: &str, _: Value) -> Result<Value, CallError> {
             Err(CallError::Unreachable("none".into()))
         }
+    }
+
+    /// `one` and `two` only answer `provider.check` while both are asked; `off` never does.
+    #[derive(Default)]
+    struct Meeting(std::sync::Mutex<usize>, std::sync::Condvar);
+
+    impl Environments for Meeting {
+        fn call(&self, name: &str, command: &str, _: Value) -> Result<Value, CallError> {
+            if name == "off" {
+                return Err(CallError::Unreachable("none".into()));
+            }
+            if command == "environment.info" {
+                return Ok(json!({"roles": ["dev"]}));
+            }
+            let mut asked = self.0.lock().unwrap();
+            *asked += 1;
+            self.1.notify_all();
+            let limit = std::time::Duration::from_secs(5);
+            let (asked, _) = self
+                .1
+                .wait_timeout_while(asked, limit, |asked| *asked < 2)
+                .unwrap();
+            if *asked < 2 {
+                return Err(CallError::Unreachable("asked alone".into()));
+            }
+            let of = format!("{name}-model");
+            Ok(json!({"providers": [{"provider": of, "configured": true, "responds": false}]}))
+        }
+    }
+
+    #[test]
+    fn the_providers_of_every_environment_are_asked_at_the_same_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store {
+            root: dir.path().join("state"),
+            switches: Switches::Declared,
+        };
+        store.prepare().unwrap();
+        let project = Project {
+            environments: ["two", "off", "one"].map(String::from).into(),
+            assigned_at: "2026-12-23T00:00:00Z".into(),
+            max_attempts: None,
+            session_timeout_seconds: None,
+            exported: false,
+            stopped_at: None,
+        };
+        store
+            .save_projects(&[("demo".to_string(), project)].into())
+            .unwrap();
+        let answer = providers(&store, &Meeting::default(), true, None).unwrap();
+        let listed = answer["providers"].as_array().unwrap();
+        let names: Vec<_> = listed.iter().map(|p| &p["provider"]).collect();
+        assert_eq!(names, ["one-model", "two-model"]);
+        assert_eq!(answer["unreachable"], json!(["off"]));
     }
 
     /// Levels 1 to 5, one model each; `demo-top` is at level 5 by default.
