@@ -277,6 +277,7 @@ describe("the form of a new project", () => {
 
   it.each([
     ["git", ["git_host_unknown"], "button", "Enregistrer les clés de GitHub"],
+    ["git", ["git_identity_missing"], "link", "Ouvrir l'environnement local"],
     ["release", ["release_missing"], "link", "Voir les versions"],
     ["permission", ["app_not_installed", "octo"], "button", /^Ouvrir la page de l'app/],
     ["permission", ["app_cannot_create"], "button", /^Ouvrir les permissions de l'app/],

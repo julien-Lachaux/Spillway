@@ -476,6 +476,89 @@ fn a_project_is_adopted_cloned_and_started() {
     assert_eq!(mode & 0o777, 0o700);
 }
 
+/// The real `git`, except where it would reach GitHub: what is pushed is told in `pushed`.
+fn real_git(home: &Home) {
+    home.program(
+        "git",
+        "PATH=/usr/bin:/bin\n\
+         case \"$*\" in\n\
+         *\" clone \"*) for last; do url=$folder; folder=$last; done\n\
+         git init --quiet \"$folder\" && git -C \"$folder\" remote add origin \"$url\" ;;\n\
+         *\" ls-remote \"*) ;;\n\
+         *\" push \"*) git log -1 --format='%an <%ae> %cn <%ce>' > \"$HOME/pushed\" ;;\n\
+         *) exec git \"$@\" ;; esac",
+    );
+    home.program(
+        "spillway-project",
+        &format!(
+            "if [ \"$1\" = --version ]; then echo 'spillway-project {VERSION}'; exit; fi\n\
+             for last; do :; done; echo x > \"$last/adopted\""
+        ),
+    );
+}
+
+fn identity(name: &str) -> Value {
+    json!({"name": name, "env": {"GIT_AUTHOR_NAME": name, "GIT_COMMITTER_NAME": name,
+                                 "SPILLWAY_MODEL": "human"}})
+}
+
+/// What `spillway-env identity setup` leaves: Git guesses nothing, and only the address of the
+/// forge is known.
+fn without_a_name(home: &Home) {
+    let address = home.path("github.gitconfig");
+    home.write(
+        ".gitconfig",
+        &format!(
+            "[user]\n\tuseConfigOnly = true\n\
+             [includeIf \"hasconfig:remote.*.url:git@github.com:*/**\"]\n\tpath = {}\n",
+            address.display()
+        ),
+    );
+    home.write("github.gitconfig", "[user]\n\temail = jane@example.com\n");
+}
+
+#[test]
+fn a_commit_takes_its_name_from_the_local_environment_when_git_has_none() {
+    let home = Home::linked();
+    real_git(&home);
+    without_a_name(&home);
+    let name = "Jane Doe via Spillway Agent (human)";
+    home.env("identity.show", identity(name));
+    ok(&home.run(&DEPLOY));
+    assert!(home.read("requests").contains(r#""human":true"#));
+    let who = format!("{name} <jane@example.com>");
+    assert_eq!(home.read("pushed"), format!("{who} {who}\n"));
+
+    // The operator's own name wins.
+    home.write(
+        "github.gitconfig",
+        "[user]\n\tname = Jane\n\temail = jane@example.com\n",
+    );
+    ok(&home.run(&DEPLOY));
+    let who = "Jane <jane@example.com>";
+    assert_eq!(home.read("pushed"), format!("{who} {who}\n"));
+}
+
+#[test]
+fn nothing_is_created_nor_pushed_when_git_cannot_sign_a_commit() {
+    // No name anywhere, then no address: a name alone is not enough.
+    for (forge, named) in [("[user]\n\temail = jane@example.com\n", false), ("", true)] {
+        let home = Home::linked();
+        real_git(&home);
+        without_a_name(&home);
+        home.write("github.gitconfig", forge);
+        if named {
+            home.env("identity.show", identity("Jane Doe"));
+        }
+        home.api("POST api.github.com/user/repos", 201, json!({}));
+        let o = home.run(&["project", "create", "fresh", "--env", "local"]);
+        fails(&o, "Git has no name or no e-mail address");
+        assert!(!home.read("curl.config").contains("/user/repos"));
+        fails(&home.run(&DEPLOY), "Git has no name or no e-mail address");
+        assert_eq!(home.read("pushed"), "");
+    }
+}
+
 #[test]
 fn an_adopted_repository_is_only_deployed() {
     let home = Home::linked();

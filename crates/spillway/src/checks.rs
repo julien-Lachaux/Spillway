@@ -15,6 +15,7 @@ use crate::client::Environment;
 use crate::deploy;
 use crate::failure::{coded, failed, of, Failure};
 use crate::github::{self, Token};
+use crate::identity;
 use crate::own_key;
 use crate::programs::{self, Trouble};
 use crate::release;
@@ -30,7 +31,7 @@ pub enum Check {
     Tools,
     /// The release the project pins.
     Release,
-    /// The operator's own Git access to GitHub.
+    /// The operator's own Git access to GitHub, and who signs their commits.
     Git,
     /// What the GitHub App may do.
     Permission,
@@ -101,7 +102,11 @@ pub fn run(
                 Passed::Unsure
             }
         }),
-        _ => git(&full_name(wanted)?),
+        _ => {
+            let full = full_name(wanted)?;
+            let passed = git(&full)?;
+            identity::check(&full).map(|()| passed)
+        }
     }
 }
 

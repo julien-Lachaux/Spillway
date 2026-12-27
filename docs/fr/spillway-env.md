@@ -162,7 +162,8 @@ eval "$(spillway-env identity export mistral/devstral-2@25.12)"   # or --human (
 
 `setup` fait refuser par Git un commit sans nom déclaré (`user.useConfigOnly`) et prendre l'adresse e-mail selon la forge du
 dépôt distant. Les adresses ne sont jamais réaffichées. Le nom de l'opérateur est `SPILLWAY_OPERATOR` dans le fichier de
-réglages.
+réglages. Les commits que `spillway` et l'application font sur le poste (adoption, changement de la définition) gardent
+le nom que Git connaît ; s'il n'en a pas, ils prennent celui de l'opérateur, comme le donne `--human`.
 
 Arguments RPC : `model` ou `human` (`identity.show`), `emails.github` et `emails.gitlab` (`identity.setup`).
 `identity export` n'existe qu'en ligne de commande.
@@ -991,4 +992,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: 75adec09dc851c5c0829cfd4566662aa0a3dffeb -->
+<!-- translates: b3169029f86372c0b54ab5cf80fbd9608a6f144e -->
