@@ -1146,7 +1146,7 @@ export const emptyText = {
   projects: { title: "Aucun projet", why: "Créez un dépôt depuis zéro, ou liez un dépôt GitHub existant. Spillway ajoute le dossier .spillway/ de départ puis le clone sur l'environnement choisi." },
   clones: { title: "Aucun clone", why: "Aucun environnement lu ne porte de clone de ce projet." },
   tasks: { title: "Aucune tâche", why: "Une tâche confie un travail à un agent sur une branche. Créez-en une, ou liez-la à une carte Trello." },
-  orchestrated: { title: "Aucun projet", why: "L'orchestrateur se règle projet par projet. Créez ou liez un projet d'abord." },
+  orchestrated: { title: "Aucun projet confié à un orchestrateur", why: "Un projet est confié à un orchestrateur quand il est déployé." },
   processes: { title: "Aucun processus", why: "Aucun orchestrateur ne tourne." },
   rules: { title: "Aucune règle", why: "Les règles sont définies dans le dossier .spillway/ de chaque projet. Créez ou liez un projet pour en voir." },
   journal: { title: "Aucun événement", why: "Le journal se remplit dès qu'un environnement, un atelier ou une tâche entre en jeu." },
