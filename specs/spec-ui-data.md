@@ -154,7 +154,7 @@ the shell, which tells the system. The window does not take part: it can be clos
 | `threshold` | on | `cpu`, `memory` |
 | `unreachable` | on | `status` of an environment that no longer answers |
 | `pull_request_merged` | off | `pull-request-merged` |
-| `update` | off | `update`, `update-available` |
+| `update` | off | `update` (refused or failed), `update-available` |
 
 - **An alert can be read on a locked screen.** It has a fixed title and the name of an environment
   or a project, only when that name is plain (letters, digits, `.`, `_`, `-`, `/`, 80 bytes at
