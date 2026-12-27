@@ -427,7 +427,8 @@
       "Field"
     ],
     "files": [
-      "src/components/FormDialog.vue"
+      "src/components/FormDialog.vue",
+      "src/components/DialogAction.vue"
     ],
     "selectors": [
       ".overlay",

@@ -3,15 +3,16 @@ import { ratio } from "../../design-system/contrast";
 import type { Colour } from "../../design-system/tokens";
 import { group, nameOf, purpose, tokens, type Language } from "./Specimens";
 
-defineProps<{ language: Language }>();
+const props = defineProps<{ language: Language }>();
 
+const french = props.language === "fr";
 const ground = (tokens.find(({ path }) => path === "color.bg")!.value as Colour).hex;
 const colours = group("color").map((token) => {
   const { hex, alpha } = token.value as Colour;
   return {
     token,
-    hex: alpha === undefined ? hex : `${hex} · ${Math.round(alpha * 100)} %`,
-    contrast: alpha === undefined ? ratio(hex, ground).toFixed(1).replace(".", ",") : undefined,
+    hex: alpha === undefined ? hex : `${hex} · ${Math.round(alpha * 100)}${french ? " %" : "%"}`,
+    contrast: alpha === undefined ? ratio(hex, ground).toFixed(1).replace(".", french ? "," : ".") : undefined,
   };
 });
 </script>

@@ -11,11 +11,13 @@ import "../src/theme.css";
 import ComponentPage from "./ComponentPage.mdx";
 import { theme } from "./theme";
 
-// The interface is in French.
+// The interface is in French, here for what a story puts at the end of the body. The prose of a page
+// of documentation is in English for Storybook: a page in French says so itself.
 document.documentElement.lang = "fr";
 
 const preview: Preview = {
   tags: ["autodocs"],
+  decorators: [() => ({ template: `<div lang="fr" style="display: contents"><story /></div>` })],
   parameters: {
     layout: "padded",
     backgrounds: { disabled: true },
