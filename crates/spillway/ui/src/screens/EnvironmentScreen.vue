@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BaseCard from "../components/BaseCard.vue";
+import EmptyState from "../components/EmptyState.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 
@@ -31,9 +32,11 @@ import {
   checkFailure,
   checkName,
   detailText,
+  emptyText,
   environmentStatus,
   envSettingsText,
   roleHelp,
+  rulesText,
   text,
   updateState,
   warningText,
@@ -393,7 +396,12 @@ const shown = computed({
   <TabGroup v-if="tabs.length" v-model="shown" :label="text.tabsLabel(environment.name)" :tabs="tabs">
     <template #workspaces>
       <p v-if="environment.workspaces === null" class="detail">{{ text.unknownWorkspaces }}</p>
-      <p v-else-if="environment.workspaces.length === 0" class="detail">{{ text.noWorkspace }}</p>
+      <EmptyState v-else-if="environment.workspaces.length === 0" :title="emptyText.workspaces.title">
+        {{ emptyText.workspaces.why }}
+        <template #actions>
+          <a class="btn" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
+        </template>
+      </EmptyState>
       <WorkspaceTable
         v-else
         :client="client"
@@ -413,7 +421,12 @@ const shown = computed({
     </template>
     <template #repositories>
       <p v-if="environment.repositories === null" class="detail">{{ text.unknownRepositories }}</p>
-      <p v-else-if="environment.repositories.length === 0" class="detail">{{ text.noRepository }}</p>
+      <EmptyState v-else-if="environment.repositories.length === 0" :title="emptyText.repositories.title">
+        {{ emptyText.repositories.why }}
+        <template #actions>
+          <a class="btn" :href="href('projects')">{{ rulesText.toProjects }}</a>
+        </template>
+      </EmptyState>
       <RepositoryTable
         v-else
         :client="client"
@@ -427,7 +440,9 @@ const shown = computed({
       <p v-else-if="runs === undefined" role="status">{{ text.loading }}</p>
       <template v-else>
         <p v-if="runs.observed_at" class="detail stale">{{ text.readOn(dateTime(runs.observed_at)) }}</p>
-        <p v-if="runs.items.length === 0" class="detail">{{ text.noRun }}</p>
+        <EmptyState v-if="runs.items.length === 0" :title="emptyText.runs.title">
+          {{ emptyText.runs.why }}
+        </EmptyState>
         <RunTable v-else :environment="environment.name" :runs="runs.items" />
       </template>
     </template>

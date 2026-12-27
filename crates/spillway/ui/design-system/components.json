@@ -272,7 +272,7 @@
   },
   "Tabs": {
     "kind": "basic",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "status": "stable",
     "parts": [],
     "files": [
@@ -460,8 +460,8 @@
   },
   "EmptyState": {
     "kind": "complex",
-    "version": "1.0.0",
-    "status": "experimental",
+    "version": "1.1.0",
+    "status": "stable",
     "parts": [
       "Button"
     ],
@@ -472,19 +472,21 @@
       ".empty"
     ],
     "summary": {
-      "fr": "Remplace une liste qui n’a rien à montrer, et dit quoi faire. Aucun écran ne l’utilise encore.",
-      "en": "Replaces a list with nothing to show, and says what to do. No screen uses it yet."
+      "fr": "Remplace une liste qui n’a rien à montrer, et dit quoi faire.",
+      "en": "Replaces a list with nothing to show, and says what to do."
     },
     "rules": {
       "fr": [
         "Le titre dit ce qui manque, la phrase à quoi cela sert, le bouton fait le premier pas.",
         "Une lecture qui échoue n’est pas un état vide : elle s’affiche en bandeau.",
-        "Un vide dû à un filtre propose d’effacer le filtre."
+        "Un vide dû à un filtre propose d’effacer le filtre.",
+        "Une petite absence, dans une carte ou une cellule, reste une phrase discrète."
       ],
       "en": [
         "The title says what is missing, the sentence what it is for, the button takes the first step.",
         "A reading that fails is not an empty state: it is shown in a banner.",
-        "An emptiness due to a filter offers to clear the filter."
+        "An emptiness due to a filter offers to clear the filter.",
+        "A small absence, in a card or a cell, stays a discreet sentence."
       ]
     }
   },

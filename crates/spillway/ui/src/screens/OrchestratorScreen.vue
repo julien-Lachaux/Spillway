@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import BaseCard from "../components/BaseCard.vue";
 import DataTable from "../components/DataTable.vue";
+import EmptyState from "../components/EmptyState.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
@@ -12,7 +13,7 @@ import type { Collected, EnvironmentSnapshot, Orchestrator, TrackedTask } from "
 import { dateTime } from "../format";
 import { orchestratorProjects } from "../model";
 import { href } from "../route";
-import { orchestratorText, text } from "../strings";
+import { emptyText, orchestratorText, rulesText, text } from "../strings";
 import TasksScreen from "./TasksScreen.vue";
 
 const props = defineProps<{
@@ -72,7 +73,12 @@ const opened = computed(() =>
 
     <template #projects>
       <p v-if="orchestrators === null" class="reason">{{ text.unknown }}</p>
-      <p v-else-if="projects.length === 0" class="detail">{{ text.noOrchestrator }}</p>
+      <EmptyState v-else-if="projects.length === 0" :title="emptyText.orchestrated.title">
+        {{ emptyText.orchestrated.why }}
+        <template #actions>
+          <a class="btn" :href="href('projects')">{{ rulesText.toProjects }}</a>
+        </template>
+      </EmptyState>
       <template v-else>
         <BaseCard v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" class="project">
           <div class="card-head">
@@ -100,7 +106,9 @@ const opened = computed(() =>
 
     <template #processes>
       <p v-if="orchestrators === null" class="reason">{{ text.unknown }}</p>
-      <p v-else-if="orchestrators.length === 0" class="detail">{{ text.noOrchestrator }}</p>
+      <EmptyState v-else-if="orchestrators.length === 0" :title="emptyText.processes.title">
+        {{ emptyText.processes.why }}
+      </EmptyState>
       <template v-else>
         <DataTable :caption="text.tabProcesses" :columns="text.processColumns">
           <tr v-for="one in orchestrators" :key="one.environment">

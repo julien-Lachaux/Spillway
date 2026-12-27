@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DataTable from "../components/DataTable.vue";
+import EmptyState from "../components/EmptyState.vue";
 import PageHeader from "../components/PageHeader.vue";
 import PausedBriefs from "../components/PausedBriefs.vue";
 import StatePill from "../components/StatePill.vue";
@@ -10,7 +11,7 @@ import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, Issue, ProjectRules } from "../data/types";
 import { isEnabled, rulesOf, unreadRepositories, type Project } from "../model";
 import { href } from "../route";
-import { listText, rulesText, text } from "../strings";
+import { emptyText, listText, rulesText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[]; projects: Project[]; rules: Collected<ProjectRules> | null; issues: Issue[] }>();
 
@@ -40,7 +41,13 @@ const withoutCommand = (project: Project) =>
   <PausedBriefs :client="client" />
   <UnfinishedDeployments :client="client" />
   <p v-if="unread.length" class="reason">{{ text.repositoriesNotRead(unread.join(", ")) }}</p>
-  <p v-if="projects.length === 0" class="detail">{{ text.noProject }}</p>
+  <EmptyState v-if="projects.length === 0" :title="emptyText.projects.title">
+    {{ emptyText.projects.why }}
+    <template #actions>
+      <a class="btn primary" :href="href('new-project')">{{ listText.createProject }}</a>
+      <a class="btn" :href="href('new-project', 'existing')">{{ listText.linkRepository }}</a>
+    </template>
+  </EmptyState>
   <DataTable v-else :caption="text.sections.projects" :columns="text.projectColumns">
     <tr v-for="project in projects" :key="project.id">
       <th scope="row">

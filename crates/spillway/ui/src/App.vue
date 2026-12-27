@@ -8,6 +8,7 @@ import { language, pageOf, pagesOf, translate, type Place as Topic } from "./doc
 import { helpFor, topicOf } from "./documentation/topics";
 import BaseButton from "./components/BaseButton.vue";
 import CommandPalette, { type Entry } from "./components/CommandPalette.vue";
+import EmptyState from "./components/EmptyState.vue";
 import EnvironmentBanner from "./components/EnvironmentBanner.vue";
 import SectionIcon from "./components/SectionIcon.vue";
 import FormDialog from "./components/FormDialog.vue";
@@ -74,7 +75,7 @@ import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { sshAgentKey, waitingKey, waitingOf } from "./approvals";
 import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
-import { approvalText, briefText, deployText, groupText, projectFormText, text, wizardText } from "./strings";
+import { approvalText, briefText, deployText, emptyText, groupText, projectFormText, text, wizardText } from "./strings";
 import { explain } from "./failure";
 import { reread } from "./load";
 import { newsOf } from "./news";
@@ -698,7 +699,9 @@ watch(route, async () => {
         <BaseButton @click="load()">{{ text.retry }}</BaseButton>
       </div>
       <p v-else-if="environments === null" role="status">{{ text.loading }}</p>
-      <p v-else-if="environments.length === 0">{{ text.none }}</p>
+      <EmptyState v-else-if="environments.length === 0" :title="emptyText.environments.title">
+        {{ emptyText.environments.why }}
+      </EmptyState>
       <template v-else-if="route.screen === 'overview'">
         <p v-if="projects.length === 0 || environments.length <= 1">
           <template v-if="projects.length === 0">{{ text.firstSteps }} </template><a class="inline" :href="href('welcome')">{{ text.welcome }}</a>

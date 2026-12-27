@@ -6,7 +6,7 @@ import { useSshAgent } from "../approvals";
 import ApprovalCard from "../components/ApprovalCard.vue";
 import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
-import BaseCard from "../components/BaseCard.vue";
+import EmptyState from "../components/EmptyState.vue";
 import OperatorDialog from "../components/OperatorDialog.vue";
 import PageHeader from "../components/PageHeader.vue";
 import type { DataClient } from "../data/client";
@@ -89,10 +89,9 @@ function close(): void {
         </li>
       </ul>
     </BaseBanner>
-    <BaseCard v-if="!found.items.length" as="div">
-      <p><strong>{{ approvalText.none }}</strong></p>
-      <p class="detail">{{ found.missing.length ? approvalText.noneAnswered : approvalText.noneDetail }}</p>
-    </BaseCard>
+    <EmptyState v-if="!found.items.length" :title="approvalText.none">
+      {{ found.missing.length ? approvalText.noneAnswered : approvalText.noneDetail }}
+    </EmptyState>
     <BaseBanner v-if="found.items.some((i) => i.environment === 'local')" severity="warning">
       <p><strong>{{ approvalText.localTitle }}</strong> {{ approvalText.localDetail }}</p>
     </BaseBanner>

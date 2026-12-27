@@ -6,6 +6,7 @@ import BaseBanner from "../components/BaseBanner.vue";
 import BaseCard from "../components/BaseCard.vue";
 import ContextSync from "../components/ContextSync.vue";
 import DataTable from "../components/DataTable.vue";
+import EmptyState from "../components/EmptyState.vue";
 import PageHeader from "../components/PageHeader.vue";
 import StatePill from "../components/StatePill.vue";
 import type { DataClient } from "../data/client";
@@ -13,7 +14,7 @@ import type { EnvironmentSnapshot, KnownGroup } from "../data/types";
 import { dateTime } from "../format";
 import { agreed, repositoryName, type Project } from "../model";
 import { href } from "../route";
-import { groupText, text } from "../strings";
+import { emptyText, groupText, text } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -52,7 +53,9 @@ const answers = (name: string) => props.environments.some((e) => e.name === name
     </BaseBanner>
     <section aria-labelledby="group-projects">
       <h2 id="group-projects">{{ groupText.projects }}</h2>
-      <p v-if="members.length === 0" class="detail">{{ groupText.empty }}</p>
+      <EmptyState v-if="members.length === 0" :title="emptyText.members.title" :level="3">
+        {{ emptyText.members.why }}
+      </EmptyState>
       <DataTable v-else :caption="groupText.caption(group.name)" :columns="groupText.columns">
         <tr v-for="project in members" :key="project.id">
           <th scope="row"><a :href="href('projects', project.id)">{{ project.id }}</a></th>

@@ -2,12 +2,13 @@
 import { computed } from "vue";
 
 import DataTable from "../components/DataTable.vue";
+import EmptyState from "../components/EmptyState.vue";
 import PageHeader from "../components/PageHeader.vue";
 import StatePill from "../components/StatePill.vue";
 import type { KnownGroup } from "../data/types";
 import { agreed, repositoryName, type Project } from "../model";
 import { href } from "../route";
-import { groupText, text } from "../strings";
+import { emptyText, groupText, text } from "../strings";
 
 const props = defineProps<{ groups: KnownGroup[]; projects: Project[] }>();
 
@@ -27,7 +28,12 @@ const loose = computed(() => props.projects.filter((p) => p.group === null));
       <a class="btn primary" :href="href('new-group')">{{ groupText.create }}</a>
     </template>
   </PageHeader>
-  <p v-if="groups.length === 0" class="detail"><strong>{{ text.noGroupYet }}</strong> {{ text.noGroupDetail }}</p>
+  <EmptyState v-if="groups.length === 0" :title="emptyText.groups.title">
+    {{ emptyText.groups.why }}
+    <template #actions>
+      <a class="btn primary" :href="href('new-group')">{{ groupText.create }}</a>
+    </template>
+  </EmptyState>
   <DataTable v-else :caption="text.sections.groups" :columns="text.groupColumns">
     <tr v-for="{ group, value, members, workspaces } in rows" :key="group.name">
       <th scope="row">

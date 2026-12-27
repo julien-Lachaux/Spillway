@@ -5,6 +5,13 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.6.0
+
+A screen with nothing to show says what is missing and what to do, as the mockup does.
+
+- EmptyState 1.1.0: every empty screen and every filter without a result uses it; it is stable.
+- Tabs 1.1.1: an empty state inside a tab keeps the space of a table.
+
 ## 1.5.0
 
 Tables, tabs and gauges are Vue components too.

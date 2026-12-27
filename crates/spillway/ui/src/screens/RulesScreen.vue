@@ -2,6 +2,7 @@
 import { computed } from "vue";
 
 import BaseBanner from "../components/BaseBanner.vue";
+import EmptyState from "../components/EmptyState.vue";
 import FormField from "../components/FormField.vue";
 import RuleCard from "../components/RuleCard.vue";
 import SelectBox from "../components/SelectBox.vue";
@@ -10,7 +11,7 @@ import type { Collected, Orchestrator, ProjectRules, TrackedTask } from "../data
 import { dateTime } from "../format";
 import { isEnabled, projectNamed, rulesOf, shortName, type Project } from "../model";
 import { href, replace } from "../route";
-import { rulesText } from "../strings";
+import { emptyText, rulesText } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -45,10 +46,12 @@ const active = computed(() => found.value?.rules.some(isEnabled) ?? false);
 </script>
 
 <template>
-  <template v-if="names.length === 0">
-    <p>{{ rulesText.noProject }}</p>
-    <p><a class="btn" :href="href('projects')">{{ rulesText.toProjects }}</a></p>
-  </template>
+  <EmptyState v-if="names.length === 0" :title="emptyText.rules.title">
+    {{ emptyText.rules.why }}
+    <template #actions>
+      <a class="btn" :href="href('projects')">{{ rulesText.toProjects }}</a>
+    </template>
+  </EmptyState>
   <template v-else>
     <div class="filters">
       <p>
@@ -93,10 +96,9 @@ const active = computed(() => found.value?.rules.some(isEnabled) ?? false);
       </BaseBanner>
       <template v-if="found.rules.length === 0 && !found.problems.length && !found.error">
         <p v-if="found.checked_at === null" class="detail">{{ rulesText.notRead }}</p>
-        <template v-else>
-          <p><strong>{{ rulesText.none(project) }}</strong></p>
-          <p class="detail">{{ rulesText.noneDetail }}</p>
-        </template>
+        <EmptyState v-else :title="rulesText.none(project)">
+          {{ rulesText.noneDetail }}
+        </EmptyState>
       </template>
       <RuleCard
         v-for="rule in found.rules"
