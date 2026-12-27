@@ -7,7 +7,7 @@ import { fixed, framed } from "../story";
 
 const meta: Meta = {
   title: "Composants complexes/Dialog",
-  tags: ["stable", "v1.0.0"],
+  tags: ["stable", "v1.0.1"],
   parameters: { ...fixed, ...framed(420) },
 };
 export default meta;

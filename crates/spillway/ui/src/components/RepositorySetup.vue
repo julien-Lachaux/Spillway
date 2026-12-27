@@ -10,11 +10,13 @@ import { explain, type Explained } from "../failure";
 import type { RepositoryReading, RepositoryStep, StepState } from "../repository";
 import { needsFix, severityOf, summary, worstFirst } from "../rulesets";
 import { deployText, repositoryText as words, rulesetState, rulesetText } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import GuidedEnd from "./GuidedEnd.vue";
 import GuidedPicture from "./GuidedPicture.vue";
 import GuidedStep, { type GuidedCopy, type GuidedState } from "./GuidedStep.vue";
 import GuidedSteps from "./GuidedSteps.vue";
 import RulesetIcon from "./RulesetIcon.vue";
+import StatePill from "./StatePill.vue";
 
 const props = defineProps<{ client: DataClient; repository: string; reader: RepositoryReading }>();
 
@@ -237,11 +239,11 @@ const action = computed(() => {
     </div>
     <ul>
       <li v-for="one in steps" :key="one.id">
-        <span class="badge" :data-severity="one.state === 'done' ? 'ok' : one.state === 'todo' ? 'warning' : undefined">{{ words.steps[one.id].short }}</span>
+        <StatePill :severity="one.state === 'done' ? 'ok' : one.state === 'todo' ? 'warning' : undefined">{{ words.steps[one.id].short }}</StatePill>
         <span class="visually-hidden"> : {{ words.stateOf[one.state] }}</span>
       </li>
     </ul>
-    <button type="button" class="primary" @click="start">{{ words.finish }}</button>
+    <BaseButton look="primary" @click="start">{{ words.finish }}</BaseButton>
   </section>
   <GuidedSteps
     v-if="guide"

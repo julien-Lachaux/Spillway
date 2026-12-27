@@ -4,6 +4,7 @@ import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { computed } from "vue";
 
 import ProjectPlace from "../components/ProjectPlace.vue";
+import StatePill from "../components/StatePill.vue";
 import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, Orchestrator, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
@@ -71,9 +72,9 @@ const opened = computed(() =>
         <section v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" class="card project">
           <div class="card-head">
             <h2><a :href="href('projects', project.name)">{{ project.name }}</a></h2>
-            <span class="badge" :data-state="project.state === 'running' ? 'running' : 'stopped'">
+            <StatePill :state="project.state === 'running' ? 'running' : 'stopped'">
               {{ project.state === "running" ? text.activeOrchestrator : text.orchestratorState[project.state] }}
-            </span>
+            </StatePill>
           </div>
           <p v-if="project.state === 'stopped'" class="detail">{{ orchestratorText.notDistributed }}</p>
           <p v-else class="detail">
@@ -110,7 +111,7 @@ const opened = computed(() =>
                 </th>
                 <td><a :href="href('environments', one.environment)">{{ where(one.environment) }}</a></td>
                 <td>
-                  <span class="badge" :data-state="one.state === 'running' ? 'running' : 'stopped'">{{ text.orchestratorState[one.state] }}</span>
+                  <StatePill :state="one.state === 'running' ? 'running' : 'stopped'">{{ text.orchestratorState[one.state] }}</StatePill>
                 </td>
                 <td>{{ one.since ? dateTime(one.since) : "—" }}</td>
                 <td>

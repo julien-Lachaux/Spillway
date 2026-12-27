@@ -12,6 +12,7 @@ import { provide, shallowRef } from "vue";
 
 import { text } from "../strings";
 import { dialogFooter } from "./dialog";
+import BaseButton from "./BaseButton.vue";
 
 defineProps<{ title: string }>();
 const emit = defineEmits<{ close: [] }>();
@@ -30,7 +31,7 @@ provide(dialogFooter, footer);
         <DialogTitle as="h1">{{ title }}</DialogTitle>
         <slot />
         <p ref="footer" class="dialog-actions">
-          <DialogClose type="button">{{ text.cancel }}</DialogClose>
+          <DialogClose as-child><BaseButton>{{ text.cancel }}</BaseButton></DialogClose>
         </p>
       </DialogContent>
     </DialogPortal>

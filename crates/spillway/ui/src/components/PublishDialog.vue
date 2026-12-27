@@ -15,6 +15,7 @@ import type { DataClient } from "../data/client";
 import type { PublicationRecap, TrackedTask } from "../data/types";
 import { explain, type Explained } from "../failure";
 import { publishText as words, text } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 
 const props = defineProps<{ client: DataClient; tracked: TrackedTask }>();
@@ -92,8 +93,8 @@ const counted = ({ commits, files, added, removed }: PublicationRecap) =>
             <p v-if="!recap.release_key">{{ words.unsigned }}</p>
           </template>
           <p class="dialog-actions">
-            <DialogClose type="button">{{ text.cancel }}</DialogClose>
-            <button type="submit" class="primary" :aria-disabled="!recap">{{ words.submit }}</button>
+            <DialogClose as-child><BaseButton>{{ text.cancel }}</BaseButton></DialogClose>
+            <BaseButton type="submit" look="primary" :unavailable="!recap">{{ words.submit }}</BaseButton>
           </p>
         </form>
       </DialogContent>

@@ -9,6 +9,7 @@ import RestartButton from "../components/RestartButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
 import SelectBox from "../components/SelectBox.vue";
 import StartSteps from "../components/StartSteps.vue";
+import StatePill from "../components/StatePill.vue";
 import WorkspaceRuns from "../components/WorkspaceRuns.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
 import WorkStatus from "../components/WorkStatus.vue";
@@ -79,7 +80,7 @@ const lines = computed(() =>
 
 <template>
   <PageHeader>
-    <template #state><span class="badge" :data-state="workspace.state">{{ workspaceState[workspace.state] }}</span></template>
+    <template #state><StatePill :state="workspace.state">{{ workspaceState[workspace.state] }}</StatePill></template>
     <template #subtitle>{{ text.projectOn(workspace.project, environment.name) }}</template>
     <template v-if="environment.status === 'ok'" #actions>
       <OpenButton
@@ -133,7 +134,7 @@ const lines = computed(() =>
       <dt>{{ text.environmentColumn }}</dt>
       <dd><a :href="href('environments', environment.name)">{{ environment.name }}</a></dd>
       <dt>{{ text.state }}</dt>
-      <dd><span class="badge" :data-state="workspace.state">{{ workspaceState[workspace.state] }}</span></dd>
+      <dd><StatePill :state="workspace.state">{{ workspaceState[workspace.state] }}</StatePill></dd>
       <dt>{{ text.url }}</dt>
       <dd>
         <span v-if="workspace.url === null">{{ text.noUrl }}</span>
@@ -180,7 +181,7 @@ const lines = computed(() =>
         <tbody>
           <tr v-for="container in containers" :key="container.name">
             <th scope="row">{{ container.name }}</th>
-            <td><span class="badge" :data-state="container.state === 'running' ? 'running' : 'stopped'">{{ containerStateText(container.state) }}</span></td>
+            <td><StatePill :state="container.state === 'running' ? 'running' : 'stopped'">{{ containerStateText(container.state) }}</StatePill></td>
             <td>{{ container.cpu_percent === null ? "—" : `${container.cpu_percent} %` }}</td>
             <td>
               {{ container.mem_bytes === null ? "—" : text.megabytes(container.mem_bytes) }}

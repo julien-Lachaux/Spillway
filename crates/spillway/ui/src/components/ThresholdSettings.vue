@@ -3,6 +3,7 @@ import { computed, reactive, ref, useId, watch } from "vue";
 
 import type { Configuration, EnvironmentSnapshot, Settings } from "../data/types";
 import { text } from "../strings";
+import BaseButton from "./BaseButton.vue";
 
 const props = defineProps<{
   configuration: Configuration;
@@ -59,7 +60,7 @@ function writeOwn(name: string): Promise<void> {
         <label :for="`${id}-${measure}`">{{ text.thresholdLabel(text.measure[measure]) }}</label>
         <input :id="`${id}-${measure}`" v-model.number="global[measure]" type="number" min="1" max="100" step="1" required />
       </span>
-      <button type="submit">{{ text.saveThresholds }}</button>
+      <BaseButton type="submit">{{ text.saveThresholds }}</BaseButton>
     </form>
   </div>
   <div v-if="names.length" class="scroll" role="region" tabindex="0" :aria-label="text.ownThresholds">
@@ -83,7 +84,7 @@ function writeOwn(name: string): Promise<void> {
               :placeholder="text.globalValue(configuration.thresholds[measure])"
             />
           </td>
-          <td><button type="button" :aria-label="text.saveOwnName(name)" @click="writeOwn(name)">{{ text.saveOwn }}</button></td>
+          <td><BaseButton :name="text.saveOwnName(name)" @click="writeOwn(name)">{{ text.saveOwn }}</BaseButton></td>
         </tr>
       </tbody>
     </table>

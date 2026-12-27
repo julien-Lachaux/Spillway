@@ -2,6 +2,7 @@
 import { computed } from "vue";
 
 import PageHeader from "../components/PageHeader.vue";
+import StatePill from "../components/StatePill.vue";
 import type { KnownGroup } from "../data/types";
 import { agreed, repositoryName, type Project } from "../model";
 import { href } from "../route";
@@ -44,7 +45,7 @@ const loose = computed(() => props.projects.filter((p) => p.group === null));
           </td>
           <td>{{ workspaces }}</td>
           <td>
-            <span v-if="group.values.length > 1" class="badge" data-severity="warning">{{ groupText.differ }}</span>
+            <StatePill v-if="group.values.length > 1" severity="warning">{{ groupText.differ }}</StatePill>
             <code v-else-if="value?.context">{{ repositoryName(value.context) }}</code>
             <span v-else class="detail">{{ text.noGroup }}</span>
           </td>

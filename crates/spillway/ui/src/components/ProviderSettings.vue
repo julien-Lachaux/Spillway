@@ -5,6 +5,8 @@ import type { DataClient } from "../data/client";
 import type { Configuration, EnvironmentSnapshot, ModelMatrix } from "../data/types";
 import { useLoad } from "../load";
 import { configurationText, settingsText, text } from "../strings";
+import BaseButton from "./BaseButton.vue";
+import StatePill from "./StatePill.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -79,7 +81,7 @@ async function run(one?: { provider: string; environment: string }): Promise<voi
             <td>{{ one.configured ? text.yes : text.no }}</td>
             <td>
               <span v-if="one.responds === null" class="detail">{{ text.notTested }}</span>
-              <span v-else class="badge" :data-status="one.responds ? 'ok' : 'error'">{{ one.responds ? text.yes : text.no }}</span>
+              <StatePill v-else :status="one.responds ? 'ok' : 'error'">{{ one.responds ? text.yes : text.no }}</StatePill>
             </td>
             <td>
               <template v-if="one.quota">{{ one.quota }}</template>
@@ -87,21 +89,20 @@ async function run(one?: { provider: string; environment: string }): Promise<voi
             </td>
             <td class="detail">{{ one.note }}</td>
             <td>
-              <button
+              <BaseButton
                 v-if="one.configured"
-                type="button"
-                :aria-disabled="testing"
-                :aria-label="configurationText.testName(one.provider, one.environment)"
+                :unavailable="testing"
+                :name="configurationText.testName(one.provider, one.environment)"
                 @click="run(one)"
               >
                 {{ configurationText.test }}
-              </button>
+              </BaseButton>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p><button type="button" :aria-disabled="testing" @click="run()">{{ text.testProviders }}</button></p>
+    <p><BaseButton :unavailable="testing" @click="run()">{{ text.testProviders }}</BaseButton></p>
     <p role="status" class="detail">{{ said }}</p>
   </template>
   <p class="detail">{{ settingsText.subscriptions }}</p>

@@ -2,6 +2,7 @@
 import { ref } from "vue";
 
 import { text } from "../strings";
+import BaseButton from "./BaseButton.vue";
 
 /** `label`: the accessible name, for what is not a URL. */
 const props = defineProps<{ value: string; label?: string }>();
@@ -20,6 +21,6 @@ async function copy(): Promise<void> {
 </script>
 
 <template>
-  <button type="button" class="copy ghost" :aria-label="label ?? text.copyUrl(value)" @click="copy">{{ text.copy }}</button>
+  <BaseButton look="ghost" class="copy" :name="label ?? text.copyUrl(value)" @click="copy">{{ text.copy }}</BaseButton>
   <span role="status" class="visually-hidden">{{ outcome }}</span>
 </template>

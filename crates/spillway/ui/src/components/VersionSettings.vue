@@ -8,6 +8,7 @@ import { environmentName } from "../model";
 import { updateTargets, versionRows, type VersionRow } from "../versions";
 import { autoUpdate, configurationText, settingsText, text, updateState } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import StatePill from "./StatePill.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -107,7 +108,7 @@ function stateLabel(row: VersionRow): string {
           <td class="mono">{{ row.installed ?? text.unknown }}</td>
           <td>
             <span v-if="row.state === 'unknown'" class="detail">{{ settingsText.programState.unknown }}</span>
-            <span v-else class="badge" :data-status="row.state === 'current' ? 'ok' : 'incompatible'">{{ stateLabel(row) }}</span>
+            <StatePill v-else :status="row.state === 'current' ? 'ok' : 'incompatible'">{{ stateLabel(row) }}</StatePill>
             <span v-if="row.program === 'spillway-env' && last(row)" class="detail">{{ last(row) }}</span>
           </td>
           <td>

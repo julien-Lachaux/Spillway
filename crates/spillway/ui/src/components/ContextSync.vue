@@ -8,6 +8,7 @@ import type { DataClient } from "../data/client";
 import type { ContextKey } from "../data/types";
 import { explain, type Explained } from "../failure";
 import { groupText, text } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import CopyButton from "./CopyButton.vue";
 import FailureNote from "./FailureNote.vue";
 
@@ -58,12 +59,11 @@ async function sync(): Promise<void> {
     </dl>
   </div>
   <span class="action">
-    <button
-      type="button"
-      :aria-label="key ? undefined : cloned ? groupText.updateName(environment) : groupText.cloneName(environment)"
-      :aria-disabled="busy"
+    <BaseButton
+      :name="key ? undefined : cloned ? groupText.updateName(environment) : groupText.cloneName(environment)"
+      :unavailable="busy"
       @click="sync"
-    >{{ key ? groupText.keyAdded : cloned ? groupText.update : groupText.clone }}</button>
+    >{{ key ? groupText.keyAdded : cloned ? groupText.update : groupText.clone }}</BaseButton>
     <span role="status" class="detail">{{ busy ? groupText.syncing : done ? groupText.synced(environment) : "" }}</span>
     <span v-if="refused" role="alert" class="reason">{{ groupText.keyRefused }}</span>
     <FailureNote v-if="failure" :failure="failure" />

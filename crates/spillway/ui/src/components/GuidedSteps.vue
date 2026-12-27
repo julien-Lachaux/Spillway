@@ -16,6 +16,7 @@ import type { DataClient } from "../data/client";
 import HelpPanel from "../documentation/HelpPanel.vue";
 import { language, place, translate, type Place } from "../documentation/pages";
 import { guidedText } from "../strings";
+import BaseButton from "./BaseButton.vue";
 
 const props = defineProps<{
   name: string;
@@ -94,8 +95,8 @@ const position = computed(() => {
               </DialogTitle>
               <DialogDescription class="visually-hidden">{{ guidedText.about }}</DialogDescription>
               <div class="actions">
-                <button v-if="topic" ref="helpButton" type="button" class="ghost" :aria-expanded="helped !== null" :aria-controls="helped ? `${help}-panel` : undefined" @click="toggleHelp">{{ guidedText.help }}</button>
-                <button type="button" class="ghost" @click="emit('quit')">{{ guidedText.quit }}</button>
+                <BaseButton v-if="topic" ref="helpButton" look="ghost" :aria-expanded="helped !== null" :aria-controls="helped ? `${help}-panel` : undefined" @click="toggleHelp">{{ guidedText.help }}</BaseButton>
+                <BaseButton look="ghost" @click="emit('quit')">{{ guidedText.quit }}</BaseButton>
               </div>
             </header>
             <ol class="guided-rail" :aria-label="guidedText.steps">

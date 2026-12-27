@@ -2,6 +2,7 @@
 import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
+import StatePill from "../components/StatePill.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Reading, Run } from "../data/types";
@@ -71,7 +72,7 @@ const last = (list: Run[]) =>
           </td>
           <td>
             <template v-if="runs?.get(runner.name) && last(runs.get(runner.name)!.items)">
-              <span class="badge" :data-run="last(runs.get(runner.name)!.items)!.state">{{ runState[last(runs.get(runner.name)!.items)!.state] }}</span>
+              <StatePill :run="last(runs.get(runner.name)!.items)!.state">{{ runState[last(runs.get(runner.name)!.items)!.state] }}</StatePill>
               <span class="detail">
                 {{ last(runs.get(runner.name)!.items)!.task }} · {{ dateTime(last(runs.get(runner.name)!.items)!.finished_at!) }}
               </span>

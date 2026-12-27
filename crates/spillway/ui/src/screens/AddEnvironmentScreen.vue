@@ -4,6 +4,7 @@
 import { nextTick, reactive, ref, useId, useTemplateRef, watch } from "vue";
 
 import { usePerform } from "../actions";
+import BaseButton from "../components/BaseButton.vue";
 import DialogAction from "../components/DialogAction.vue";
 import type { DataClient } from "../data/client";
 import type { OfferedEnvironment, Role } from "../data/types";
@@ -248,7 +249,7 @@ async function add(): Promise<void> {
       <p v-if="failure.detail"><TechnicalDetail :words="failure.detail" /></p>
     </div>
     <DialogAction>
-      <button type="submit" class="primary" :form="`${id}-test`" :aria-disabled="busy">{{ text.testConnection }}</button>
+      <BaseButton type="submit" look="primary" :form="`${id}-test`" :unavailable="busy">{{ text.testConnection }}</BaseButton>
     </DialogAction>
   </form>
 
@@ -276,8 +277,8 @@ async function add(): Promise<void> {
       {{ text.confirmFingerprint }}
     </label>
     <DialogAction>
-      <button type="button" :aria-disabled="busy" @click="back">{{ say.back }}</button>
-      <button type="submit" class="primary" :form="`${id}-add`" :aria-disabled="busy || !confirmed">{{ offered.blocked ? text.addAnyway : text.add }}</button>
+      <BaseButton :unavailable="busy" @click="back">{{ say.back }}</BaseButton>
+      <BaseButton type="submit" look="primary" :form="`${id}-add`" :unavailable="busy || !confirmed">{{ offered.blocked ? text.addAnyway : text.add }}</BaseButton>
     </DialogAction>
   </form>
 
@@ -289,8 +290,8 @@ async function add(): Promise<void> {
     </div>
     <p class="detail">{{ envSettingsText.rolesAsked(form.roles.map((r) => role[r])) }}</p>
     <DialogAction>
-      <button ref="keep" type="button" :aria-disabled="busy" @click="leave(form.name)">{{ envSettingsText.keepRoles }}</button>
-      <button type="button" class="primary" :aria-disabled="busy" @click="replace">{{ envSettingsText.replaceRoles }}</button>
+      <BaseButton ref="keep" :unavailable="busy" @click="leave(form.name)">{{ envSettingsText.keepRoles }}</BaseButton>
+      <BaseButton look="primary" :unavailable="busy" @click="replace">{{ envSettingsText.replaceRoles }}</BaseButton>
     </DialogAction>
   </div>
 
@@ -302,9 +303,9 @@ async function add(): Promise<void> {
     </div>
     <p class="actions">
       <a class="btn" :href="href('environments', form.name)">{{ say.openEnvironment }}</a>
-      <button type="button" class="primary" :aria-disabled="busy" @click="attempt(text.connecting, () => askRoles(form.name))">
+      <BaseButton look="primary" :unavailable="busy" @click="attempt(text.connecting, () => askRoles(form.name))">
         {{ say.retryRoles }}
-      </button>
+      </BaseButton>
     </p>
   </template>
   <p role="status">{{ status }}</p>

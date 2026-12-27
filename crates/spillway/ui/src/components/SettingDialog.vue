@@ -14,6 +14,7 @@ import { computed, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
 import { explain, type Explained } from "../failure";
+import BaseButton from "./BaseButton.vue";
 import TechnicalDetail from "./TechnicalDetail.vue";
 import { envSettingsText, text } from "../strings";
 
@@ -69,11 +70,11 @@ async function send(): Promise<void> {
 <template>
   <span class="action">
     <template v-if="blocked">
-      <button type="button" class="ghost" aria-disabled="true" :aria-label="name" :aria-describedby="reasonId">{{ label }}</button>
+      <BaseButton look="ghost" unavailable :name="name" :aria-describedby="reasonId">{{ label }}</BaseButton>
       <span :id="reasonId" class="detail">{{ blocked }}</span>
     </template>
     <DialogRoot v-else :open="open" @update:open="toggle">
-      <DialogTrigger type="button" class="ghost" :aria-label="name">{{ label }}</DialogTrigger>
+      <DialogTrigger as-child><BaseButton look="ghost" :name="name">{{ label }}</BaseButton></DialogTrigger>
       <DialogPortal>
         <DialogOverlay class="overlay" />
         <DialogContent class="dialog form-dialog">
@@ -85,8 +86,8 @@ async function send(): Promise<void> {
             <p v-if="refusal?.detail"><TechnicalDetail :words="refusal.detail" /></p>
             <p role="status" class="detail">{{ busy ? envSettingsText.sending : "" }}</p>
             <p class="dialog-actions">
-              <DialogClose type="button">{{ text.cancel }}</DialogClose>
-              <button type="submit" class="primary" :aria-disabled="held || busy">{{ submit }}</button>
+              <DialogClose as-child><BaseButton>{{ text.cancel }}</BaseButton></DialogClose>
+              <BaseButton type="submit" look="primary" :unavailable="held || busy">{{ submit }}</BaseButton>
             </p>
           </form>
         </DialogContent>

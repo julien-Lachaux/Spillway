@@ -12,6 +12,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, use
 import type { DataClient } from "../data/client";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { guidedText, ownKeyText as say } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import CopyButton from "./CopyButton.vue";
 import FailureNote from "./FailureNote.vue";
 import GuidedPicture from "./GuidedPicture.vue";
@@ -145,9 +146,9 @@ const parts = (line: string) => line.split("**").map((words, index) => ({ words,
           :aria-invalid="refused?.field === 'first'"
           :aria-describedby="refused?.field === 'first' ? `${id}-refused ${id}-hint` : `${id}-hint`"
         />
-        <button type="button" :aria-pressed="visible" @click="visible = !visible">
+        <BaseButton :aria-pressed="visible" @click="visible = !visible">
           {{ say.show }} <span class="visually-hidden">{{ say.showWhat }}</span>
-        </button>
+        </BaseButton>
       </span>
       <p v-if="refused?.field === 'first'" :id="`${id}-refused`" role="alert" class="reason">{{ refused.text }}</p>
       <p :id="`${id}-hint`" class="detail">{{ task === "create" ? say.hint(MIN_PASSPHRASE) : say.hintOf }}</p>
@@ -181,8 +182,8 @@ const parts = (line: string) => line.split("**").map((words, index) => ({ words,
     <p v-if="failure"><FailureNote :failure="failure" /></p>
     <p role="status" class="detail">{{ busy ? say.working : "" }}</p>
     <p class="actions">
-      <button type="button" :aria-disabled="busy" @click="busy || emit('back')">{{ say.back }}</button>
-      <button type="submit" class="primary" :aria-disabled="busy">{{ say.submit[task] }}</button>
+      <BaseButton :unavailable="busy" @click="busy || emit('back')">{{ say.back }}</BaseButton>
+      <BaseButton type="submit" look="primary" :unavailable="busy">{{ say.submit[task] }}</BaseButton>
     </p>
   </form>
 
@@ -211,13 +212,13 @@ const parts = (line: string) => line.split("**").map((words, index) => ({ words,
     <p v-if="failure"><FailureNote :failure="failure" /></p>
     <p role="status" class="detail">{{ status }}</p>
     <p class="actions">
-      <button type="button" @click="emit('back')">{{ say.back }}</button>
+      <BaseButton @click="emit('back')">{{ say.back }}</BaseButton>
       <!-- The main button is the same one before and after: it keeps the focus. -->
-      <button v-if="opened" type="button" @click="openGithub">{{ say.openAgain }}<span aria-hidden="true"> ↗</span></button>
-      <button key="main" type="button" class="primary" @click="opened ? emit('done') : openGithub()">
+      <BaseButton v-if="opened" @click="openGithub">{{ say.openAgain }}<span aria-hidden="true"> ↗</span></BaseButton>
+      <BaseButton key="main" look="primary" @click="opened ? emit('done') : openGithub()">
         <template v-if="opened">{{ say.verify }}</template>
         <template v-else>{{ say.copyAndOpen }}<span aria-hidden="true"> ↗</span></template>
-      </button>
+      </BaseButton>
     </p>
   </div>
 </template>

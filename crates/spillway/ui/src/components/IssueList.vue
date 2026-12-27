@@ -2,6 +2,7 @@
 import { nextTick, ref, useTemplateRef } from "vue";
 
 import { usePerform } from "../actions";
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
@@ -58,14 +59,13 @@ async function mark(one: News, event: MouseEvent): Promise<void> {
         </span>
       </div>
       <a v-if="one.href" class="btn ghost" :href="one.href" :aria-label="notificationText.openAbout(one.title)">{{ notificationText.open }}</a>
-      <button
-        type="button"
-        class="ghost"
-        :aria-label="one.read ? notificationText.markUnreadAbout(one.title) : notificationText.markReadAbout(one.title)"
+      <BaseButton
+        look="ghost"
+        :name="one.read ? notificationText.markUnreadAbout(one.title) : notificationText.markReadAbout(one.title)"
         @click="mark(one, $event)"
       >
         {{ one.read ? notificationText.markUnread : notificationText.markRead }}
-      </button>
+      </BaseButton>
     </li>
   </ul>
 </template>

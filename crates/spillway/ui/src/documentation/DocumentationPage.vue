@@ -7,6 +7,7 @@ import { href } from "../route";
 import { documentationText } from "../strings";
 import DocumentationText from "./DocumentationText";
 import { choose, language, languages, pageOf, translate, type Place } from "./pages";
+import BaseButton from "../components/BaseButton.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -54,16 +55,16 @@ async function open(): Promise<void> {
     <h2 :id="prefix" class="doc-title" tabindex="-1">{{ page.title }}</h2>
     <div class="doc-meta">
       <div class="segments joined" role="group" :aria-label="said.language">
-        <button v-for="one in languages" :key="one" type="button" :lang="one" :aria-pressed="language === one" @click="choose(one)">{{ documentationText[one].name }}</button>
+        <BaseButton v-for="one in languages" :key="one" :lang="one" :aria-pressed="language === one" @click="choose(one)">{{ documentationText[one].name }}</BaseButton>
       </div>
       <span v-if="page.blocks">{{ said.offline }}<template v-if="version"> · {{ said.version(version) }}</template></span>
-      <button v-if="page.blocks && online" type="button" class="ghost" @click="open">{{ said.open }} <span aria-hidden="true">↗</span></button>
+      <BaseButton v-if="page.blocks && online" look="ghost" @click="open">{{ said.open }} <span aria-hidden="true">↗</span></BaseButton>
     </div>
     <DocumentationText v-if="page.blocks" :blocks="page.blocks" :page="page.name" :prefix="prefix" :under="2" :address="address" :table="said.table" @go="(to) => emit('go', to)" />
     <template v-else>
       <p>{{ said.isOnline }}</p>
       <p v-if="!online" class="banner" data-severity="warning">{{ said.noNetwork }}</p>
-      <p v-else><button type="button" class="primary" @click="open">{{ said.open }} <span aria-hidden="true">↗</span></button></p>
+      <p v-else><BaseButton look="primary" @click="open">{{ said.open }} <span aria-hidden="true">↗</span></BaseButton></p>
     </template>
     <p v-if="failure" role="alert" class="reason">{{ said.openFailed(failure) }}</p>
   </article>

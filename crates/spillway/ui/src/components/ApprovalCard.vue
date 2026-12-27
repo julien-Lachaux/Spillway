@@ -5,6 +5,8 @@ import type { ToApprove } from "../data/types";
 import { commandText } from "../model";
 import { href } from "../route";
 import { approvalText } from "../strings";
+import BaseButton from "./BaseButton.vue";
+import StatePill from "./StatePill.vue";
 
 const props = defineProps<{ item: ToApprove }>();
 defineEmits<{ approve: [] }>();
@@ -18,9 +20,9 @@ const read = computed(() => props.item.files.filter((f) => f.lines.length || f.o
   <section class="card approval" :aria-labelledby="id">
     <div class="approval-head">
       <h2 :id="id"><span class="mono">{{ item.command }}</span> · {{ item.project }}</h2>
-      <button type="button" :aria-label="approvalText.aloneName(item.command, item.project, item.environment)" @click="$emit('approve')">
+      <BaseButton :name="approvalText.aloneName(item.command, item.project, item.environment)" @click="$emit('approve')">
         {{ approvalText.alone }}
-      </button>
+      </BaseButton>
     </div>
     <dl>
       <dt>{{ approvalText.workspaces(item.workspaces.length) }}</dt>
@@ -43,7 +45,7 @@ const read = computed(() => props.item.files.filter((f) => f.lines.length || f.o
           <li v-for="file in item.files" :key="file.path">
             <span class="mono">{{ file.path }}</span>
             <span v-if="file.state === 'same'" class="detail">{{ approvalText.state.same }}</span>
-            <span v-else class="badge" data-severity="warning">{{ approvalText.state[file.state] }}</span>
+            <StatePill v-else severity="warning">{{ approvalText.state[file.state] }}</StatePill>
             <span v-if="!file.exists" class="detail">{{ approvalText.absent }}</span>
           </li>
         </ul>

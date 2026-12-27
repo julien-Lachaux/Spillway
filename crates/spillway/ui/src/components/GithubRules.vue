@@ -10,6 +10,7 @@ import type { RepositoryReading } from "../repository";
 import { href } from "../route";
 import { isCompared, needsFix, shownStates, worstFirst, type ShownState } from "../rulesets";
 import { rulesetText as words } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import DeclareRules from "./DeclareRules.vue";
 import RulesetDetail from "./RulesetDetail.vue";
 import RulesetIcon from "./RulesetIcon.vue";
@@ -79,7 +80,7 @@ async function close(): Promise<void> {
     <div class="section-head">
       <h2 id="project-rulesets">{{ words.title }}</h2>
       <span v-if="settings" class="detail">{{ (offline ? words.lastRead : words.readAt)(shortTime(settings.observed_at)) }}</span>
-      <button type="button" :aria-label="words.checkName" :aria-disabled="reading" @click="check">{{ words.check }}</button>
+      <BaseButton :name="words.checkName" :unavailable="reading" @click="check">{{ words.check }}</BaseButton>
     </div>
     <p role="status" class="detail">{{ said || (reading && !settings ? words.reading : "") }}</p>
     <p v-if="failure && !reading" class="reason">

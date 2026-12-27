@@ -8,6 +8,7 @@ import type { DataClient } from "../data/client";
 import type { PullRequest, RequiredReviews } from "../data/types";
 import { explain, type Explained } from "../failure";
 import { reviewsText as words, text } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import LockedKey from "./LockedKey.vue";
 import SelectBox from "./SelectBox.vue";
@@ -102,7 +103,7 @@ function leave(event: Event): void {
             <p>{{ words.unreadDetail }}</p>
             <FailureNote :failure="failure" />
           </div>
-          <button type="button" @click="emit('read')">{{ words.retry }}</button>
+          <BaseButton @click="emit('read')">{{ words.retry }}</BaseButton>
         </div>
         <template v-else-if="!reading && eligible.length === 0">
           <div class="banner split" data-severity="info">
@@ -110,7 +111,7 @@ function leave(event: Event): void {
               <strong>{{ words.noneTitle }}</strong>
               <p>{{ words.noneDetail }}</p>
             </div>
-            <button type="button" @click="emit('read')">{{ words.readAgain }}</button>
+            <BaseButton @click="emit('read')">{{ words.readAgain }}</BaseButton>
           </div>
           <p>{{ words.noneAdvice(reviews.defaults.code, reviews.defaults.security) }}</p>
         </template>
@@ -133,8 +134,8 @@ function leave(event: Event): void {
           <p v-if="refused"><FailureNote :failure="refused" /></p>
           <LockedKey :client="client" :failure="refused" @opened="apply" />
           <p class="dialog-actions">
-            <DialogClose type="button">{{ text.cancel }}</DialogClose>
-            <button type="submit" class="primary" :aria-disabled="!ready">{{ words.submit }}</button>
+            <DialogClose as-child><BaseButton>{{ text.cancel }}</BaseButton></DialogClose>
+            <BaseButton type="submit" look="primary" :unavailable="!ready">{{ words.submit }}</BaseButton>
           </p>
         </form>
       </DialogContent>

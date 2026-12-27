@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
@@ -33,7 +34,7 @@ async function check(): Promise<void> {
 <template>
   <span v-if="repository.key.fingerprint === null" class="detail">{{ text.keyAbsent }}</span>
   <span v-else class="action">
-    <button type="button" class="ghost" :aria-label="text.checkKeyName(repository.project, environment)" :aria-disabled="busy" @click="check">{{ text.checkKey }}</button>
+    <BaseButton look="ghost" :name="text.checkKeyName(repository.project, environment)" :unavailable="busy" @click="check">{{ text.checkKey }}</BaseButton>
     <span role="status" class="detail">
       <template v-if="busy">{{ text.keyChecking }}</template>
       <template v-else-if="found">{{ keyState[found] }}</template>

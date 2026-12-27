@@ -5,6 +5,7 @@ import { computed, onMounted, ref, useTemplateRef } from "vue";
 import { text } from "../strings";
 import { useHelp } from "./help";
 import { helpForError } from "./topics";
+import BaseButton from "../components/BaseButton.vue";
 
 const props = defineProps<{ code: string | null; words?: string | null }>();
 const help = useHelp();
@@ -21,6 +22,6 @@ onMounted(() => (reachable.value = place.value?.closest("[role=dialog], [role=al
 
 <template>
   <span ref="place">
-    <button v-if="about && reachable" type="button" class="ghost error-help" @click="help?.(about)">{{ text.whatToDo }}</button>
+    <BaseButton v-if="about && reachable" look="ghost" class="error-help" @click="help?.(about)">{{ text.whatToDo }}</BaseButton>
   </span>
 </template>

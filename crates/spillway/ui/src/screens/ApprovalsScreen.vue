@@ -4,6 +4,7 @@ import { computed, ref, shallowRef } from "vue";
 import { usePerform } from "../actions";
 import { useSshAgent } from "../approvals";
 import ApprovalCard from "../components/ApprovalCard.vue";
+import BaseButton from "../components/BaseButton.vue";
 import OperatorDialog from "../components/OperatorDialog.vue";
 import PageHeader from "../components/PageHeader.vue";
 import type { DataClient } from "../data/client";
@@ -58,7 +59,7 @@ function close(): void {
   <PageHeader>
     <template #subtitle>{{ approvalText.about }}</template>
     <template v-if="found?.items.length" #actions>
-      <button type="button" class="primary" @click="batch = found!.items">{{ approvalText.all(found.items.length) }}</button>
+      <BaseButton look="primary" @click="batch = found!.items">{{ approvalText.all(found.items.length) }}</BaseButton>
     </template>
   </PageHeader>
   <div v-if="failed.length" role="alert" class="banner">
@@ -72,7 +73,7 @@ function close(): void {
   <p v-if="found === undefined" role="status">{{ approvalText.reading }}</p>
   <div v-else-if="found === null" class="banner">
     <p>{{ approvalText.unread }}</p>
-    <p><button type="button" @click="round += 1">{{ text.retry }}</button></p>
+    <p><BaseButton @click="round += 1">{{ text.retry }}</BaseButton></p>
   </div>
   <template v-else>
     <div v-if="found.missing.length" class="banner" data-severity="warning">

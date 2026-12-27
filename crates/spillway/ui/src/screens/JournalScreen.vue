@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 
+import BaseButton from "../components/BaseButton.vue";
 import SelectBox from "../components/SelectBox.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, ProjectRules, TrackedTask } from "../data/types";
@@ -135,7 +136,7 @@ const origin = (line: (typeof lines.value)[number]) =>
       <template v-if="shown.length === 0">
         <p><strong>{{ text.noResultFound }}</strong></p>
         <p class="detail">{{ text.noEventMatches }}</p>
-        <p><button type="button" @click="clear">{{ text.clearFilters }}</button></p>
+        <p><BaseButton @click="clear">{{ text.clearFilters }}</BaseButton></p>
       </template>
       <ol v-else class="feed" :aria-label="text.sections.journal">
         <li v-for="(line, index) in shown" :key="index">

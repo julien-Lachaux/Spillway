@@ -7,7 +7,9 @@ import { shortTime } from "../format";
 import { judge, useGithubSetup } from "../github-setup";
 import { githubSetupText, settingsText, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import BaseButton from "./BaseButton.vue";
 import GithubApp from "./GithubApp.vue";
+import StatePill from "./StatePill.vue";
 
 const props = defineProps<{ client: DataClient }>();
 
@@ -77,7 +79,7 @@ onMounted(refresh);
         <span role="status">
           <template v-if="checking">{{ text.githubChecking }}</template>
           <template v-else>
-            <span class="badge" :data-severity="severity[state]">{{ settingsText.linkStates[state] }}</span>
+            <StatePill :severity="severity[state]">{{ settingsText.linkStates[state] }}</StatePill>
             <template v-if="state === 'valid' && checkedAt">{{ " " }}<span class="detail">{{ settingsText.linkCheckedAt(shortTime(checkedAt)) }}</span></template>
           </template>
         </span>
@@ -90,7 +92,7 @@ onMounted(refresh);
       <dd>{{ settingsText.tokenKept }}</dd>
     </dl>
     <p class="actions">
-      <button type="button" :aria-disabled="checking" @click="check">{{ settingsText.checkLink }}</button>
+      <BaseButton :unavailable="checking" @click="check">{{ settingsText.checkLink }}</BaseButton>
       <ActionButton
         :label="text.unlinkGithub"
         tone="danger"

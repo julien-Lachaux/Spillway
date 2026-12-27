@@ -8,6 +8,7 @@ import type { PullRequest, RequiredReviews } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { reviewsText as words } from "../strings";
 import { webLink } from "../url";
+import BaseButton from "./BaseButton.vue";
 import ChooseReviews from "./ChooseReviews.vue";
 import FailureNote from "./FailureNote.vue";
 import StateSign from "./StateSign.vue";
@@ -91,15 +92,14 @@ function opened(request: PullRequest, asked: { code: string; security: string })
         <p class="detail">{{ words.about }}</p>
         <p v-if="pending" id="project-reviews-why" class="detail">{{ words.blocked(pending.number) }}</p>
       </div>
-      <button
-        type="button"
-        :aria-label="words.chooseName"
-        :aria-disabled="pending !== null"
+      <BaseButton
+        :name="words.chooseName"
+        :unavailable="pending !== null"
         :aria-describedby="pending ? 'project-reviews-why' : undefined"
         @click="choose"
       >
         {{ words.choose }}
-      </button>
+      </BaseButton>
     </div>
     <div v-else-if="failure && !reading" class="banner split" data-severity="warning">
       <div>
@@ -107,7 +107,7 @@ function opened(request: PullRequest, asked: { code: string; security: string })
         <p>{{ words.unreadDetail }}</p>
         <FailureNote :failure="failure" />
       </div>
-      <button type="button" :aria-label="words.retryName" @click="read">{{ words.retry }}</button>
+      <BaseButton :name="words.retryName" @click="read">{{ words.retry }}</BaseButton>
     </div>
     <ChooseReviews
       v-if="choosing && reviews"

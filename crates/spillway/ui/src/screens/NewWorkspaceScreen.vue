@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, reactive, ref, useId, watch } from "vue";
 
+import BaseButton from "../components/BaseButton.vue";
 import DialogAction from "../components/DialogAction.vue";
 import SelectBox from "../components/SelectBox.vue";
 import { usePerform, useWatch } from "../actions";
@@ -150,7 +151,7 @@ async function create(): Promise<void> {
     <p :id="`${id}-base-hint`" class="detail">{{ text.baseHint }}</p>
 
     <DialogAction>
-      <button type="submit" class="primary" :form="`${id}-form`" :aria-disabled="busy">{{ text.create }}</button>
+      <BaseButton type="submit" look="primary" :form="`${id}-form`" :unavailable="busy">{{ text.create }}</BaseButton>
     </DialogAction>
     <p role="status" class="detail">{{ busy ? text.creating : "" }}</p>
     <p v-if="failure"><FailureNote :failure="failure" /></p>

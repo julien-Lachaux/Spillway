@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import BaseButton from "../components/BaseButton.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, ref, useId } from "vue";
 
 import SelectBox from "../components/SelectBox.vue";
+import StatePill from "../components/StatePill.vue";
 import TaskLinks from "../components/TaskLinks.vue";
 import type { Collected, EnvironmentSnapshot, TaskState, TrackedTask } from "../data/types";
 import { executionEnvironment, phaseOf } from "../model";
@@ -71,7 +73,7 @@ function clear(): void {
     <template v-if="shown.length === 0">
       <p><strong>{{ text.noResultFound }}</strong></p>
       <p class="detail">{{ text.noTaskMatches }}</p>
-      <p><button type="button" @click="clear">{{ text.clearFilters }}</button></p>
+      <p><BaseButton @click="clear">{{ text.clearFilters }}</BaseButton></p>
     </template>
     <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.tasks">
       <table>
@@ -87,7 +89,7 @@ function clear(): void {
             </th>
             <td>{{ task.project }}</td>
             <td>
-              <span class="badge" :data-task="taskBadge(task).look">{{ taskBadge(task).label }}</span>
+              <StatePill :task="taskBadge(task).look">{{ taskBadge(task).label }}</StatePill>
               <span v-if="task.state === 'running'" class="detail">{{ text.percent(task.progress.percent) }}</span>
               <span v-if="task.waiting_reason && !phaseOf(task)" class="detail">{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</span>
             </td>

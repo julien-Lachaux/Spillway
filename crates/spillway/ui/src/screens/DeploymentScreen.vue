@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 
 import { usePerform } from "../actions";
 import ActionButton from "../components/ActionButton.vue";
+import BaseButton from "../components/BaseButton.vue";
 import CopyButton from "../components/CopyButton.vue";
 import DeployKeyGuide from "../components/DeployKeyGuide.vue";
 import FormDialog from "../components/FormDialog.vue";
@@ -222,7 +223,7 @@ onMounted(async () => {
 
   <div v-if="waitsForKey" class="banner split" data-severity="warning">
     <p><strong>{{ deployText.handTitle }}</strong> {{ deployText.handDetail(environment, repository) }}</p>
-    <button type="button" class="primary" @click="guide = true">{{ deployText.addKey }}</button>
+    <BaseButton look="primary" @click="guide = true">{{ deployText.addKey }}</BaseButton>
   </div>
   <div v-if="failure" class="banner" role="alert">
     <p><strong v-if="known">{{ deployText.failedAt(deployText.step[STEPS[count]!].name) }}</strong> {{ failure.text }}</p>
@@ -238,7 +239,7 @@ onMounted(async () => {
       <p><strong>{{ deployText.notAssigned }}</strong> {{ unassigned.text }}</p>
       <p v-if="unassigned.detail"><TechnicalDetail :words="unassigned.detail" /></p>
     </div>
-    <button type="button" :aria-disabled="assigning" @click="assignAgain">{{ deployText.assignAgain }}</button>
+    <BaseButton :unavailable="assigning" @click="assignAgain">{{ deployText.assignAgain }}</BaseButton>
   </div>
 
   <section v-if="known" class="card deployment">
@@ -269,8 +270,8 @@ onMounted(async () => {
   </section>
 
   <div v-if="known && !done && !running" class="actions">
-    <button v-if="failure?.code === 'git_key_locked'" type="button" class="primary" @click="opening = true">{{ checksText.openKey }}</button>
-    <button v-else-if="failure" type="button" class="primary" @click="run">{{ deployText.retry(count + 1) }}</button>
+    <BaseButton v-if="failure?.code === 'git_key_locked'" look="primary" @click="opening = true">{{ checksText.openKey }}</BaseButton>
+    <BaseButton v-else-if="failure" look="primary" @click="run">{{ deployText.retry(count + 1) }}</BaseButton>
     <ActionButton
       :label="deployText.abandon"
       tone="danger"

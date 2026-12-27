@@ -3,6 +3,7 @@
 import { onMounted, useTemplateRef } from "vue";
 
 import { guidedText } from "../strings";
+import BaseButton from "./BaseButton.vue";
 
 defineProps<{ title: string; /** Instead of « everything was checked ». */ say?: string; checked: { label: string; text: string }[] }>();
 const emit = defineEmits<{ finish: [] }>();
@@ -24,6 +25,6 @@ onMounted(() => heading.value?.focus());
         </div>
       </li>
     </ul>
-    <p class="actions"><button type="button" class="large primary" @click="emit('finish')">{{ guidedText.finish }}</button></p>
+    <p class="actions"><BaseButton large look="primary" @click="emit('finish')">{{ guidedText.finish }}</BaseButton></p>
   </div>
 </template>

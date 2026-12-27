@@ -4,6 +4,7 @@ import { computed } from "vue";
 
 import ContextSync from "../components/ContextSync.vue";
 import PageHeader from "../components/PageHeader.vue";
+import StatePill from "../components/StatePill.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, KnownGroup } from "../data/types";
 import { dateTime } from "../format";
@@ -85,7 +86,7 @@ const answers = (name: string) => props.environments.some((e) => e.name === name
             <dd class="mono">{{ group.name }}/context/</dd>
             <dt>{{ groupText.inWorkspaces }}</dt>
             <dd>
-              <span class="badge" data-severity="ok">{{ groupText.readOnly }}</span>
+              <StatePill severity="ok">{{ groupText.readOnly }}</StatePill>
               <p class="detail">{{ groupText.mounted }}</p>
             </dd>
             <dt>{{ groupText.content }}</dt>
@@ -109,7 +110,7 @@ const answers = (name: string) => props.environments.some((e) => e.name === name
             <tr v-for="{ environment, state, context } in group.places" :key="environment">
               <th scope="row"><a :href="href('environments', environment)">{{ environment }}</a></th>
               <td>
-                <span class="badge" :data-severity="state === 'same' ? 'ok' : 'warning'">{{ groupText.placeState[state] }}</span>
+                <StatePill :severity="state === 'same' ? 'ok' : 'warning'">{{ groupText.placeState[state] }}</StatePill>
                 <span v-if="groupText.placeDetail[state]" class="detail">{{ groupText.placeDetail[state] }}</span>
               </td>
               <td>

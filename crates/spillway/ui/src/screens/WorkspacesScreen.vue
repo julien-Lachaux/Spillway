@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from "../components/BaseButton.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, nextTick, ref, shallowRef, useId, watch } from "vue";
 
@@ -143,7 +144,7 @@ const leftovers = computed(() => {
   <WorkspaceTable v-if="rows.length" :client="client" :caption="text.sections.workspaces" :rows="rows" show-environment />
   <div v-else-if="environment || project">
     <p class="detail">{{ text.noMatch }}</p>
-    <p><button type="button" @click="clearFilters">{{ text.clearFilters }}</button></p>
+    <p><BaseButton @click="clearFilters">{{ text.clearFilters }}</BaseButton></p>
   </div>
   <p v-else class="detail">{{ text.noWorkspace }}</p>
 

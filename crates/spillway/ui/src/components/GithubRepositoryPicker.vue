@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, useId } from "vue";
 
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
@@ -42,7 +43,7 @@ onMounted(() => read(1));
     <p role="status" class="detail">{{ busy ? text.repositoriesLoading : "" }}</p>
     <template v-if="failure">
       <p><FailureNote :failure="failure" /></p>
-      <p><button type="button" @click="read(page)">{{ text.retry }}</button></p>
+      <p><BaseButton @click="read(page)">{{ text.retry }}</BaseButton></p>
     </template>
     <template v-if="list">
       <p v-if="!list.installed" class="reason">{{ text.appNotInstalled }}</p>
@@ -72,12 +73,12 @@ onMounted(() => read(1));
         </table>
       </div>
       <p v-if="page > 1 || list.more">
-        <button type="button" :aria-disabled="busy || page === 1" @click="page > 1 && read(page - 1)">
+        <BaseButton :unavailable="busy || page === 1" @click="page > 1 && read(page - 1)">
           {{ text.previousPage }}
-        </button>
-        <button type="button" :aria-disabled="busy || !list.more" @click="list.more && read(page + 1)">
+        </BaseButton>
+        <BaseButton :unavailable="busy || !list.more" @click="list.more && read(page + 1)">
           {{ text.nextPage }}
-        </button>
+        </BaseButton>
       </p>
     </template>
   </div>

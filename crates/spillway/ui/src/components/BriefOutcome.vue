@@ -6,6 +6,7 @@ import { computed } from "vue";
 import type { BriefReading } from "../data/types";
 import { commandText } from "../model";
 import { agentName, agentReason, agentsText, agentText, briefText as say, commandName } from "../strings";
+import StatePill from "./StatePill.vue";
 
 const props = defineProps<{ reading: BriefReading }>();
 const agents = computed(() => [...props.reading.agents].sort((a, b) => Number(b.active) - Number(a.active)));
@@ -26,7 +27,7 @@ const agents = computed(() => [...props.reading.agents].sort((a, b) => Number(b.
             <span class="detail">{{ agentText[agent.key]?.mission }}</span>
           </th>
           <td>
-            <span class="badge" :data-severity="agent.active ? 'ok' : 'warning'">{{ agent.active ? agentsText.active : agentsText.inactive }}</span>
+            <StatePill :severity="agent.active ? 'ok' : 'warning'">{{ agent.active ? agentsText.active : agentsText.inactive }}</StatePill>
           </td>
           <td>{{ agentReason[agent.reason] ?? agent.reason }}</td>
         </tr>

@@ -4,11 +4,12 @@ import type { DataClient } from "../data/client";
 import { href } from "../route";
 import { text, trustText as words } from "../strings";
 import { isIsolated, isTrusted, type Mode, type Place } from "../trust";
+import StatePill from "./StatePill.vue";
 import TrustButton from "./TrustButton.vue";
 
 const props = defineProps<{ client: DataClient; places: Place[]; mode: Mode }>();
 
-function look({ repository }: Place): { state: string; severity: string } {
+function look({ repository }: Place): { state: string; severity: "ok" | "danger" | "none" } {
   const trusted = isTrusted(repository);
   if (trusted === null) return { state: words.place.unknown, severity: "none" };
   if (trusted) return { state: words.state.trusted, severity: "ok" };
@@ -23,7 +24,7 @@ function look({ repository }: Place): { state: string; severity: string } {
   <ul class="trust-places">
     <li v-for="place in places" :key="place.environment.name">
       <a class="inline" :href="href('environments', place.environment.name)">{{ place.environment.name }}</a>
-      <span class="badge" :data-severity="look(place).severity">{{ look(place).state }}</span>
+      <StatePill :severity="look(place).severity">{{ look(place).state }}</StatePill>
       <span v-if="place.environment.status !== 'ok'" class="detail stale">{{ text.stale }}</span>
       <TrustButton v-else-if="isTrusted(place.repository) === false" :client="client" :place="place" :mode="mode" tone="ghost" />
     </li>

@@ -4,6 +4,7 @@ import { computed, nextTick, ref, useId } from "vue";
 import { actions, defaultKeys, keysOf, refusal, type Action, type OwnAction } from "../keys";
 import type { Screen } from "../route";
 import { settingsText, text } from "../strings";
+import BaseButton from "./BaseButton.vue";
 
 const props = defineProps<{
   chosen: Record<string, string>;
@@ -99,7 +100,7 @@ async function reset(): Promise<void> {
 
 <template>
   <p v-if="actions.some(changed)" class="actions">
-    <button type="button" @click="reset">{{ text.resetKeys }}</button>
+    <BaseButton @click="reset">{{ text.resetKeys }}</BaseButton>
   </p>
   <div class="scroll" role="region" tabindex="0" :aria-label="text.shortcutsTable">
     <table>
@@ -129,8 +130,8 @@ async function reset(): Promise<void> {
                 :aria-describedby="wrong?.action === action ? `${id}-wrong` : undefined"
                 @focus="($event.target as HTMLInputElement).select()"
               />
-              <button type="submit" class="primary">{{ text.saveLimit }}</button>
-              <button type="button" class="ghost" @click="close(action)">{{ text.cancel }}</button>
+              <BaseButton type="submit" look="primary">{{ text.saveLimit }}</BaseButton>
+              <BaseButton look="ghost" @click="close(action)">{{ text.cancel }}</BaseButton>
             </form>
             <template v-else>
               <kbd v-if="keys[action]">{{ keys[action] }}</kbd>
@@ -141,8 +142,8 @@ async function reset(): Promise<void> {
           </td>
           <td class="row-actions">
             <template v-if="editing !== action">
-              <button :id="`${id}-edit-${action}`" type="button" class="ghost" :aria-label="settingsText.editName(nameOf(action))" @click="edit(action)">{{ settingsText.edit }}</button>
-              <button v-if="changed(action)" type="button" class="ghost" :aria-label="settingsText.restoreName(nameOf(action))" @click="restore(action)">{{ settingsText.restore }}</button>
+              <BaseButton :id="`${id}-edit-${action}`" look="ghost" :name="settingsText.editName(nameOf(action))" @click="edit(action)">{{ settingsText.edit }}</BaseButton>
+              <BaseButton v-if="changed(action)" look="ghost" :name="settingsText.restoreName(nameOf(action))" @click="restore(action)">{{ settingsText.restore }}</BaseButton>
             </template>
           </td>
         </tr>

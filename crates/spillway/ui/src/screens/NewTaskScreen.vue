@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, useId, watch } from "vue";
 
+import BaseButton from "../components/BaseButton.vue";
 import DialogAction from "../components/DialogAction.vue";
 import LevelApproval from "../components/LevelApproval.vue";
 import LevelModels from "../components/LevelModels.vue";
@@ -266,7 +267,7 @@ function leave(): void {
     </div>
 
     <DialogAction v-if="!refused">
-      <button type="submit" class="primary" :form="`${id}-form`" :aria-disabled="busy">{{ text.createTask }}</button>
+      <BaseButton type="submit" look="primary" :form="`${id}-form`" :unavailable="busy">{{ text.createTask }}</BaseButton>
     </DialogAction>
     <template v-if="refused">
       <p role="alert" class="reason">{{ levelText.approvalRefused }}</p>
