@@ -1,10 +1,9 @@
-import { atLeast } from "../model";
 import derived from "./derived.json";
 import fake from "./fake.json";
 import settings from "./github.json";
 import reviews from "./reviews.json";
 import { CommandFailure } from "../failure";
-import { isAtWork } from "../model";
+import { atLeast, isAtWork, managedName } from "../model";
 import { fakeBriefs, type FakeDefinition } from "./fake-brief";
 import type {
   Activity,
@@ -948,7 +947,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         const found = all.projects.find((p) => p.id === id);
         if (!found) throw new CommandFailure("invalid_request");
         if (found.workspaces.length) throw new CommandFailure("repo_in_use");
-        const managing = all.orchestrators.find((o) => o.projects.includes(id));
+        const managing = all.orchestrators.find((o) => managedName(o, id));
         if (managing) throw new CommandFailure("project_managed", "", managing.environment);
         const moved = [group, id.slice(id.lastIndexOf("/") + 1)].filter((part) => part !== null).join("/");
         Object.assign(found, { id: moved, group });
