@@ -51,9 +51,7 @@ sa version.
 - Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
   `t` pour une nouvelle tâche, `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
   `Alt ←`, `Alt →` et `F5` reviennent en arrière, avancent et relisent les données. Les flèches se déplacent dans le « ⋯ » d'une ligne.
-- Le menu se redimensionne en tirant sa bordure droite (ou aux flèches une fois la bordure sélectionnée), jusqu'à
-  ne garder que ses icônes ; un double-clic lui rend sa largeur habituelle. En haut se trouvent retour, avance et
-  « Actualiser », puis « Chercher ou agir », qui ouvre la palette.
+- En haut du menu se trouvent retour, avance et « Actualiser », puis « Chercher ou agir », qui ouvre la palette.
 - « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
   tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
 - Une tâche relue a un bouton « Publier… ». Une fenêtre récapitule ce qui sera envoyé (dépôt, branche, commits,
@@ -345,4 +343,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 93749f31900aab1e0a35742584a775bb797c0386 -->
+<!-- translates: f29793862098e2d93e24aa0501e5d1879aef537a -->

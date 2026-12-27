@@ -482,7 +482,6 @@ export const text = {
     help: "Aide sur les raccourcis",
     "context-help": "Ouvrir ou fermer l'aide de cet écran",
   },
-  back: "Retour",
   backName: "Retour à l'écran précédent",
   breadcrumb: "Fil d'Ariane",
   help: "Aide",
@@ -888,6 +887,10 @@ export const settingsText = {
   fixed: "fixe",
   fixedKeys: [
     ["Ctrl K", "Ouvrir la palette de commandes, toujours"],
+    ["Alt ←", "Revenir à l'écran précédent"],
+    ["Alt →", "Aller à l'écran suivant"],
+    ["F5", "Actualiser les données"],
+    ["Ctrl B", "Masquer ou afficher le menu"],
     ["Échap", "Fermer la fenêtre, le panneau ou la palette"],
     ["Tab / Maj Tab", "Naviguer entre les éléments"],
   ] as [string, string][],

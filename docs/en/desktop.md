@@ -49,9 +49,7 @@ checks its list of commands, its permissions, its content security policy and it
 - Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `n` for a new workspace,
   `t` for a new task, `h` for the help of the screen, `?` for the list of keys, where all but `Ctrl K` can be changed.
   `Alt ←`, `Alt →` and `F5` go back, forward and read the data again. The arrows move inside a row's "⋯".
-- The menu is resized by dragging its right edge (or with the arrow keys once the edge has the focus), down to its
-  icons alone; a double click brings back its usual width. At its top are back, forward and "Actualiser", then
-  "Chercher ou agir", which opens the palette.
+- At the top of the menu are back, forward and "Actualiser", then "Chercher ou agir", which opens the palette.
 - "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
 - A reviewed task has a "Publier…" button. A window sums up what will be sent (repository, branch,
