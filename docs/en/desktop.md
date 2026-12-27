@@ -23,6 +23,9 @@ checks its list of commands, its permissions, its content security policy and it
 
 ## Finding your way
 
+- The window has no frame of the system: the bar at the top is its title bar. Drag it by its empty room,
+  double click it to maximize, and use the three buttons at its right end to reduce, maximize or restore, and
+  close. Closing behaves as before: the application may stay in the notification area.
 - The sidebar lists the sections, each with its keys. Drag its right edge to size it, down to its icons
   alone; a double click on the edge brings back the usual width. With the focus on the edge (`Tab`), the
   arrows resize it, `Home` keeps the icons only, `End` widens it fully, and `Enter` switches between the icons

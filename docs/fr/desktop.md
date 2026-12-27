@@ -24,6 +24,10 @@ sa version.
 
 ## Se repérer
 
+- La fenêtre n'a pas de cadre du système : la barre du haut est sa barre de titre. Déplacez-la par ses zones
+  vides, double-cliquez pour l'agrandir, et utilisez les trois boutons à son extrémité droite pour la réduire,
+  l'agrandir ou la restaurer, et la fermer. Fermer se comporte comme avant : l'application peut rester dans la
+  zone de notification.
 - La barre latérale liste les sections, chacune avec ses touches. Tirez sa bordure droite pour la
   redimensionner, jusqu'à ne garder que les icônes ; un double-clic sur la bordure lui rend sa largeur habituelle.
   Avec le focus sur la bordure (`Tab`), les flèches la redimensionnent, `Début` ne garde que les icônes, `Fin`
@@ -343,4 +347,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: e47e3621df2365daf2789df626cb9200909b3d91 -->
+<!-- translates: 33d22b5f559ccc977728c2b93bfa9ce51907d89f -->

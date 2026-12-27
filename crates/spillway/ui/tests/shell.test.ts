@@ -35,12 +35,15 @@ const fresh = (more: Partial<FakeData> = {}) => {
 };
 
 describe("the frame of the window", () => {
-  it("shows the logotype alone, named once", async () => {
+  it("has one bar for the window, with the logotype named once and the three buttons", async () => {
     mount(fakeClient(), "#/projects");
     await arrived("Projets");
-    const bar = page.getByRole("region", { name: "Spillway" });
-    expect(bar.querySelector("img")!.getAttribute("alt")).toBe("");
-    expect(bar.textContent).toBe("");
+    const bar = document.querySelector<HTMLElement>("header.topbar")!;
+    expect(bar.getAttribute("data-tauri-drag-region")).toBe("deep");
+    expect(page.getAllByRole("img", { name: "Spillway" })).toHaveLength(1);
+    expect(within(bar).getByRole("group", { name: "Fenêtre" }).querySelectorAll("button")).toHaveLength(3);
+    // The head of the menu, level with it, drags the window as well.
+    expect(page.getByRole("group", { name: "Navigation et lecture" }).getAttribute("data-tauri-drag-region")).toBe("deep");
   });
 
   const edge = () => page.getByRole("separator", { name: "Largeur du menu" });

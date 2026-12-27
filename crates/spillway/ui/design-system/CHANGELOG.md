@@ -5,6 +5,15 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.9.0
+
+One bar at the top, which is the bar of the window.
+
+- WindowControls 1.0.0: reduce, maximize or restore, and close, at the end of the top bar.
+- Steps 1.0.4: the guided steps start under the bar of the window.
+- HelpPanel 1.0.3: it leaves the bar of the window whole.
+- SidebarBar 1.1.1: its empty room drags the window, as the bar beside it.
+
 ## 1.8.1
 
 The sidebar can be hidden. No token changes.

@@ -44,6 +44,16 @@ fn the_shell_declares_the_commands_of_the_core_and_no_other() {
     assert!(file("src/main.rs").contains(&own), "{own}");
 }
 
+/// The window has no frame of the system: what the view's own bar asks of it, and no more.
+const WINDOW_PERMISSIONS: [&str; 6] = [
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-is-maximized",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+];
+
 #[test]
 fn the_window_is_allowed_these_commands_only() {
     let capability = json("capabilities/main.json");
@@ -51,7 +61,9 @@ fn the_window_is_allowed_these_commands_only() {
         .iter()
         .chain(&SHELL_COMMANDS)
         .map(|name| format!("allow-{}", name.replace('_', "-")))
+        .chain(WINDOW_PERMISSIONS.map(String::from))
         .collect();
+    assert!(file("src/main.rs").contains(".decorations(false)"));
     assert_eq!(capability["permissions"], serde_json::json!(allowed));
     assert_eq!(capability["windows"], serde_json::json!(["main"]));
     assert!(capability.get("remote").is_none());
