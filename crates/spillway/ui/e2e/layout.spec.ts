@@ -97,3 +97,11 @@ test("the menu of a row stays beside its button", async ({ page }) => {
   const gap = items.y > button.y ? items.y - button.y - button.height : button.y - items.y - items.height;
   expect(Math.abs(gap - 4)).toBeLessThanOrEqual(1);
 });
+
+// Those of Windows take 15 px of the sidebar and of a dialog; these browsers hide theirs.
+test("what scrolls has a thin scrollbar", async ({ page }) => {
+  await open(page, "#/overview");
+  for (const scroller of ["#sidebar", "main"]) {
+    await expect(page.locator(scroller)).toHaveCSS("scrollbar-width", "thin");
+  }
+});

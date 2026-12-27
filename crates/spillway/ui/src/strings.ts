@@ -240,7 +240,7 @@ export const text = {
   attention: "À traiter",
   nothingToDo: "Rien à traiter.",
   critical: (count: number) => (count === 0 ? "aucune critique" : `${count} critique${count > 1 ? "s" : ""}`),
-  severity: { danger: "Critique", warning: "Attention" },
+  tones: { failure: "Critique", grant: "Attention", review: "Relecture", command: "Commandes à approuver" },
   workspacesTile: "Ateliers · agents en parallèle",
   devEnvironments: (count: number) => `${count} environnement${count > 1 ? "s" : ""} dev`,
   runs: "Runs",

@@ -330,7 +330,7 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
             check: check.id,
             message: check.message.clone(),
         };
-        all.push(found("check", id.as_str().unwrap_or("-"), Warning, what));
+        all.push(found("check", id.as_str().unwrap_or("-"), Danger, what));
     }
     for warning in info.iter().flat_map(|i| &i.warnings) {
         let what = What::Warning {
