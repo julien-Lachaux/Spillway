@@ -70,7 +70,8 @@ checks its list of commands, its permissions, its content security policy and it
 - "Versions" also shows the licence of the bundled fonts (IBM Plex and Rubik, SIL OFL 1.1), which
   the executable carries.
 - The first launch is a three-step wizard over the whole window (environment, GitHub, project). It
-  opens while nothing is set up, until "Terminer". Each step can be skipped and resumed.
+  opens while nothing is set up, until "Terminer". Each step can be skipped and resumed. Closed before
+  the end, the application opens again at the step where you stopped, as long as there is no project.
 
 ## How fresh the data is
 

@@ -11,7 +11,7 @@ import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Settings, Welcome, WelcomeStep } from "../data/types";
 import { setupSteps, useGithubSetup } from "../github-setup";
-import { environmentName, hasRole } from "../model";
+import { environmentName, hasRole, welcomeSteps as ids } from "../model";
 import { href, replace } from "../route";
 import { text, wizardText } from "../strings";
 
@@ -47,7 +47,6 @@ const blocked = computed(() => {
   return reasons.join(" ");
 });
 
-const ids: WelcomeStep[] = ["environment", "github", "project"];
 const at = computed(() => (props.step === "2" ? 1 : props.step === "3" ? 2 : 0));
 const current = computed(() => ids[at.value]!);
 const done = computed<Record<WelcomeStep, boolean>>(() => ({
@@ -71,7 +70,20 @@ watch(at, async () => {
   heading.value?.focus();
 });
 
-const go = (index: number) => replace(href("welcome", String(index + 1)));
+/** Keeps where the operator is, until the end. Lost, it only opens elsewhere at the next start. */
+async function leaveAt(step: WelcomeStep): Promise<void> {
+  if (props.welcome.closed || props.welcome.step === step) return;
+  await props.save({ welcome: { ...props.welcome, step } }).catch(() => {});
+}
+
+async function go(index: number): Promise<void> {
+  if (busy.value) return;
+  busy.value = true;
+  failure.value = false;
+  await leaveAt(ids[index]!);
+  busy.value = false;
+  replace(href("welcome", String(index + 1)));
+}
 
 async function keep(welcome: Welcome): Promise<boolean> {
   if (busy.value) return false;
@@ -96,7 +108,9 @@ const passing = () =>
 
 async function skip(): Promise<void> {
   const next = at.value + 1;
-  if (await keep({ closed: props.welcome.closed, skipped: passing() })) go(next);
+  const { closed } = props.welcome;
+  // In one write with the step that follows.
+  if (await keep({ closed, skipped: passing(), ...(closed ? {} : { step: ids[next]! }) })) await go(next);
 }
 
 async function finish(skipped: WelcomeStep[]): Promise<void> {
@@ -134,7 +148,7 @@ async function finish(skipped: WelcomeStep[]): Promise<void> {
               <StatusBadge :status="environment.status" />
             </li>
           </ul>
-          <p><a class="btn" :href="href('add-environment')">{{ text.addEnvironment }}</a></p>
+          <p><a class="btn" :href="href('add-environment')" @click="leaveAt('environment')">{{ text.addEnvironment }}</a></p>
         </template>
 
         <template v-else-if="current === 'github'">

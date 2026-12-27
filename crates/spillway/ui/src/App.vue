@@ -65,7 +65,7 @@ import DocumentationScreen from "./screens/DocumentationScreen.vue";
 import DeploymentScreen from "./screens/DeploymentScreen.vue";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
-import { environmentName, linked, ownThresholdsKey, projectNamed, thresholds, thresholdsKey } from "./model";
+import { environmentName, linked, ownThresholdsKey, projectNamed, thresholds, thresholdsKey, welcomeSteps } from "./model";
 import OverviewScreen from "./screens/OverviewScreen.vue";
 import ProjectScreen from "./screens/ProjectScreen.vue";
 import ProjectsScreen from "./screens/ProjectsScreen.vue";
@@ -355,9 +355,13 @@ async function load(): Promise<void> {
     configuration.value = settings;
     await reread(() => put(found));
     const [all, , grouped] = found;
-    // A workstation where nothing is set up yet, opened on its first screen.
-    const fresh = !settings.welcome.closed && all.length <= 1 && grouped.length === 0;
-    if (starting && fresh && ["", "#/overview"].includes(location.hash)) replace(href("welcome"));
+    // A workstation where nothing is set up yet, or whose first launch was left before its end,
+    // opened on its first screen.
+    const { closed, step } = settings.welcome;
+    const unfinished = !closed && grouped.length === 0 && (all.length <= 1 || step !== undefined);
+    if (starting && unfinished && ["", "#/overview"].includes(location.hash)) {
+      replace(step ? href("welcome", String(welcomeSteps.indexOf(step) + 1)) : href("welcome"));
+    }
     starting = false;
   } catch {
     if (mine === readings) failed.value = true;
