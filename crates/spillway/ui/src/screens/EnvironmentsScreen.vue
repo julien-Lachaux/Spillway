@@ -77,7 +77,7 @@ const compatibility = (environment: EnvironmentSnapshot) =>
         <RolePills v-if="environment.info?.roles" :roles="environment.info.roles" />
         <template v-else>{{ text.unknown }}</template>
       </td>
-      <td>{{ environment.name === "local" ? text.accessLocal : text.accessSsh }}</td>
+      <td class="spare">{{ environment.name === "local" ? text.accessLocal : text.accessSsh }}</td>
       <td>
         <StatusBadge :status="environment.status" />
         <span v-if="environment.status === 'stale' && environment.last_contact" class="detail">
@@ -87,7 +87,7 @@ const compatibility = (environment: EnvironmentSnapshot) =>
         <span v-if="(environment.status === 'error' || environment.status === 'unconfirmed')" class="detail">{{ environmentReason(environment) }}</span>
       </td>
       <td class="mono">{{ environment.version ?? "—" }}</td>
-      <td>
+      <td class="spare">
         <StatePill v-if="compatibility(environment) === 'ok'" severity="ok">{{ text.compatible }}</StatePill>
         <StatePill v-else-if="compatibility(environment) === 'no'" severity="warning">{{ text.incompatibleContract }}</StatePill>
         <span v-else class="detail">{{ text.compatibilityUnknown }}</span>

@@ -1676,7 +1676,17 @@ export const levelText = {
 
 /** The list of environments and the settings changed from the page of one. */
 export const envSettingsText = {
-  columns: ["Environnement", "Rôles", "Accès", "État", "spillway-env", "Compatibilité", "Limite", "Utilisation"],
+  // `spare`: left out when the room is short. The state and the address say it, and so does the page.
+  columns: [
+    "Environnement",
+    "Rôles",
+    { name: "Accès", class: "spare" },
+    "État",
+    "spillway-env",
+    { name: "Compatibilité", class: "spare" },
+    "Limite",
+    "Utilisation",
+  ],
   actions: "Actions",
   check: "Vérifier",
   checkOf: (name: string) => `Vérifier la connexion de ${name}`,
