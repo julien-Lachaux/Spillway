@@ -6,6 +6,7 @@ import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
 import type { DataClient } from "../data/client";
 import { setupSteps, type GithubSetupState } from "../github-setup";
 import { githubSetupText as words } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import GithubSetup from "./GithubSetup.vue";
 
@@ -41,12 +42,12 @@ async function close(finished: boolean): Promise<void> {
         <dd class="mono">{{ app?.client_id }}</dd>
       </dl>
       <p v-if="app?.from_variable" class="detail">{{ words.fromVariable }}</p>
-      <p v-else><button ref="opener" type="button" @click="open = 'over'">{{ words.change }}</button></p>
+      <p v-else><BaseButton ref="opener" @click="open = 'over'">{{ words.change }}</BaseButton></p>
     </template>
     <template v-else>
       <p class="detail">{{ done.length ? words.resume(done.length) : words.why }}</p>
       <p v-if="failure"><FailureNote :failure="failure" /></p>
-      <p><button ref="opener" type="button" class="primary" @click="open = 'on'">{{ done.length ? words.takeUp : words.name }}</button></p>
+      <p><BaseButton ref="opener" look="primary" @click="open = 'on'">{{ done.length ? words.takeUp : words.name }}</BaseButton></p>
     </template>
     <GithubSetup
       v-if="open"

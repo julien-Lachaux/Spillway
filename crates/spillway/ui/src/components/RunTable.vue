@@ -2,6 +2,7 @@
 import type { Run } from "../data/types";
 import { dateTime } from "../format";
 import { runState, text } from "../strings";
+import StatePill from "./StatePill.vue";
 
 defineProps<{ environment: string; runs: Run[] }>();
 </script>
@@ -20,7 +21,7 @@ defineProps<{ environment: string; runs: Run[] }>();
           <td>{{ run.task }}</td>
           <td>{{ run.source }}</td>
           <td>
-            <span class="badge" :data-run="run.state">{{ runState[run.state] }}</span>
+            <StatePill :run="run.state">{{ runState[run.state] }}</StatePill>
             <span v-if="run.exit_code !== null && run.exit_code !== 0" class="detail">{{ text.exitCode(run.exit_code) }}</span>
           </td>
           <td>{{ run.started_at ? dateTime(run.started_at) : "—" }}</td>

@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import type { DataClient } from "../data/client";
 import type { GithubPage, Passed, Preflight, Wanted } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
+import BaseButton from "./BaseButton.vue";
 import type { KeyTask } from "./WorkstationKey.vue";
 import { href } from "../route";
 import { checksText } from "../strings";
@@ -157,9 +158,9 @@ onMounted(run);
           <p v-if="failure!.detail"><TechnicalDetail :words="failure!.detail" /></p>
           <p v-if="repair">
             <a v-if="repair.to" class="btn" :href="repair.to">{{ repair.label }}</a>
-            <button v-else type="button" :aria-disabled="repairing" @click="fix(repair.act!)">
+            <BaseButton v-else :unavailable="repairing" @click="fix(repair.act!)">
               {{ repair.label }}<span v-if="repair.external" aria-hidden="true"> ↗</span>
-            </button>
+            </BaseButton>
           </p>
         </div>
       </div>

@@ -2,6 +2,7 @@
 // Opening changes nothing: the data is not read again.
 import { computed, ref, useId } from "vue";
 
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
@@ -44,14 +45,13 @@ async function open(): Promise<void> {
 
 <template>
   <span class="action">
-    <button
-      type="button"
-      :aria-label="wording?.name ?? text.openName(workspace.slug)"
-      :aria-disabled="blocked !== null"
+    <BaseButton
+      :name="wording?.name ?? text.openName(workspace.slug)"
+      :unavailable="blocked !== null"
       :aria-describedby="blocked ? reasonId : undefined"
       :title="compact ? (blocked ?? undefined) : undefined"
       @click="open"
-    >{{ wording?.label ?? text.open }}</button>
+    >{{ wording?.label ?? text.open }}</BaseButton>
     <span v-if="blocked" :id="reasonId" :class="compact ? 'visually-hidden' : 'detail'">{{ blocked }}</span>
     <span role="status" class="detail">{{ status }}</span>
     <FailureNote v-if="failure" :failure="failure" />

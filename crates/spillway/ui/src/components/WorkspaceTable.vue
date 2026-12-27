@@ -14,6 +14,7 @@ import CopyButton from "./CopyButton.vue";
 import OpenButton from "./OpenButton.vue";
 import RestartButton from "./RestartButton.vue";
 import RowMenu from "./RowMenu.vue";
+import StatePill from "./StatePill.vue";
 import WorkStatus from "./WorkStatus.vue";
 
 export interface WorkspaceRow {
@@ -70,7 +71,7 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
             <span v-if="stale" class="stale-tag">{{ seenAt ? overviewText.staleAt(shortTime(seenAt)) : text.stale }}</span>
           </td>
           <td>
-            <span class="badge" :data-state="workspace.state">{{ workspaceState[workspace.state] }}</span>
+            <StatePill :state="workspace.state">{{ workspaceState[workspace.state] }}</StatePill>
             <span v-if="workspace.error" class="detail error">{{ workspaceReason(workspace.error.code) }}</span>
           </td>
           <td class="url">

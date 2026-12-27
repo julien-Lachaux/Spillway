@@ -16,6 +16,7 @@ export type GuidedState = "idle" | "opened" | "waiting" | "checked" | "failed";
 import { onMounted, useTemplateRef } from "vue";
 
 import { guidedText } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import CopyButton from "./CopyButton.vue";
 import TechnicalDetail from "./TechnicalDetail.vue";
 import StateSign from "./StateSign.vue";
@@ -98,12 +99,11 @@ function lookAgain(): void {
       </template>
       <p class="actions">
         <!-- One button for every state: it keeps the focus when the state changes. -->
-        <button
+        <BaseButton
           ref="button"
-          type="button"
-          class="large"
-          :class="{ primary: state !== 'waiting' }"
-          :aria-disabled="state === 'waiting' && !external"
+          large
+          :look="state !== 'waiting' ? 'primary' : undefined"
+          :unavailable="state === 'waiting' && !external"
           @click="main"
         >
           <template v-if="state === 'checked'">{{ guidedText.next }}</template>
@@ -111,9 +111,9 @@ function lookAgain(): void {
           <template v-else-if="state === 'waiting' && external">{{ guidedText.again }}</template>
           <template v-else-if="state === 'failed' && !external">{{ guidedText.retry }}</template>
           <template v-else>{{ action }}<span v-if="external" aria-hidden="true"> ↗</span></template>
-        </button>
-        <button v-if="state === 'opened' && external" type="button" class="large ghost" @click="emit('act')">{{ guidedText.again }}</button>
-        <button v-if="state === 'failed' && check" type="button" class="large ghost" @click="lookAgain">{{ check }}</button>
+        </BaseButton>
+        <BaseButton v-if="state === 'opened' && external" large look="ghost" @click="emit('act')">{{ guidedText.again }}</BaseButton>
+        <BaseButton v-if="state === 'failed' && check" large look="ghost" @click="lookAgain">{{ check }}</BaseButton>
       </p>
       <div role="status">
         <div v-if="status" class="guided-status" :data-state="state">
@@ -129,7 +129,7 @@ function lookAgain(): void {
         </div>
       </div>
       <p v-if="previous || position" class="guided-foot">
-        <button v-if="previous" type="button" class="ghost" @click="emit('previous')">{{ guidedText.previous }}</button>
+        <BaseButton v-if="previous" look="ghost" @click="emit('previous')">{{ guidedText.previous }}</BaseButton>
         <span v-if="position" class="detail" aria-hidden="true">{{ position }}</span>
       </p>
     </div>

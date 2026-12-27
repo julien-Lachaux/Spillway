@@ -5,6 +5,7 @@ import type { ProjectAgents, Rule } from "../data/types";
 import type { Project } from "../model";
 import { href } from "../route";
 import { agentName, agentReason, agentsText, agentText, text } from "../strings";
+import StatePill from "./StatePill.vue";
 
 const props = defineProps<{
   project: Project;
@@ -52,7 +53,7 @@ watch(() => props.read, async (value, before) => {
               </th>
               <td>{{ agentText[agent.key]?.mission }}</td>
               <td>
-                <span class="badge" :data-severity="agent.active ? 'ok' : 'warning'">{{ agent.active ? agentsText.active : agentsText.inactive }}</span>
+                <StatePill :severity="agent.active ? 'ok' : 'warning'">{{ agent.active ? agentsText.active : agentsText.inactive }}</StatePill>
               </td>
               <td>{{ agentReason[agent.reason] ?? agent.reason }}</td>
               <td>

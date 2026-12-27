@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from "../components/BaseButton.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, ref } from "vue";
 
@@ -10,6 +11,7 @@ import LevelApproval from "../components/LevelApproval.vue";
 import LevelModels from "../components/LevelModels.vue";
 import OpenButton from "../components/OpenButton.vue";
 import PublishTask from "../components/PublishTask.vue";
+import StatePill from "../components/StatePill.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
@@ -74,7 +76,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
 
 <template>
   <PageHeader>
-    <template #state><span class="badge" :data-task="taskBadge(task).look">{{ taskBadge(task).label }}</span></template>
+    <template #state><StatePill :task="taskBadge(task).look">{{ taskBadge(task).label }}</StatePill></template>
     <template #subtitle>{{ task.project }} · <span class="mono">{{ task.branch ?? "—" }}</span></template>
     <template v-if="reachable" #actions>
       <ActionButton
@@ -114,9 +116,9 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
     <p v-if="matrix === null && task.level < top">{{ levelText.approveNeedsMatrix }}</p>
     <div v-if="reachable" class="level-actions">
       <template v-if="matrix || task.level >= top">
-        <button v-if="remote && repository && !sshAgent" type="button" class="primary" @click="asking = true">
+        <BaseButton v-if="remote && repository && !sshAgent" look="primary" @click="asking = true">
           {{ text.approveLevel5 }}
-        </button>
+        </BaseButton>
         <ActionButton
           v-else
           :label="text.approveLevel5"
@@ -261,7 +263,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
           <dd>{{ task.review.reviewer }}</dd>
           <dt>{{ text.state }}</dt>
           <dd>
-            <span class="badge" :data-severity="task.review.state === 'accepted' ? 'ok' : 'warning'">{{ reviewState(task.review.state) }}</span>
+            <StatePill :severity="task.review.state === 'accepted' ? 'ok' : 'warning'">{{ reviewState(task.review.state) }}</StatePill>
           </dd>
           <template v-if="task.review.remarks.length">
             <dt>{{ text.remarks }}</dt>
@@ -294,7 +296,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
             <template v-if="task.workspace && runsOn">
               <a :href="href('workspaces', `${runsOn}/${task.workspace}`)">{{ task.workspace }}</a>
               {{ " " }}
-              <span v-if="work?.workspace && work.slug === task.workspace" class="badge" :data-state="work.workspace.state">{{ workspaceState[work.workspace.state] }}</span>
+              <StatePill v-if="work?.workspace && work.slug === task.workspace" :state="work.workspace.state">{{ workspaceState[work.workspace.state] }}</StatePill>
             </template>
             <span v-else class="detail">{{ task.workspace ?? text.noWorkspaceYet }}</span>
           </dd>

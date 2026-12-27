@@ -1865,6 +1865,11 @@ input.key {
   margin-top: 12px;
 }
 
+/* Why a button is not available, beside it. */
+.action > .blocked {
+  margin-left: 8px;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -1918,6 +1923,10 @@ input.key {
 .row-menu-items .action {
   display: flex;
   flex-direction: column;
+}
+
+.row-menu-items .action > .blocked {
+  margin-left: 0;
 }
 
 .row-menu-items :is(button, a) {

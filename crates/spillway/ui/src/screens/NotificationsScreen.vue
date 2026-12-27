@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from "../components/BaseButton.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, ref } from "vue";
 
@@ -30,13 +31,13 @@ async function markAll(): Promise<void> {
 <template>
   <PageHeader :subtitle="text.notificationsAbout">
     <template #actions>
-      <button v-if="unread.length" type="button" @click="markAll">{{ text.markAllRead }}</button>
+      <BaseButton v-if="unread.length" @click="markAll">{{ text.markAllRead }}</BaseButton>
       <a class="btn ghost" :href="href('configuration', 'notifications')" :aria-label="alertsText.settingsAbout">{{ alertsText.settings }}</a>
     </template>
   </PageHeader>
   <div class="tabs switches" role="group" :aria-label="text.notificationFilter">
-    <button type="button" :aria-pressed="!all" @click="all = false">{{ text.unread(unread.length) }}</button>
-    <button type="button" :aria-pressed="all" @click="all = true">{{ text.allNotifications(news.length) }}</button>
+    <BaseButton :aria-pressed="!all" @click="all = false">{{ text.unread(unread.length) }}</BaseButton>
+    <BaseButton :aria-pressed="all" @click="all = true">{{ text.allNotifications(news.length) }}</BaseButton>
   </div>
   <p v-if="failure"><FailureNote :failure="failure" /></p>
   <p v-if="missing.length" class="reason">{{ text.missing(missing.join(", ")) }}</p>

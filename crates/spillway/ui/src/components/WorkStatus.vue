@@ -3,6 +3,7 @@ import { computed } from "vue";
 
 import type { Worktree } from "../data/types";
 import { text } from "../strings";
+import StatePill from "./StatePill.vue";
 
 const props = defineProps<{ worktree: Worktree }>();
 
@@ -18,6 +19,6 @@ const work = computed(() => {
 </script>
 
 <template>
-  <span v-if="work.length === 0" class="badge work" data-severity="ok">{{ text.clean }}</span>
-  <span v-for="item in work" v-else :key="item" class="badge work" data-severity="warning">{{ item }}</span>
+  <StatePill v-if="work.length === 0" class="work" severity="ok">{{ text.clean }}</StatePill>
+  <StatePill v-for="item in work" v-else :key="item" class="work" severity="warning">{{ item }}</StatePill>
 </template>

@@ -3,6 +3,7 @@
 // then described, and created only at the end of its brief.
 import { computed, nextTick, onMounted, reactive, ref, useId, useTemplateRef, watch } from "vue";
 
+import BaseButton from "../components/BaseButton.vue";
 import FailureNote from "../components/FailureNote.vue";
 import GithubRepositoryPicker from "../components/GithubRepositoryPicker.vue";
 import ProjectChecks from "../components/ProjectChecks.vue";
@@ -210,12 +211,12 @@ onMounted(async () => {
     <p v-if="gone && step !== 'what' && !busy" :id="`${id}-gone`" role="alert" class="reason">{{ say.environmentGone(form.environment) }}</p>
     <p v-if="busy" role="status">{{ creates ? briefText.keeping : say.starting }}</p>
     <p class="actions">
-      <button v-if="step === 'where'" type="button" @click="go('what')">{{ say.back }}</button>
-      <button v-if="step === 'checks'" type="button" :aria-disabled="busy" @click="busy || go('where')">{{ say.back }}</button>
-      <button v-if="step !== 'checks'" type="submit" class="primary" :aria-describedby="gone && step === 'where' ? `${id}-gone` : undefined">{{ say.next }}</button>
+      <BaseButton v-if="step === 'where'" @click="go('what')">{{ say.back }}</BaseButton>
+      <BaseButton v-if="step === 'checks'" :unavailable="busy" @click="busy || go('where')">{{ say.back }}</BaseButton>
+      <BaseButton v-if="step !== 'checks'" type="submit" look="primary" :aria-describedby="gone && step === 'where' ? `${id}-gone` : undefined">{{ say.next }}</BaseButton>
       <template v-else>
-        <button v-if="!ready" type="button" class="primary" :aria-disabled="running" @click="checks?.run()">{{ say.again }}</button>
-        <button v-else type="submit" class="primary" :aria-disabled="busy || gone" :aria-describedby="gone && !busy ? `${id}-gone` : undefined">{{ creates ? briefText.describe : say.deploy }}</button>
+        <BaseButton v-if="!ready" look="primary" :unavailable="running" @click="checks?.run()">{{ say.again }}</BaseButton>
+        <BaseButton v-else type="submit" look="primary" :unavailable="busy || gone" :aria-describedby="gone && !busy ? `${id}-gone` : undefined">{{ creates ? briefText.describe : say.deploy }}</BaseButton>
       </template>
     </p>
   </form>

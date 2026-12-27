@@ -18,6 +18,7 @@ import type { AgentMode, Isolation } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { href } from "../route";
 import { agentModeText as words, text } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import LockedKey from "./LockedKey.vue";
 
@@ -32,7 +33,7 @@ const props = defineProps<{
 
 const id = useId();
 const perform = usePerform();
-const button = useTemplateRef<HTMLButtonElement>("button");
+const button = useTemplateRef<InstanceType<typeof BaseButton>>("button");
 
 const read = shallowRef<AgentMode | null>(null);
 const unread = shallowRef<(Explained & { code: string | null }) | null>(null);
@@ -143,18 +144,17 @@ async function openRequest(): Promise<void> {
 <template>
   <span>{{ mode ? words.name[mode] : text.unknown }}</span>
   {{ " " }}
-  <button
+  <BaseButton
     ref="button"
-    type="button"
-    class="ghost"
+    look="ghost"
     aria-haspopup="dialog"
-    :aria-label="words.changeName"
-    :aria-disabled="!!blocked"
+    :name="words.changeName"
+    :unavailable="!!blocked"
     :aria-describedby="blocked ? `${id}-blocked` : undefined"
     @click="show"
   >
     {{ words.change }}
-  </button>
+  </BaseButton>
   <p v-if="mode" class="detail">{{ words.detail[mode] }} {{ words.where }}</p>
   <p v-if="blocked" :id="`${id}-blocked`" class="detail">{{ blocked }}</p>
   <p v-if="unread">
@@ -169,14 +169,14 @@ async function openRequest(): Promise<void> {
         {{ pending.title }}<br />
         <code>{{ pending.url }}</code>
       </p>
-      <p><button type="button" :aria-label="words.openName(pending.number)" @click="openRequest">{{ words.open }}</button></p>
+      <p><BaseButton :name="words.openName(pending.number)" @click="openRequest">{{ words.open }}</BaseButton></p>
       <p v-if="openFailure"><FailureNote :failure="openFailure" /></p>
     </div>
   </div>
   <p v-if="pending || unread">
-    <button type="button" class="ghost" :aria-label="words.againName" :aria-disabled="reading" @click="reading || load()">
+    <BaseButton look="ghost" :name="words.againName" :unavailable="reading" @click="reading || load()">
       {{ words.again }}
-    </button>
+    </BaseButton>
   </p>
 
   <DialogRoot :open="open" @update:open="toggle">
@@ -227,10 +227,10 @@ async function openRequest(): Promise<void> {
           <LockedKey :client="client" :failure="failure" @opened="send" />
           <p role="status" class="detail">{{ busy ? words.sending : "" }}</p>
           <p class="dialog-actions">
-            <DialogClose type="button" :aria-disabled="busy">{{ text.cancel }}</DialogClose>
-            <button type="submit" class="primary" :aria-disabled="!!held || busy" :aria-describedby="held ? `${id}-held` : undefined">
+            <DialogClose as-child><BaseButton :unavailable="busy">{{ text.cancel }}</BaseButton></DialogClose>
+            <BaseButton type="submit" look="primary" :unavailable="!!held || busy" :aria-describedby="held ? `${id}-held` : undefined">
               {{ words.submit }}
-            </button>
+            </BaseButton>
           </p>
         </form>
       </DialogContent>

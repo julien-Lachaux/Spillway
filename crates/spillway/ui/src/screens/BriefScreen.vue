@@ -4,6 +4,7 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useId, useTemplateRef, watch } from "vue";
 
 import { usePerform } from "../actions";
+import BaseButton from "../components/BaseButton.vue";
 import BriefOutcome from "../components/BriefOutcome.vue";
 import BriefPoints from "../components/BriefPoints.vue";
 import FailureNote from "../components/FailureNote.vue";
@@ -267,8 +268,8 @@ onMounted(() =>
               </p>
             </div>
             <p class="actions">
-              <button type="submit" class="large primary" :aria-disabled="busy !== ''">{{ guidedText.next }}</button>
-              <button v-if="creation" type="button" class="large" :aria-disabled="busy !== ''" :aria-describedby="`${id}-skip`" @click="create(false)">{{ say.skip }}</button>
+              <BaseButton type="submit" large look="primary" :unavailable="busy !== ''">{{ guidedText.next }}</BaseButton>
+              <BaseButton v-if="creation" large :unavailable="busy !== ''" :aria-describedby="`${id}-skip`" @click="create(false)">{{ say.skip }}</BaseButton>
             </p>
             <p v-if="creation" :id="`${id}-skip`" class="detail">{{ say.skipDetail }}</p>
           </form>
@@ -276,8 +277,8 @@ onMounted(() =>
           <template v-else-if="step === 'prompt'">
             <p class="say">{{ say.promptLead }}</p>
             <p class="actions">
-              <button v-if="form.copied" ref="main" type="button" class="large primary" :aria-disabled="busy !== ''" @click="next">{{ say.haveAnswer }}</button>
-              <button type="button" class="large" :class="{ primary: !form.copied }" :aria-disabled="busy !== ''" @click="copyPrompt">{{ form.copied ? say.copyAgain : say.copyPrompt }}</button>
+              <BaseButton v-if="form.copied" ref="main" large look="primary" :unavailable="busy !== ''" @click="next">{{ say.haveAnswer }}</BaseButton>
+              <BaseButton large :look="!form.copied ? 'primary' : undefined" :unavailable="busy !== ''" @click="copyPrompt">{{ form.copied ? say.copyAgain : say.copyPrompt }}</BaseButton>
             </p>
             <div role="status"><p v-if="said" class="guided-status">{{ said }}</p></div>
             <details :open="shown" @toggle="shown = ($event.target as HTMLDetailsElement).open">
@@ -297,7 +298,7 @@ onMounted(() =>
                 </li>
               </ul>
               <p class="actions">
-                <button ref="main" type="button" class="large primary" @click="copy(reading.correction ?? '', say.correctionCopied)">{{ say.copyCorrection }}</button>
+                <BaseButton ref="main" large look="primary" @click="copy(reading.correction ?? '', say.correctionCopied)">{{ say.copyCorrection }}</BaseButton>
               </p>
               <details>
                 <summary>{{ say.seeCorrection }}</summary>
@@ -318,8 +319,8 @@ onMounted(() =>
             <p :id="`${id}-hint`" class="detail">{{ say.answerHint }}</p>
             <p v-if="refused" :id="`${id}-refused`" role="alert" class="reason">{{ refused }}</p>
             <p class="actions">
-              <button v-if="result?.defined" ref="main" type="submit" class="large primary" :aria-disabled="busy !== ''">{{ guidedText.next }}</button>
-              <button v-else type="submit" class="large" :class="{ primary: !problems.length }" :aria-disabled="busy !== ''">{{ say.check }}</button>
+              <BaseButton v-if="result?.defined" ref="main" type="submit" large look="primary" :unavailable="busy !== ''">{{ guidedText.next }}</BaseButton>
+              <BaseButton v-else type="submit" large :look="!problems.length ? 'primary' : undefined" :unavailable="busy !== ''">{{ say.check }}</BaseButton>
             </p>
             <div role="status">
               <p v-if="result?.defined" class="guided-status" data-state="checked"><span class="ok" aria-hidden="true">✓</span> {{ say.valid(result.points.length) }}</p>
@@ -330,13 +331,13 @@ onMounted(() =>
           <form v-else-if="step === 'points'" @submit.prevent="next">
             <p class="say">{{ reading.points.length ? say.pointsLead : say.noPoint }}</p>
             <BriefPoints ref="points" v-model="form.decisions" :points="reading.points" :refused="reading.refused" />
-            <p class="actions"><button type="submit" class="large primary" :aria-disabled="busy !== ''">{{ guidedText.next }}</button></p>
+            <p class="actions"><BaseButton type="submit" large look="primary" :unavailable="busy !== ''">{{ guidedText.next }}</BaseButton></p>
           </form>
 
           <template v-else>
             <BriefOutcome :reading="reading" />
             <p class="actions">
-              <button type="button" class="large primary" :aria-disabled="busy !== ''" @click="creation ? create(true) : propose()">{{ creation ? projectFormText.create : say.propose }}</button>
+              <BaseButton large look="primary" :unavailable="busy !== ''" @click="creation ? create(true) : propose()">{{ creation ? projectFormText.create : say.propose }}</BaseButton>
             </p>
           </template>
 
@@ -345,7 +346,7 @@ onMounted(() =>
           <!-- Only the pull request pushes: a creation asks for it on the screen of its deployment. -->
           <LockedKey :client="client" :failure="failure" @opened="propose" />
           <p v-if="reading" class="guided-foot">
-            <button v-if="at > 0" type="button" class="ghost" :aria-disabled="busy !== ''" @click="previous">{{ guidedText.previous }}</button>
+            <BaseButton v-if="at > 0" look="ghost" :unavailable="busy !== ''" @click="previous">{{ guidedText.previous }}</BaseButton>
             <span class="detail" aria-hidden="true">{{ position }}</span>
           </p>
         </div>

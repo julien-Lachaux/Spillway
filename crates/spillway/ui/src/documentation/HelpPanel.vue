@@ -6,6 +6,7 @@ import type { DataClient } from "../data/client";
 import { documentationText } from "../strings";
 import DocumentationPage from "./DocumentationPage.vue";
 import { language, type Place } from "./pages";
+import BaseButton from "../components/BaseButton.vue";
 
 const { prefix = "help" } = defineProps<{
   client: DataClient;
@@ -24,10 +25,10 @@ const said = computed(() => documentationText[language.value]);
   <aside id="help-panel" class="help-panel" :aria-label="said.help" :lang="language">
     <header>
       <strong>{{ said.help }}</strong>
-      <button v-if="full" type="button" class="ghost" @click="emit('section')">{{ said.full }}</button>
-      <button type="button" class="picture" :aria-label="said.close" @click="emit('close')">
+      <BaseButton v-if="full" look="ghost" @click="emit('section')">{{ said.full }}</BaseButton>
+      <BaseButton look="picture" :name="said.close" @click="emit('close')">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" /></svg>
-      </button>
+      </BaseButton>
     </header>
     <div class="help-body">
       <DocumentationPage :prefix="prefix" :client="client" :place="place" :version="version" @go="(to) => emit('go', to)" />

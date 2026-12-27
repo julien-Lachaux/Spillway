@@ -5,6 +5,7 @@ import { computed, onUnmounted, ref, useId, watch } from "vue";
 import type { Ruleset } from "../data/types";
 import { severityOf, summary, type ShownState } from "../rulesets";
 import { rulesetState, rulesetText } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import RulesetIcon from "./RulesetIcon.vue";
 
 const props = defineProps<{ rule: Ruleset; offline: boolean }>();
@@ -35,7 +36,7 @@ function focused(event: FocusEvent): void {
     <strong>{{ rule.name }}</strong>
     <span class="mono detail">{{ rule.covers.join(", ") }}</span>
     <span class="ruleset-state" :data-severity="severityOf[state]">{{ rulesetState[state] }}<template v-if="gaps"> ({{ gaps }})</template></span>
-    <button type="button" :aria-label="rulesetText.detailName(rule.name)" :aria-describedby="id" @click="emit('open')">{{ rulesetText.detail }}</button>
+    <BaseButton :name="rulesetText.detailName(rule.name)" :aria-describedby="id" @click="emit('open')">{{ rulesetText.detail }}</BaseButton>
     <span :id="id" class="visually-hidden">{{ rulesetState[state] }}. {{ said.join(" ") }}</span>
     <!-- The button's description says the same. -->
     <div v-if="shown" class="ruleset-tip" aria-hidden="true">

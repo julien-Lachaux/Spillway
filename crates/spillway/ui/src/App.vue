@@ -6,6 +6,7 @@ import { helpKey } from "./documentation/help";
 import HelpPanel from "./documentation/HelpPanel.vue";
 import { language, pageOf, pagesOf, translate, type Place as Topic } from "./documentation/pages";
 import { helpFor, topicOf } from "./documentation/topics";
+import BaseButton from "./components/BaseButton.vue";
 import CommandPalette, { type Entry } from "./components/CommandPalette.vue";
 import EnvironmentBanner from "./components/EnvironmentBanner.vue";
 import SectionIcon from "./components/SectionIcon.vue";
@@ -645,10 +646,10 @@ watch(route, async () => {
           </a>
         </li>
       </ul>
-      <button type="button" class="search" :title="text.search" aria-keyshortcuts="Control+K" @click="palette = environments !== null">
+      <BaseButton class="search" :title="text.search" aria-keyshortcuts="Control+K" @click="palette = environments !== null">
         <SectionIcon screen="search" />
         <span class="label">{{ text.search }}</span> <kbd aria-hidden="true">{{ text.searchKeys }}</kbd>
-      </button>
+      </BaseButton>
     </nav>
     <div class="column">
     <TopBar
@@ -694,7 +695,7 @@ watch(route, async () => {
       />
       <div v-else-if="failed" role="alert">
         <p>{{ text.loadFailed }}</p>
-        <button type="button" @click="load()">{{ text.retry }}</button>
+        <BaseButton @click="load()">{{ text.retry }}</BaseButton>
       </div>
       <p v-else-if="environments === null" role="status">{{ text.loading }}</p>
       <p v-else-if="environments.length === 0">{{ text.none }}</p>

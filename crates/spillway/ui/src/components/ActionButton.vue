@@ -13,6 +13,7 @@ import {
 import { computed, onUnmounted, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import { explain, type Explained } from "../failure";
 import { text } from "../strings";
@@ -136,26 +137,28 @@ async function run(): Promise<void> {
 <template>
   <span class="action">
     <template v-if="blocked">
-      <button type="button" :class="look" aria-disabled="true" :aria-label="name" :aria-describedby="reasonId">{{ label }}</button>
-      <span :id="reasonId" class="detail">{{ blocked }}</span>
+      <BaseButton :look="look" unavailable :name="name" :aria-describedby="reasonId">{{ label }}</BaseButton>
+      <span :id="reasonId" class="detail blocked">{{ blocked }}</span>
     </template>
     <AlertDialogRoot v-else-if="confirm" :open="open" @update:open="toggle">
-      <AlertDialogTrigger
-        type="button"
-        :aria-label="name"
-        :aria-disabled="busy"
-        :class="[look, { hold, holding }]"
-        @pointerdown.left="press"
-        @pointerup="release"
-        @pointerleave="release"
-        @pointercancel="release"
-        @keydown="key"
-        @keyup.enter.space.prevent="release"
-        @blur="release"
-        @click="click"
-        @contextmenu="hold && $event.preventDefault()"
-        >{{ label }}</AlertDialogTrigger
-      >
+      <AlertDialogTrigger as-child>
+        <BaseButton
+          :name="name"
+          :unavailable="busy"
+          :look="look"
+          :class="{ hold, holding }"
+          @pointerdown.left="press"
+          @pointerup="release"
+          @pointerleave="release"
+          @pointercancel="release"
+          @keydown="key"
+          @keyup.enter.space.prevent="release"
+          @blur="release"
+          @click="click"
+          @contextmenu="hold && $event.preventDefault()"
+          >{{ label }}</BaseButton
+        >
+      </AlertDialogTrigger>
       <AlertDialogPortal>
         <AlertDialogOverlay class="overlay" />
         <AlertDialogContent class="dialog" @keydown.capture="repeated">
@@ -184,15 +187,17 @@ async function run(): Promise<void> {
             {{ confirm.agree }}
           </label>
           <p class="dialog-actions">
-            <AlertDialogCancel type="button">{{ text.cancel }}</AlertDialogCancel>
+            <AlertDialogCancel as-child><BaseButton>{{ text.cancel }}</BaseButton></AlertDialogCancel>
             <!-- The action closes the question by itself: while something is missing, a button that does not. -->
-            <button v-if="refused" type="button" :class="confirm.tone ?? look ?? 'primary'" aria-disabled="true">{{ confirm.action ?? label }}</button>
-            <AlertDialogAction v-else type="button" :class="confirm.tone ?? look ?? 'primary'" @click="run">{{ confirm.action ?? label }}</AlertDialogAction>
+            <BaseButton v-if="refused" :look="confirm.tone ?? look ?? 'primary'" unavailable>{{ confirm.action ?? label }}</BaseButton>
+            <AlertDialogAction v-else as-child>
+              <BaseButton :look="confirm.tone ?? look ?? 'primary'" @click="run">{{ confirm.action ?? label }}</BaseButton>
+            </AlertDialogAction>
           </p>
         </AlertDialogContent>
       </AlertDialogPortal>
     </AlertDialogRoot>
-    <button v-else type="button" :class="look" :aria-label="name" :aria-disabled="busy" @click="run">{{ label }}</button>
+    <BaseButton v-else :look="look" :name="name" :unavailable="busy" @click="run">{{ label }}</BaseButton>
     <span role="status" class="detail">{{ status }}</span>
     <FailureNote v-if="failure" :failure="failure" />
   </span>

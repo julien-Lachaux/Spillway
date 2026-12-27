@@ -6,6 +6,7 @@ import type { EnvironmentSnapshot } from "../data/types";
 import { useLoad } from "../load";
 import { envSettingsText, text } from "../strings";
 import SettingDialog from "./SettingDialog.vue";
+import StatePill from "./StatePill.vue";
 
 /** As `spillway-env` checks an address. */
 const ADDRESS = /^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$/;
@@ -84,12 +85,12 @@ const placeholder = (forge: (typeof FORGES)[number]) =>
       <template v-for="[label, set] in rows" :key="label">
         <dt>{{ label }}</dt>
         <dd>
-          <span class="badge" :data-severity="set ? 'ok' : 'none'">{{ set ? envSettingsText.defined : envSettingsText.undefined }}</span>
+          <StatePill :severity="set ? 'ok' : 'none'">{{ set ? envSettingsText.defined : envSettingsText.undefined }}</StatePill>
         </dd>
       </template>
       <dt>{{ envSettingsText.configOnly }}</dt>
       <dd>
-        <span class="badge" :data-severity="status.use_config_only ? 'ok' : 'warning'">{{ status.use_config_only ? envSettingsText.yes : envSettingsText.no }}</span>
+        <StatePill :severity="status.use_config_only ? 'ok' : 'warning'">{{ status.use_config_only ? envSettingsText.yes : envSettingsText.no }}</StatePill>
       </dd>
     </dl>
     <p v-if="status && !status.operator_set" class="detail">{{ envSettingsText.operatorHint }}</p>

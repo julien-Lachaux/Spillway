@@ -1,10 +1,11 @@
 {
   "Button": {
     "kind": "basic",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "status": "stable",
     "parts": [],
     "files": [
+      "src/components/BaseButton.vue",
       "src/components/ActionButton.vue"
     ],
     "selectors": [
@@ -14,7 +15,8 @@
       ".danger",
       ".ghost",
       ".picture",
-      ".hold"
+      ".hold",
+      ".action"
     ],
     "summary": {
       "fr": "Déclenche une action. Sa variante dit le poids de l’action, et son halo, au survol et au focus, prend sa couleur.",
@@ -22,6 +24,7 @@
     },
     "rules": {
       "fr": [
+        "Écrire `BaseButton`, jamais `<button>` ; `ActionButton` ajoute la confirmation, l’attente et l’échec.",
         "Une seule action principale (`primary`) par écran.",
         "Un bouton coloré s’illumine dans sa propre couleur : le néon rose est réservé aux boutons roses et normaux.",
         "Un pictogramme seul (`picture`) n’a pas de cadre : c’est lui qui s’allume, et il porte un `aria-label`.",
@@ -30,6 +33,7 @@
         "Un bouton indisponible garde le focus (`aria-disabled`) et dit pourquoi."
       ],
       "en": [
+        "Write `BaseButton`, never `<button>`; `ActionButton` adds the question, the wait and the failure.",
         "One main action (`primary`) per screen.",
         "A coloured button lights up in its own colour: the pink neon is for pink and plain buttons.",
         "A picture alone (`picture`) has no frame: the picture lights up, and has an `aria-label`.",
@@ -80,10 +84,11 @@
   },
   "Pill": {
     "kind": "basic",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "status": "stable",
     "parts": [],
     "files": [
+      "src/components/StatePill.vue",
       "src/components/StatusBadge.vue",
       "src/components/StateSign.vue",
       "src/components/RolePills.vue",
@@ -103,16 +108,48 @@
     },
     "rules": {
       "fr": [
+        "Écrire `StatePill` avec la propriété qui dit de quoi est l’état : `status`, `state`, `run`, `task` ou `severity`.",
         "Les signes sont des voyants ronds : plein pour réussi, « ! » pour attention, barré pour erreur. La forme les distingue sans la couleur.",
         "Même taille de texte (12 px) et même graisse partout ; les signes font 14 px.",
         "Une erreur n’est jamais estompée, même dans une ligne grisée.",
         "Le mot dit l’état, pas l’action. Le signe est décoratif, le mot est lu."
       ],
       "en": [
+        "Write `StatePill` with the property that says what the state is of: `status`, `state`, `run`, `task` or `severity`.",
         "The signs are round indicators: full for success, « ! » for a warning, a bar for an error. The shape tells them apart without the colour.",
         "The same text size (12 px) and weight everywhere; the signs are 14 px.",
         "An error is never dimmed, even in a greyed row.",
         "The word tells the state, not the action. The sign is decorative, the word is read."
+      ]
+    }
+  },
+  "Switch": {
+    "kind": "basic",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [],
+    "files": [
+      "src/components/ToggleSwitch.vue"
+    ],
+    "selectors": [
+      ".switch"
+    ],
+    "summary": {
+      "fr": "Un réglage allumé ou éteint, qui s’applique tout de suite.",
+      "en": "A setting that is on or off, and that applies at once."
+    },
+    "rules": {
+      "fr": [
+        "Son nom dit ce qui est allumé, pas l’action.",
+        "Un choix qui attend un bouton Enregistrer est une case à cocher, pas un interrupteur.",
+        "Indisponible, il garde le focus et sa bordure est en tirets ; la raison est écrite à côté.",
+        "La position du bouton dit l’état, pas la couleur seule."
+      ],
+      "en": [
+        "Its name says what is on, not the action.",
+        "A choice that waits for a Save button is a check box, not a switch.",
+        "Not available, it keeps the focus and its border is dashed; the reason is written beside it.",
+        "The place of the knob tells the state, not the colour alone."
       ]
     }
   },
@@ -273,7 +310,7 @@
   },
   "Toast": {
     "kind": "complex",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "status": "stable",
     "parts": [
       "Button"
@@ -304,7 +341,7 @@
   },
   "Table": {
     "kind": "complex",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "status": "stable",
     "parts": [
       "Pill",
@@ -345,7 +382,7 @@
   },
   "Steps": {
     "kind": "complex",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "status": "stable",
     "parts": [
       "Button",
@@ -423,7 +460,7 @@
   },
   "Dialog": {
     "kind": "complex",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "status": "stable",
     "parts": [
       "Button",
@@ -492,7 +529,7 @@
   },
   "HelpPanel": {
     "kind": "complex",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "status": "stable",
     "parts": [
       "Button"

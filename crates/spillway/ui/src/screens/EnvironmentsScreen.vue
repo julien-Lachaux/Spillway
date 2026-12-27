@@ -2,6 +2,7 @@
 import ActionButton from "../components/ActionButton.vue";
 import PageHeader from "../components/PageHeader.vue";
 import RolePills from "../components/RolePills.vue";
+import StatePill from "../components/StatePill.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
@@ -92,8 +93,8 @@ const compatibility = (environment: EnvironmentSnapshot) =>
           </td>
           <td class="mono">{{ environment.version ?? "—" }}</td>
           <td>
-            <span v-if="compatibility(environment) === 'ok'" class="badge" data-severity="ok">{{ text.compatible }}</span>
-            <span v-else-if="compatibility(environment) === 'no'" class="badge" data-severity="warning">{{ text.incompatibleContract }}</span>
+            <StatePill v-if="compatibility(environment) === 'ok'" severity="ok">{{ text.compatible }}</StatePill>
+            <StatePill v-else-if="compatibility(environment) === 'no'" severity="warning">{{ text.incompatibleContract }}</StatePill>
             <span v-else class="detail">{{ text.compatibilityUnknown }}</span>
           </td>
           <td>

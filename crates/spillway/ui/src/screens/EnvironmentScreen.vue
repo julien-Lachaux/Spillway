@@ -13,6 +13,7 @@ import RunTable from "../components/RunTable.vue";
 import RolePills from "../components/RolePills.vue";
 import RolesDialog from "../components/RolesDialog.vue";
 import RunnerDialog from "../components/RunnerDialog.vue";
+import StatePill from "../components/StatePill.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
 import TrustedRepositories from "../components/TrustedRepositories.vue";
@@ -313,7 +314,7 @@ const tabs = computed(() => [
         <ul v-if="feeders(environments, environment.name).length" class="feeders">
           <li v-for="other in feeders(environments, environment.name)" :key="other.name ?? ''">
             <a :href="href('environments', other.name!)">{{ other.name }}</a>
-            <span class="badge" :data-status="other.status">{{ environmentStatus[other.status] }}</span>
+            <StatePill :status="other.status">{{ environmentStatus[other.status] }}</StatePill>
             <span v-if="queuedFrom(other.name!) !== null" class="detail">{{ detailText.queued(queuedFrom(other.name!)!) }}</span>
           </li>
         </ul>
@@ -343,7 +344,7 @@ const tabs = computed(() => [
       <h2 id="card-checks">{{ text.cards.checks }}</h2>
       <ul v-if="environment.checks" class="checks">
         <li v-for="check in environment.checks" :key="check.id">
-          <span class="badge" :data-severity="check.ok ? 'ok' : 'warning'">{{ check.ok ? text.checkOk : text.checkFailed }}</span>
+          <StatePill :severity="check.ok ? 'ok' : 'warning'">{{ check.ok ? text.checkOk : text.checkFailed }}</StatePill>
           <strong>{{ checkName[check.id] }}</strong>{{ " " }}
           <span v-if="!check.ok">{{ checkFailure[check.id] }}</span>
           <span class="detail"><code lang="en">{{ check.message }}</code></span>

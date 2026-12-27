@@ -3,6 +3,7 @@
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
 import symbol from "../assets/symbol-on-dark.svg";
+import BaseButton from "../components/BaseButton.vue";
 import SectionIcon from "../components/SectionIcon.vue";
 import GithubApp from "../components/GithubApp.vue";
 import StatusBadge from "../components/StatusBadge.vue";
@@ -109,9 +110,9 @@ async function finish(skipped: WelcomeStep[]): Promise<void> {
         <!-- The title names the product. -->
         <img class="symbol" :src="symbol" alt="" />
         <h1 ref="title" tabindex="-1">{{ wizardText.title }}</h1>
-        <button id="help-button" type="button" class="ghost help-button" :aria-label="text.helpName" :aria-expanded="help" :aria-controls="help ? 'help-panel' : undefined" @click="emit('help')">
+        <BaseButton id="help-button" look="ghost" class="help-button" :name="text.helpName" :aria-expanded="help" :aria-controls="help ? 'help-panel' : undefined" @click="emit('help')">
           <SectionIcon screen="docs" />{{ text.help }}
-        </button>
+        </BaseButton>
       </div>
       <p class="detail">{{ wizardText.about }}</p>
       <ol class="progress" :aria-label="wizardText.progress">
@@ -145,7 +146,7 @@ async function finish(skipped: WelcomeStep[]): Promise<void> {
 
         <template v-else>
           <p v-if="blocked && !done.project">
-            <button type="button" aria-disabled="true" :aria-describedby="reasonId">{{ text.newProject }}</button>
+            <BaseButton unavailable :aria-describedby="reasonId">{{ text.newProject }}</BaseButton>
             <span :id="reasonId" class="detail"> {{ blocked }}</span>
           </p>
           <p v-else><a class="btn" :href="href('new-project')">{{ text.newProject }}</a></p>
@@ -154,15 +155,15 @@ async function finish(skipped: WelcomeStep[]): Promise<void> {
 
       <p v-if="failure" role="alert" class="reason">{{ text.saveFailed }}</p>
       <div class="wizard-foot">
-        <button v-if="at > 0" type="button" class="ghost" @click="go(at - 1)">{{ wizardText.previous }}</button>
+        <BaseButton v-if="at > 0" look="ghost" @click="go(at - 1)">{{ wizardText.previous }}</BaseButton>
         <div class="actions">
           <template v-if="at < 2">
-            <button v-if="!done[current]" type="button" class="ghost" @click="skip">{{ text.skipStep }}</button>
-            <button type="button" class="primary" @click="go(at + 1)">{{ wizardText.next }}</button>
+            <BaseButton v-if="!done[current]" look="ghost" @click="skip">{{ text.skipStep }}</BaseButton>
+            <BaseButton look="primary" @click="go(at + 1)">{{ wizardText.next }}</BaseButton>
           </template>
           <template v-else>
-            <button v-if="!done.project" type="button" class="ghost" @click="finish(passing())">{{ wizardText.finishWithout }}</button>
-            <button type="button" class="primary" @click="finish([...welcome.skipped])">{{ wizardText.finish }}</button>
+            <BaseButton v-if="!done.project" look="ghost" @click="finish(passing())">{{ wizardText.finishWithout }}</BaseButton>
+            <BaseButton look="primary" @click="finish([...welcome.skipped])">{{ wizardText.finish }}</BaseButton>
           </template>
         </div>
       </div>

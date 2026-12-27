@@ -5,7 +5,7 @@ import { fixed } from "../story";
 
 const meta: Meta = {
   title: "Composants complexes/Table",
-  tags: ["stable", "v1.0.0"],
+  tags: ["stable", "v1.0.1"],
   parameters: fixed,
 };
 export default meta;

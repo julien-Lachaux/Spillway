@@ -14,6 +14,7 @@ import { computed, ref } from "vue";
 
 import { rulesTemplate } from "../rulesets";
 import { rulesetText as words } from "../strings";
+import BaseButton from "./BaseButton.vue";
 
 const props = defineProps<{ branch: string }>();
 
@@ -33,7 +34,7 @@ async function copy(): Promise<void> {
 
 <template>
   <DialogRoot @update:open="said = ''">
-    <DialogTrigger type="button">{{ words.declare }}</DialogTrigger>
+    <DialogTrigger as-child><BaseButton>{{ words.declare }}</BaseButton></DialogTrigger>
     <DialogPortal>
       <DialogOverlay class="overlay" />
       <DialogContent class="dialog">
@@ -43,8 +44,8 @@ async function copy(): Promise<void> {
         <p class="detail">{{ words.templateNote }}</p>
         <p role="status">{{ said }}</p>
         <p class="dialog-actions">
-          <DialogClose type="button">{{ words.close }}</DialogClose>
-          <button type="button" class="primary" @click="copy">{{ words.copyTemplate }}</button>
+          <DialogClose as-child><BaseButton>{{ words.close }}</BaseButton></DialogClose>
+          <BaseButton look="primary" @click="copy">{{ words.copyTemplate }}</BaseButton>
         </p>
       </DialogContent>
     </DialogPortal>

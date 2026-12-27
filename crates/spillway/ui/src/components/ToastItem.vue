@@ -4,6 +4,7 @@ import { onMounted, onUnmounted } from "vue";
 
 import { text } from "../strings";
 import { TOAST_MS, type Toast } from "../toasts";
+import BaseButton from "./BaseButton.vue";
 
 const props = defineProps<{ toast: Toast }>();
 const emit = defineEmits<{ close: [byHand: boolean] }>();
@@ -40,8 +41,8 @@ onUnmounted(() => clearTimeout(timer));
     @focusout="focus(false)"
   >
     <span>{{ toast.message }}</span>
-    <button type="button" class="picture" :aria-label="text.closeToast" @click="emit('close', true)">
+    <BaseButton look="picture" :name="text.closeToast" @click="emit('close', true)">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19" /></svg>
-    </button>
+    </BaseButton>
   </div>
 </template>

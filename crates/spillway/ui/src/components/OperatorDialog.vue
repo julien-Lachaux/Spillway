@@ -14,6 +14,7 @@ import { nextTick, onUnmounted, ref, shallowRef, useId, useTemplateRef } from "v
 
 import { CommandFailure, explain, type Explained } from "../failure";
 import { approvalText, text } from "../strings";
+import BaseButton from "./BaseButton.vue";
 
 const props = defineProps<{
   title: string;
@@ -112,15 +113,15 @@ async function submit(): Promise<void> {
           </p>
           <p role="status" class="detail">{{ busy ? approvalText.sending : "" }}</p>
           <p class="dialog-actions">
-            <DialogClose type="button" :aria-disabled="busy">{{ text.cancel }}</DialogClose>
-            <button
+            <DialogClose as-child><BaseButton :unavailable="busy">{{ text.cancel }}</BaseButton></DialogClose>
+            <BaseButton
               type="submit"
-              :class="danger ? 'danger' : 'primary'"
-              :aria-disabled="busy || !!held"
+              :look="danger ? 'danger' : 'primary'"
+              :unavailable="busy || !!held"
               :aria-describedby="held ? `${id}-held` : undefined"
             >
               {{ label }}
-            </button>
+            </BaseButton>
           </p>
         </form>
       </DialogContent>

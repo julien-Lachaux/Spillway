@@ -5,7 +5,9 @@ import type { DataClient } from "../data/client";
 import type { Configuration, Desktop, Notifications, Settings } from "../data/types";
 import { explain, type Explained } from "../failure";
 import { alertCases, alertsText } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
+import ToggleSwitch from "./ToggleSwitch.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -66,14 +68,7 @@ async function test(): Promise<void> {
     <ul :aria-labelledby="`${id}-cases`">
       <li v-for="key in cases" :key="key">
         <span aria-hidden="true">{{ alertCases[key] }}</span>
-        <button
-          type="button"
-          role="switch"
-          class="switch"
-          :aria-checked="chosen[key]"
-          :aria-label="alertCases[key]"
-          @click="toggle(key)"
-        ></button>
+        <ToggleSwitch :on="chosen[key]" :name="alertCases[key]" @click="toggle(key)" />
       </li>
     </ul>
     <hr />
@@ -83,35 +78,17 @@ async function test(): Promise<void> {
           <span aria-hidden="true">{{ alertsText.icon }}</span>
           <span v-if="noIcon" :id="`${id}-icon`" class="detail">{{ noIcon }}</span>
         </span>
-        <button
-          type="button"
-          role="switch"
-          class="switch"
-          :aria-checked="chosen.tray && !noIcon"
-          :aria-label="alertsText.icon"
-          :aria-disabled="noIcon !== null"
-          :aria-describedby="noIcon ? `${id}-icon` : undefined"
-          @click="toggle('tray', noIcon)"
-        ></button>
+        <ToggleSwitch :on="chosen.tray && !noIcon" :name="alertsText.icon" :unavailable="noIcon !== null" :aria-describedby="noIcon ? `${id}-icon` : undefined" @click="toggle('tray', noIcon)" />
       </li>
       <li>
         <span>
           <span aria-hidden="true">{{ alertsText.background }}</span>
           <span :id="`${id}-background`" class="detail">{{ noBackground ?? alertsText.backgroundNote }}</span>
         </span>
-        <button
-          type="button"
-          role="switch"
-          class="switch"
-          :aria-checked="chosen.background && !noBackground"
-          :aria-label="alertsText.background"
-          :aria-disabled="noBackground !== null"
-          :aria-describedby="`${id}-background`"
-          @click="toggle('background', noBackground)"
-        ></button>
+        <ToggleSwitch :on="chosen.background && !noBackground" :name="alertsText.background" :unavailable="noBackground !== null" :aria-describedby="`${id}-background`" @click="toggle('background', noBackground)" />
       </li>
     </ul>
-    <p><button type="button" @click="test">{{ alertsText.test }}</button></p>
+    <p><BaseButton @click="test">{{ alertsText.test }}</BaseButton></p>
     <p role="status" class="detail">{{ said }}</p>
     <p v-if="failure"><FailureNote :failure="failure" /></p>
   </div>

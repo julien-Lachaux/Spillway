@@ -6,6 +6,7 @@ import { nextTick, ref, useTemplateRef, watch } from "vue";
 import type { DataClient } from "../data/client";
 import type { Explained } from "../failure";
 import { checksText, ownKeyText } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import FormDialog from "./FormDialog.vue";
 import WorkstationKey from "./WorkstationKey.vue";
 
@@ -34,7 +35,7 @@ function opened(): void {
 
 <template>
   <template v-if="failure?.code === 'git_key_locked'">
-    <button ref="button" type="button" class="primary" aria-haspopup="dialog" @click="asking = true">{{ checksText.openKey }}</button>
+    <BaseButton ref="button" look="primary" aria-haspopup="dialog" @click="asking = true">{{ checksText.openKey }}</BaseButton>
     <FormDialog v-if="asking" :title="ownKeyText.title.open" @close="back">
       <WorkstationKey :client="client" task="open" :file="failure.subject ?? null" titled @back="back" @done="opened" />
     </FormDialog>

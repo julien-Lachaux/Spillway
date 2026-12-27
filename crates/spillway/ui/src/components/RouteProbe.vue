@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
@@ -30,7 +31,7 @@ async function probe(): Promise<void> {
 
 <template>
   <span class="action">
-    <button type="button" class="ghost" :aria-label="text.probeName(host)" :aria-disabled="busy" @click="probe">{{ text.probe }}</button>
+    <BaseButton look="ghost" :name="text.probeName(host)" :unavailable="busy" @click="probe">{{ text.probe }}</BaseButton>
     <span role="status" class="detail">
       <template v-if="busy">{{ text.probing }}</template>
       <template v-else-if="found">{{ found.responds ? text.responds(found.status) : text.silentUrl(found.status) }}</template>

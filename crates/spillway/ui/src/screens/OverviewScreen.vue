@@ -5,6 +5,7 @@ import { computed } from "vue";
 import LoadGauge from "../components/LoadGauge.vue";
 import ResourceMeasures from "../components/ResourceMeasures.vue";
 import RolePills from "../components/RolePills.vue";
+import StatePill from "../components/StatePill.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
 import type {
@@ -190,9 +191,9 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
       <li v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" class="card">
         <div class="card-head">
           <h3><a :href="href('projects', project.name)">{{ project.name }}</a></h3>
-          <span class="badge" :data-state="project.state === 'running' ? 'running' : 'stopped'">
+          <StatePill :state="project.state === 'running' ? 'running' : 'stopped'">
             {{ project.state === "running" ? text.activeOrchestrator : text.orchestratorState[project.state] }}
-          </span>
+          </StatePill>
         </div>
         <p class="detail">
           {{ project.orchestrator.environment === "local" ? text.workstation : text.serviceOn(project.orchestrator.environment) }}

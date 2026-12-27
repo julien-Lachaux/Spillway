@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from "../components/BaseButton.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, useTemplateRef } from "vue";
 
@@ -12,6 +13,7 @@ import RequiredReviews from "../components/RequiredReviews.vue";
 import ProjectTrust from "../components/ProjectTrust.vue";
 import TrustButton from "../components/TrustButton.vue";
 import RepositorySetup from "../components/RepositorySetup.vue";
+import StatePill from "../components/StatePill.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import { dateTime } from "../format";
 import type { DataClient } from "../data/client";
@@ -117,7 +119,7 @@ const rows = computed(() =>
     </p>
     <p class="trust-actions">
       <TrustButton v-for="place in refused" :key="place.environment.name" :client="client" :place="place" :mode="mode" tone="primary" />
-      <button type="button" @click="agentMode?.focus()">{{ trustText.changeMode }}</button>
+      <BaseButton @click="agentMode?.focus()">{{ trustText.changeMode }}</BaseButton>
     </p>
   </div>
   <div v-if="commands === 'notDeclared'" class="banner" data-severity="info">
@@ -143,14 +145,14 @@ const rows = computed(() =>
       <dd>
         <span class="mono">{{ minimums.join(", ") || text.noPin }}</span>
         {{ " " }}
-        <span v-if="satisfied !== null" class="badge" :data-severity="satisfied ? 'ok' : 'warning'">
+        <StatePill v-if="satisfied !== null" :severity="satisfied ? 'ok' : 'warning'">
           {{ satisfied ? projectText.satisfied(version!) : projectText.unsatisfied(version!) }}
-        </span>
+        </StatePill>
       </dd>
       <template v-if="commands">
         <dt>{{ projectText.commands }}</dt>
         <dd>
-          <span class="badge" :data-severity="commands === 'declared' ? 'ok' : 'warning'">{{ projectText[commands] }}</span>
+          <StatePill :severity="commands === 'declared' ? 'ok' : 'warning'">{{ projectText[commands] }}</StatePill>
         </dd>
       </template>
       <template v-if="places.length">
@@ -228,7 +230,7 @@ const rows = computed(() =>
             {{ ruleTrigger(rule.trigger) }} ·
             <a v-if="rule.action.kind === 'agent'" class="inline" :href="agentHref(project.id, rule.action.agent)">{{ agentName(rule.action.agent) }}</a>
             <code v-else>{{ commandText(rule.action.argv) }}</code>
-            <span v-if="rule.agent_active === false" class="badge" data-severity="warning">{{ rulesText.agentOff }}</span>
+            <StatePill v-if="rule.agent_active === false" severity="warning">{{ rulesText.agentOff }}</StatePill>
           </p>
         </div>
         <div class="chips">

@@ -9,6 +9,7 @@ import { explain, type Explained } from "../failure";
 import { approvalText, rulesText } from "../strings";
 import FailureNote from "./FailureNote.vue";
 import OperatorDialog from "./OperatorDialog.vue";
+import ToggleSwitch from "./ToggleSwitch.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -63,16 +64,7 @@ async function toggle(): Promise<void> {
 <template>
   <div class="rule-place">
     <span class="mono" aria-hidden="true">{{ place.name }}</span>
-    <button
-      type="button"
-      role="switch"
-      class="switch"
-      :aria-checked="place.enabled"
-      :aria-label="rulesText.switchName(rule.title, place.name)"
-      :aria-disabled="busy || reason !== null"
-      :aria-describedby="note ? id : undefined"
-      @click="toggle"
-    ></button>
+    <ToggleSwitch :on="place.enabled" :name="rulesText.switchName(rule.title, place.name)" :unavailable="busy || reason !== null" :aria-describedby="note ? id : undefined" @click="toggle" />
     <!-- The switch says its state by itself. -->
     <span v-if="!busy" class="detail" aria-hidden="true">{{ place.enabled ? rulesText.on : rulesText.off }}</span>
     <span role="status" class="detail">{{ busy ? rulesText.applying : "" }}</span>

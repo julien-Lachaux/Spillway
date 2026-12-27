@@ -4,6 +4,7 @@ import { ref, useId } from "vue";
 import type { Settings } from "../data/types";
 import { approvalText, text } from "../strings";
 import OperatorDialog from "./OperatorDialog.vue";
+import ToggleSwitch from "./ToggleSwitch.vue";
 
 const props = defineProps<{ sshAgent: boolean; save: (change: Partial<Settings>) => Promise<void> }>();
 
@@ -34,15 +35,7 @@ async function toggle(): Promise<void> {
         {{ approvalText.agent }}
         <span :id="id" class="detail">{{ sshAgent ? approvalText.agentOn : approvalText.agentOff }}</span>
       </span>
-      <button
-        type="button"
-        role="switch"
-        class="switch"
-        :aria-checked="sshAgent"
-        :aria-label="approvalText.agentSwitch"
-        :aria-describedby="id"
-        @click="toggle"
-      ></button>
+      <ToggleSwitch :on="sshAgent" :name="approvalText.agentSwitch" :aria-describedby="id" @click="toggle" />
     </p>
   </div>
   <p v-if="failed" role="alert">{{ text.saveFailed }}</p>

@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
 
 import ActionButton from "../../src/components/ActionButton.vue";
+import BaseButton from "../../src/components/BaseButton.vue";
 import { fixed, states } from "../story";
 
-const meta: Meta = { title: "Composants basiques/Button", tags: ["stable", "v1.0.0"] };
+const meta: Meta = { title: "Composants basiques/Button", tags: ["stable", "v1.1.0"] };
 export default meta;
 
 /** A row of one variant: at rest, hovered, focused, not available. */
@@ -11,9 +12,9 @@ const row = (look: string, label: string, inside = label) => `
   <tr>
     <th scope="row">${look || "plain"}</th>
     <td v-for="state in ['', 'is-hovered', 'is-focused']" :key="state">
-      <button type="button" :class="['${look}', state]" ${inside === label ? "" : `aria-label="${label}"`}>${inside}</button>
+      <BaseButton look="${look}" :class="state" ${inside === label ? "" : `name="${label}"`}>${inside}</BaseButton>
     </td>
-    <td><button type="button" class="${look}" aria-disabled="true" ${inside === label ? "" : `aria-label="${label}"`}>${inside}</button></td>
+    <td><BaseButton look="${look}" unavailable ${inside === label ? "" : `name="${label}"`}>${inside}</BaseButton></td>
   </tr>`;
 const cross =
   '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19" /></svg>';
@@ -22,6 +23,7 @@ const cross =
 export const Variants: StoryObj = {
   parameters: { ...fixed, ...states },
   render: () => ({
+    components: { BaseButton },
     template: `<table>
       <caption class="visually-hidden">Variantes du bouton</caption>
       <thead><tr><th scope="col">Variante</th><th scope="col">Repos</th><th scope="col">Survol</th><th scope="col">Focus</th><th scope="col">Indisponible</th></tr></thead>

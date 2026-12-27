@@ -13,6 +13,7 @@ import { executionEnvironment, phaseOf } from "../model";
 import { explainStop, pullRequestUrl, STEPS } from "../publication";
 import { checksText, ownKeyText, publishText as words, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import FormDialog from "./FormDialog.vue";
 import PublishDialog from "./PublishDialog.vue";
@@ -32,7 +33,7 @@ const props = defineProps<{
 
 const perform = usePerform();
 const heading = useTemplateRef<HTMLElement>("heading");
-const next = useTemplateRef<HTMLButtonElement>("next");
+const next = useTemplateRef<InstanceType<typeof BaseButton>>("next");
 const publication = shallowRef<Publication | null>(null);
 const asking = ref(false);
 /** The passphrase of the key of this workstation is asked for. */
@@ -218,15 +219,15 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
         <pre class="log" tabindex="0" role="region" :aria-label="stop.output.label">{{ stop.output.lines.join("\n") }}</pre>
       </template>
       <p v-if="reachable" class="publish-actions">
-        <button v-if="stop.next === 'review'" ref="next" type="button" class="primary" :aria-disabled="busy" @click="reviewAgain">
+        <BaseButton v-if="stop.next === 'review'" ref="next" look="primary" :unavailable="busy" @click="reviewAgain">
           {{ words.reviewAgain }}
-        </button>
-        <button v-else-if="stop.next === 'key'" ref="next" type="button" class="primary" @click="opening = true">
+        </BaseButton>
+        <BaseButton v-else-if="stop.next === 'key'" ref="next" look="primary" @click="opening = true">
           {{ checksText.openKey }}
-        </button>
-        <button v-else ref="next" type="button" class="primary" @click="again">
+        </BaseButton>
+        <BaseButton v-else ref="next" look="primary" @click="again">
           {{ stop.next === "recap" ? words.recapAgain : words.retry }}
-        </button>
+        </BaseButton>
       </p>
       <p v-if="failure"><FailureNote :failure="failure" /></p>
     </template>
@@ -237,7 +238,7 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
       <p><strong>{{ words.readyTitle }}</strong></p>
       <p>{{ words.ready(place) }}</p>
     </div>
-    <button v-if="reachable" type="button" class="primary" @click="asking = true">{{ words.open }}</button>
+    <BaseButton v-if="reachable" look="primary" @click="asking = true">{{ words.open }}</BaseButton>
   </div>
 
   <section v-else-if="phase === 'open'" class="card publish" aria-labelledby="publish-title">
@@ -245,7 +246,7 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
     <p>{{ words.openDetail }}</p>
     <p class="publish-actions">
       <a v-if="url" class="btn" :href="url" target="_blank" rel="noreferrer">{{ words.link }}<span aria-hidden="true"> ↗</span></a>
-      <button v-if="reachable" type="button" :aria-disabled="checking" @click="check">{{ words.check }}</button>
+      <BaseButton v-if="reachable" :unavailable="checking" @click="check">{{ words.check }}</BaseButton>
     </p>
     <p role="status" class="detail">{{ checking ? words.checking : seen }}</p>
     <p v-if="failure"><FailureNote :failure="failure" /></p>

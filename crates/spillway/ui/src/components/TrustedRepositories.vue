@@ -9,7 +9,9 @@ import { isShared, shortName } from "../model";
 import { href } from "../route";
 import { agentModeText, trustText as words } from "../strings";
 import { isIsolated } from "../trust";
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
+import StatePill from "./StatePill.vue";
 import TechnicalDetail from "./TechnicalDetail.vue";
 import TrustDialog from "./TrustDialog.vue";
 
@@ -56,7 +58,7 @@ const rows = computed(() =>
       one,
       refused,
       state: absent ? words.state.absent : one.trusted ? words.state.trusted : words.state.untrusted,
-      severity: absent ? "warning" : one.trusted ? "ok" : refused ? "danger" : "none",
+      severity: absent ? ("warning" as const) : one.trusted ? ("ok" as const) : refused ? ("danger" as const) : ("none" as const),
       effect: absent ? words.effect.absent : one.trusted ? words.effect.trusted : isolated ? words.effect.isolated : words.effect.unknown,
       mode: one.mode ? words.mode(agentModeText.name[one.mode]) : words.modeUnknown,
     };
@@ -101,22 +103,21 @@ const running = (project: string | null) =>
                 <span v-if="one.project === null" class="detail">{{ words.notThere }}</span>
                 <span v-else class="detail"><a :href="href('projects', one.project)">{{ one.project }}</a> · {{ mode }}</span>
               </th>
-              <td><span class="badge" :data-severity="severity">{{ state }}</span></td>
+              <td><StatePill :severity="severity">{{ state }}</StatePill></td>
               <td>
                 <template v-if="refused"><strong>{{ words.effect.refusedTitle }}</strong>{{ ` ${words.effect.refused}` }}</template>
                 <template v-else>{{ effect }}<template v-if="one.trusted && one.project !== null && shared">{{ ` ${words.effect.shared}` }}</template></template>
               </td>
               <td>
                 <span class="action">
-                  <button
-                    type="button"
-                    :class="{ ghost: !refused }"
+                  <BaseButton
+                    :look="refused ? undefined : 'ghost'"
                     aria-haspopup="dialog"
-                    :aria-label="(one.trusted ? words.untrustName : words.trustName)(one.repository, environment.name)"
+                    :name="(one.trusted ? words.untrustName : words.trustName)(one.repository, environment.name)"
                     @click="asked = one"
                   >
                     {{ one.trusted ? words.untrust : words.trust }}
-                  </button>
+                  </BaseButton>
                   <a v-if="refused && one.project" class="btn ghost" :href="href('projects', one.project)" :aria-label="words.changeModeName(one.project)">{{ words.changeMode }}</a>
                 </span>
               </td>

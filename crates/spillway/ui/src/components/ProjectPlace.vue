@@ -5,6 +5,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import type { DataClient } from "../data/client";
 import { orchestratorText, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import BaseButton from "./BaseButton.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -68,7 +69,7 @@ watch(current, async () => {
         :confirm="toPlace(from, orchestratorText.startDetail)"
         :action="() => client.startProject(from, project)"
       />
-      <button v-else type="button" aria-pressed="true">{{ current }}</button>
+      <BaseButton v-else aria-pressed="true">{{ current }}</BaseButton>
       <ActionButton
         v-for="to in targets"
         :key="to"
@@ -78,7 +79,7 @@ watch(current, async () => {
         :confirm="toPlace(to, orchestratorText.moveDetail)"
         :action="() => client.moveProject(project, from, to)"
       />
-      <button v-if="stopped" type="button" aria-pressed="true">{{ current }}</button>
+      <BaseButton v-if="stopped" aria-pressed="true">{{ current }}</BaseButton>
       <ActionButton
         v-else
         :label="orchestratorText.stopped"

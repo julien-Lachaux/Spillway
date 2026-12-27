@@ -19,6 +19,7 @@ import { explain, type Explained } from "../failure";
 import { managedName, shortName, type Project } from "../model";
 import { href, replace } from "../route";
 import { regroupText as words, text } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import SelectBox from "./SelectBox.vue";
 
@@ -74,7 +75,7 @@ async function apply(): Promise<void> {
 
 <template>
   <DialogRoot v-model:open="open">
-    <DialogTrigger type="button" class="ghost" :aria-label="words.changeName">{{ words.change }}</DialogTrigger>
+    <DialogTrigger as-child><BaseButton look="ghost" :name="words.changeName">{{ words.change }}</BaseButton></DialogTrigger>
     <DialogPortal>
       <DialogOverlay class="overlay" />
       <DialogContent class="dialog">
@@ -86,8 +87,8 @@ async function apply(): Promise<void> {
           <p v-if="refused" :id="`${id}-why`" class="reason">{{ refused }}</p>
           <p v-if="failure"><FailureNote :failure="failure" /></p>
           <p class="dialog-actions">
-            <DialogClose type="button">{{ text.cancel }}</DialogClose>
-            <button type="submit" class="primary" :aria-disabled="!ready" :aria-describedby="refused ? `${id}-why` : undefined">{{ words.apply }}</button>
+            <DialogClose as-child><BaseButton>{{ text.cancel }}</BaseButton></DialogClose>
+            <BaseButton type="submit" look="primary" :unavailable="!ready" :aria-describedby="refused ? `${id}-why` : undefined">{{ words.apply }}</BaseButton>
           </p>
         </form>
       </DialogContent>

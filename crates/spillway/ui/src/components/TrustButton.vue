@@ -6,6 +6,7 @@ import type { DataClient } from "../data/client";
 import type { TrustedRepository } from "../data/types";
 import { trustText as words } from "../strings";
 import { asked, type Mode, type Place } from "../trust";
+import BaseButton from "./BaseButton.vue";
 import TrustDialog from "./TrustDialog.vue";
 
 defineProps<{ client: DataClient; place: Place; mode: Mode; tone: "primary" | "ghost" }>();
@@ -18,15 +19,14 @@ const open = shallowRef<{ environment: Place["environment"]; repository: Trusted
 </script>
 
 <template>
-  <button
-    type="button"
-    :class="tone"
+  <BaseButton
+    :look="tone"
     aria-haspopup="dialog"
-    :aria-label="words.trustName(asked(place, mode).repository, place.environment.name)"
+    :name="words.trustName(asked(place, mode).repository, place.environment.name)"
     @click="open = { environment: place.environment, repository: asked(place, mode) }"
   >
     {{ words.trust }}
-  </button>
+  </BaseButton>
   <TrustDialog
     v-if="open"
     :client="client"

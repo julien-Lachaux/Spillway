@@ -3,6 +3,7 @@
 import { computed, reactive, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
+import BaseButton from "../components/BaseButton.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
 import type { DataClient } from "../data/client";
 import type { GroupSaved, GroupValue, KnownGroup } from "../data/types";
@@ -147,7 +148,7 @@ async function submit(): Promise<void> {
     <p :id="`${id}-context-hint`" class="detail">{{ groupText.contextHint }}</p>
     <p :id="`${id}-context-error`" role="status" class="reason">{{ wrongContext ? groupText.contextFormat : "" }}</p>
 
-    <p><button type="submit" class="primary" :aria-disabled="busy || taken || wrongContext || undecided">{{ made === null ? groupText.submitNew : groupText.submit }}</button></p>
+    <p><BaseButton type="submit" look="primary" :unavailable="busy || taken || wrongContext || undecided">{{ made === null ? groupText.submitNew : groupText.submit }}</BaseButton></p>
     <p role="status" class="detail">{{ busy ? groupText.saving : "" }}</p>
     <div v-if="failure" role="alert" class="reason">
       <p>{{ failure.text }} <TechnicalDetail v-if="failure.detail" :words="failure.detail" /></p>

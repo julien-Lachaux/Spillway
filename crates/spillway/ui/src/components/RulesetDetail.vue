@@ -10,8 +10,10 @@ import { shortTime } from "../format";
 import type { RepositoryReading } from "../repository";
 import { difference, needsFix, severityOf, shownPoints, summary, type ShownState } from "../rulesets";
 import { rulesetState, rulesetText as words } from "../strings";
+import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import RulesetIcon from "./RulesetIcon.vue";
+import StatePill from "./StatePill.vue";
 import StateSign from "./StateSign.vue";
 
 const props = defineProps<{ client: DataClient; repository: string; rule: Ruleset; reader: RepositoryReading }>();
@@ -84,7 +86,7 @@ async function open(): Promise<void> {
                 <td>{{ states.expected }}</td>
                 <td>{{ states.actual }}</td>
                 <td>
-                  <span v-if="states.expected === states.actual" class="badge" data-severity="ok">{{ words.same }}</span>
+                  <StatePill v-if="states.expected === states.actual" severity="ok">{{ words.same }}</StatePill>
                   <span v-else class="ruleset-state" :data-severity="severityOf[rule.state]">{{ rule.state === "extra" ? words.unexpected : rulesetState[rule.state] }}</span>
                 </td>
               </tr>
@@ -94,7 +96,7 @@ async function open(): Promise<void> {
                 <td>{{ words.value(point.field, point.actual) }}</td>
                 <td>
                   <span v-if="point.field === 'checks'" class="detail">{{ words.notCompared }}</span>
-                  <span v-else-if="point.same" class="badge" data-severity="ok">{{ words.same }}</span>
+                  <StatePill v-else-if="point.same" severity="ok">{{ words.same }}</StatePill>
                   <span v-else-if="rule.state === 'extra'" class="detail">{{ words.unexpected }}</span>
                   <span v-else class="ruleset-state" :data-severity="severityOf[rule.state]">
                     <StateSign :level="rule.state === 'gap' ? 'warning' : 'danger'" />{{ " " }}<span class="sentence">{{ Array.isArray(point.expected) && Array.isArray(point.actual) ? difference(point) : words.different }}</span>
@@ -118,11 +120,11 @@ async function open(): Promise<void> {
         <p role="status" class="detail">{{ said }}</p>
         <p class="dialog-actions">
           <span v-if="settings && !offline" class="detail">{{ words.readAt(shortTime(settings.observed_at)) }}</span>
-          <button type="button" @click="emit('close')">{{ words.close }}</button>
-          <button v-if="toFix || offline" type="button" :aria-disabled="reading" @click="again">{{ words.again }}</button>
-          <button v-if="!offline" type="button" :class="{ primary: toFix }" :aria-disabled="opening" @click="open">
+          <BaseButton @click="emit('close')">{{ words.close }}</BaseButton>
+          <BaseButton v-if="toFix || offline" :unavailable="reading" @click="again">{{ words.again }}</BaseButton>
+          <BaseButton v-if="!offline" :look="toFix ? 'primary' : undefined" :unavailable="opening" @click="open">
             {{ rule.id === null ? words.save : words.open }}<span aria-hidden="true"> ↗</span>
-          </button>
+          </BaseButton>
         </p>
       </DialogContent>
     </DialogPortal>

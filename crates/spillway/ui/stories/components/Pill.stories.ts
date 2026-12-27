@@ -1,13 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
 
 import RolePills from "../../src/components/RolePills.vue";
+import StatePill from "../../src/components/StatePill.vue";
 import StateSign from "../../src/components/StateSign.vue";
 import StatusBadge from "../../src/components/StatusBadge.vue";
 import { fixed } from "../story";
 
 const meta: Meta = {
   title: "Composants basiques/Pill",
-  tags: ["stable", "v1.0.0"],
+  tags: ["stable", "v1.1.0"],
   parameters: fixed,
 };
 export default meta;
@@ -23,14 +24,15 @@ export const Status: StoryObj = {
 /** Every sign a pill can have, all of one size. */
 export const Signs: StoryObj = {
   render: () => ({
+    components: { StatePill },
     template: `
-      <p><span class="badge" data-state="running">Démarré</span></p>
-      <p><span class="badge" data-state="starting">Démarrage</span></p>
-      <p><span class="badge" data-task="waiting">En attente</span></p>
-      <p><span class="badge" data-state="stopped">Arrêté</span></p>
-      <p><span class="badge" data-state="removing">Suppression</span></p>
-      <p><span class="badge" data-severity="warning">À vérifier</span></p>
-      <p><span class="badge" data-severity="danger">En échec</span></p>`,
+      <p><StatePill state="running">Démarré</StatePill></p>
+      <p><StatePill state="starting">Démarrage</StatePill></p>
+      <p><StatePill task="waiting">En attente</StatePill></p>
+      <p><StatePill state="stopped">Arrêté</StatePill></p>
+      <p><StatePill state="removing">Suppression</StatePill></p>
+      <p><StatePill severity="warning">À vérifier</StatePill></p>
+      <p><StatePill severity="danger">En échec</StatePill></p>`,
   }),
 };
 

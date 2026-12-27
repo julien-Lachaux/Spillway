@@ -5,6 +5,19 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.2.0
+
+Buttons, pills and switches are Vue components that every screen uses, not classes to copy.
+
+- Button 1.1.0: `BaseButton` is every button; the reason of a button that is not available stands apart from it.
+- Pill 1.1.0: `StatePill` is every pill.
+- Switch 1.0.0: first version.
+- Toast 1.0.1: its buttons and its pills are those of the design system, drawn as before.
+- Table 1.0.1: its buttons and its pills are those of the design system, drawn as before.
+- Steps 1.0.2: its buttons and its pills are those of the design system, drawn as before.
+- Dialog 1.0.1: its buttons and its pills are those of the design system, drawn as before.
+- HelpPanel 1.0.2: its buttons and its pills are those of the design system, drawn as before.
+
 ## 1.1.1
 
 The help of the documentation opens beside a guided step. No token changes.

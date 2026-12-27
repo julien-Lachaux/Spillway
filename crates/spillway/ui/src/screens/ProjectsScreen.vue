@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import PageHeader from "../components/PageHeader.vue";
 import PausedBriefs from "../components/PausedBriefs.vue";
+import StatePill from "../components/StatePill.vue";
 import UnfinishedDeployments from "../components/UnfinishedDeployments.vue";
 import { computed } from "vue";
 
@@ -59,7 +60,7 @@ const withoutCommand = (project: Project) =>
               <a :href="href('environments', environment.name)">{{ environment.name }}</a>
               <span v-if="environment.status !== 'ok'" class="detail stale">{{ text.stale }}</span>
             </span>
-            <span v-if="revoked(project)" class="badge" data-severity="warning">{{ listText.revokedOn(revoked(project)) }}</span>
+            <StatePill v-if="revoked(project)" severity="warning">{{ listText.revokedOn(revoked(project)) }}</StatePill>
           </td>
           <td class="mono">{{ pinned(project) || text.noPin }}</td>
           <td>{{ project.workspaces.length }}</td>
