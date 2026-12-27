@@ -263,6 +263,38 @@ export function describe(issue: Issue) {
   }
 }
 
+/** What an issue asks for, which gives its colour: a failure (red), a grant or something to watch
+ * (yellow), a review or a publication of code (blue), commands to approve (pink). Never green, and never
+ * from the words of an agent: only from the type of the issue and the severity the core gives it. */
+export type Tone = "failure" | "grant" | "review" | "command";
+export function toneOf(issue: Issue): Tone {
+  switch (issue.type) {
+    case "commands":
+      return "command";
+    case "task-review":
+    case "task-publish":
+    case "task-decide":
+      return "review";
+    case "task-approval":
+      return "grant";
+    case "status":
+      return issue.status === "unconfirmed" ? "grant" : "failure";
+    case "check":
+    case "task-failed":
+    case "workspace-failed":
+      return "failure";
+    case "limit":
+    case "cpu":
+    case "memory":
+    case "workspace-containers":
+    case "warning":
+    case "update":
+    case "key-revoked":
+    case "github-rules":
+      return issue.severity === "danger" ? "failure" : "grant";
+  }
+}
+
 /** Where the one button of an issue leads on the overview, named after what it shows. */
 export function issueTarget(issue: Issue): { label: string; href: string } | null {
   const name = issue.environment;

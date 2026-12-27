@@ -23,6 +23,8 @@ interface Options {
   data?: Partial<FakeData>;
   /** What is done once the screen is shown, to reach the step to look at. */
   then?: Gesture[];
+  /** The title of the section to look at, when it is under what the window shows. */
+  at?: RegExp;
 }
 
 const WAIT = { timeout: 15_000 };
@@ -60,6 +62,7 @@ export function screen(name: string, hash: string, options: Options = {}): Story
           await userEvent.paste(gesture.value);
         }
       }
+      if (options.at) (await window.findByRole("heading", { name: options.at }, WAIT)).scrollIntoView();
     },
   };
 }

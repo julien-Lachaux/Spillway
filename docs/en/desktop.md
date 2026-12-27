@@ -31,6 +31,9 @@ checks its list of commands, its permissions, its content security policy and it
   Escape goes back.
 - A screen about an environment that does not answer, or speaks another contract, says so above
   its content, with what to do.
+- What waits for you has the colour of what it asks for, on the overview and in the notifications: red for a
+  failure, yellow for a permission to give or something to watch, blue for a review or a publication of
+  code, pink for commands to approve. A screen reader says the same in words.
 - The bell lists the latest unread notifications: what still needs you, and what has ended (failed
   runs, finished tasks, merged pull requests, updates). "Notifications" lists them all, and marks each
   one read or unread. The status bar sums up each environment and the

@@ -33,6 +33,9 @@ sa version.
   « Annuler » ou Échap revient en arrière.
 - Un écran sur un environnement qui ne répond pas, ou qui parle un autre contrat, le dit au-dessus de son
   contenu, avec ce qu'il faut faire.
+- Ce qui vous attend a la couleur de ce qui vous est demandé, sur l'aperçu et dans les notifications : rouge
+  pour un échec, jaune pour une autorisation à donner ou un point à surveiller, bleu pour une relecture ou une
+  publication de code, rose pour des commandes à approuver. Un lecteur d'écran le dit aussi en mots.
 - La cloche liste les dernières notifications non lues : ce qui vous attend encore, et ce qui est terminé
   (runs en échec, tâches finies, pull requests fusionnées, mises à jour). « Notifications » les liste toutes,
   et marque chacune comme lue ou non lue. La barre d'état résume chaque environnement et les tâches, et finit
@@ -333,4 +336,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 4ebf4771b875f972c7471fd0c6c7d94e88af86bf -->
+<!-- translates: eb88bc4eea212eebde63459bc6386c69ce63c99e -->
