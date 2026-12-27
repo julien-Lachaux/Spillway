@@ -17,7 +17,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 101] = [
+pub const COMMANDS: [&str; 103] = [
     "list_environments",
     "attention",
     "notices",
@@ -116,6 +116,8 @@ pub const COMMANDS: [&str; 101] = [
     "approvals",
     "approve",
     "task_lower_level",
+    "trusted_repositories",
+    "trust_change",
     "groups",
     "group_save",
     "group_sync",
@@ -235,6 +237,15 @@ struct Enable {
 #[serde(deny_unknown_fields)]
 struct Approve {
     commands: Vec<Chosen>,
+    passphrase: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Trust {
+    environment: String,
+    repository: String,
+    trusted: bool,
     passphrase: Option<String>,
 }
 
@@ -764,6 +775,10 @@ impl<F: Fleet> App<F> {
                 let a: Approve = arguments(args)?;
                 result(self.approve(&a.commands, a.passphrase))
             }
+            "trust_change" => {
+                let a: Trust = arguments(args)?;
+                result(self.trust_change(&a.environment, &a.repository, a.trusted, a.passphrase))
+            }
             "project_agents" => {
                 let a: Cloned = arguments(args)?;
                 result(self.project_agents(&a.environment, &a.project))
@@ -789,14 +804,20 @@ impl<F: Fleet> App<F> {
                 let a: Probed = arguments(args)?;
                 result(self.route_probe(&a.environment, &a.host))
             }
-            "check_environment" | "environment_remove" | "identity_status" | "list_runs"
-            | "list_worktrees" | "list_routes" => {
+            "check_environment"
+            | "environment_remove"
+            | "identity_status"
+            | "list_runs"
+            | "list_worktrees"
+            | "list_routes"
+            | "trusted_repositories" => {
                 let Environment { environment } = arguments(args)?;
                 match command {
                     "check_environment" => result(self.check_environment(&environment)),
                     "environment_remove" => result(self.environment_remove(&environment)),
                     "identity_status" => result(self.identity_status(&environment)),
                     "list_runs" => result(self.list_runs(&environment)),
+                    "trusted_repositories" => result(self.trusted_repositories(&environment)),
                     "list_worktrees" => result(self.list_worktrees(&environment)),
                     _ => result(self.list_routes(&environment)),
                 }

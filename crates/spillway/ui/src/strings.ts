@@ -2121,6 +2121,69 @@ export const regroupText = {
   done: "Groupe enregistré.",
 };
 
+/** The repositories whose agents may run without isolation on an environment. */
+export const trustText = {
+  title: "Dépôts fiables",
+  about:
+    "Aucun dépôt n'est fiable par défaut. Les agents d'un dépôt fiable peuvent tourner ici en mode Standard, sans isolation : ils atteignent alors tout ce que le compte des agents atteint sur cette machine. C'est l'environnement qui décide, jamais le dépôt.",
+  localTitle: "Sur ce poste, cette liste est un rappel, pas un contrôle",
+  localDetail:
+    "Vous et les agents locaux partagez un compte : l'un d'eux pourrait modifier la liste. Sur un environnement distant, seul le compte opérateur le peut.",
+  problemTitle: "La liste ne peut pas être utilisée : aucun dépôt n'est fiable",
+  problemDetail: "Faites corriger la liste sur l'environnement. D'ici là, seuls les agents isolés y tournent.",
+  reading: "Lecture des dépôts fiables…",
+  silent: "Inconnus tant que l'environnement ne répond pas.",
+  none: "Aucun dépôt sur cet environnement.",
+  caption: (environment: string) => `Dépôts de ${environment} et confiance accordée`,
+  columns: ["Dépôt", "Confiance", "Ce que cela change", "Actions"],
+  state: { trusted: "Fiable", untrusted: "Non fiable", absent: "Fiable, mais absent" },
+  mode: (name: string) => `agents en mode ${name}`,
+  modeUnknown: "mode des agents inconnu",
+  notThere: "Aucun clone sur cet environnement",
+  effect: {
+    trusted: "Ses agents peuvent tourner sans isolation.",
+    shared: "Une tâche de niveau 5 exige quand même un sandbox ou un conteneur : cette machine est partagée.",
+    isolated: "Ses agents tournent isolés. Rien à faire.",
+    refusedTitle: "Aucun agent ne démarre ici",
+    refused: ": le mode Standard est refusé pour un dépôt non fiable.",
+    unknown: "Ses agents ne démarrent ici qu'en mode Sandbox ou Conteneur.",
+    absent: "La confiance reste après le retrait d'un dépôt. S'il est cloné ici plus tard, il sera fiable d'office.",
+  },
+  trust: "Déclarer fiable…",
+  trustName: (repository: string, environment: string) => `Déclarer fiable… ${repository} sur ${environment}`,
+  untrust: "Retirer la confiance…",
+  untrustName: (repository: string, environment: string) => `Retirer la confiance… à ${repository} sur ${environment}`,
+  changeMode: "Changer le mode des agents",
+  changeModeName: (project: string) => `Changer le mode des agents de ${project}`,
+  addTitle: (repository: string, environment: string) => `Déclarer ${repository} fiable sur ${environment} ?`,
+  addLead: "Vous dites à cet environnement que vous faites confiance à ce que ce dépôt fait exécuter à ses agents.",
+  changes: "Ce que cela change",
+  standard: (project: string, environment: string, isolated: boolean) =>
+    `Les agents de ${project} ${isolated ? "pourront tourner" : "démarreront"} en mode Standard sur ${environment}, sans isolation.`,
+  reach: (others: string[]) =>
+    `Un agent sans isolation atteint tout ce que le compte des agents atteint sur cette machine${others.length ? `, dont ${others.length > 1 ? "les dépôts" : "le dépôt"} ${others.join(", ")} et ${others.length > 1 ? "leurs clés" : "sa clé"} de déploiement` : ""}.`,
+  notTheFolder: "La confiance porte sur le dépôt, pas sur son dossier : un autre dépôt cloné sous le même nom ne sera pas fiable.",
+  topLevel: "Une tâche de niveau 5 restera refusée en mode Standard ici, parce que la machine est partagée.",
+  otherWay: "Autre possibilité, sans accorder la confiance : passer le projet en Sandbox ou en Conteneur.",
+  read: "J'ai relu ce dépôt et ce qu'il fait exécuter à ses agents.",
+  notRead: "Cochez la case pour continuer.",
+  add: "Déclarer fiable",
+  added: (repository: string, environment: string) => `${repository} est fiable sur ${environment}.`,
+  removeTitle: (repository: string, environment: string) => `Retirer la confiance à ${repository} sur ${environment} ?`,
+  removeStandard: (project: string, environment: string) =>
+    `${project} est en mode Standard : plus aucun de ses agents ne démarrera sur ${environment}. Ses prochaines tâches attendront votre décision, sans consommer d'essai.`,
+  removeUnknown: (project: string, environment: string) =>
+    `Les agents de ${project} ne démarreront plus sur ${environment} en mode Standard. Isolés, ils continuent.`,
+  removeIsolated: (project: string) => `Les agents de ${project} tournent isolés : rien ne change pour eux.`,
+  removeAbsent: "Ce dépôt n'est pas sur cet environnement : rien ne s'arrête.",
+  running: (count: number) =>
+    `${count > 1 ? `${count} sessions en cours ne sont pas arrêtées` : "La session en cours n'est pas arrêtée"} : arrêtez la tâche si vous ne faites plus confiance à ce dépôt.`,
+  remove: "Retirer la confiance",
+  removed: (repository: string, environment: string) => `Confiance retirée à ${repository} sur ${environment}.`,
+  help: (environment: string) =>
+    `Seul le compte opérateur de ${environment} peut modifier cette liste : aucun agent ne le peut. Demandée pour ce changement, puis oubliée.`,
+};
+
 export const agentModeText = {
   title: "Mode des agents",
   name: { standard: "Standard", sandbox: "Sandbox", container: "Conteneur", unknown: "Mode inconnu" },

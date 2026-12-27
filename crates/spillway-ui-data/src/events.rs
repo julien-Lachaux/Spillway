@@ -61,6 +61,13 @@ pub enum Fact {
     KeyRevoked {
         project: String,
     },
+    /// The operator changed the trusted repositories from this workstation.
+    RepositoryTrusted {
+        repository: String,
+    },
+    RepositoryUntrusted {
+        repository: String,
+    },
     OrchestratorStarted,
     OrchestratorStopped,
     ProjectAssigned {

@@ -156,6 +156,8 @@ commands! {
     approvals();
     approve(commands: Vec<Value>, passphrase: Option<String>);
     task_lower_level(orchestrator: String, task: String, level: u32);
+    trusted_repositories(environment: String);
+    trust_change(environment: String, repository: String, trusted: bool, passphrase: Option<String>);
     groups();
     group_save(name: String, description: String, context: Option<String>, create: bool);
     group_sync(environment: String, group: String, context: String);

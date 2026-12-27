@@ -53,6 +53,18 @@ test("the rules invoke their commands", async () => {
   ]);
 });
 
+test("the trusted repositories invoke their commands", async () => {
+  const invoke = vi.fn(async () => undefined);
+  const client = tauriClient(invoke);
+  await client.trustedRepositories("dev-1");
+  await client.changeTrust("dev-1", "github.com/acme/demo", true, "made up");
+  const change = { environment: "dev-1", repository: "github.com/acme/demo", trusted: true, passphrase: "made up" };
+  expect(invoke.mock.calls).toEqual([
+    ["trusted_repositories", { environment: "dev-1" }],
+    ["trust_change", change],
+  ]);
+});
+
 test("setting up invokes its commands, and reads the account alone", async () => {
   const invoke = vi.fn(async () => ({ login: "octo" }));
   const client = tauriClient(invoke);

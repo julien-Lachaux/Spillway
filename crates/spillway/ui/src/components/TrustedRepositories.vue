@@ -1,0 +1,136 @@
+<script setup lang="ts">
+// The repositories whose agents may run without isolation on an environment: the list lives there.
+import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
+
+import type { DataClient } from "../data/client";
+import type { EnvironmentSnapshot, TrackedTask, Trust, TrustedRepository } from "../data/types";
+import { explain, type Explained } from "../failure";
+import { isShared, shortName } from "../model";
+import { href } from "../route";
+import { agentModeText, trustText as words } from "../strings";
+import FailureNote from "./FailureNote.vue";
+import TechnicalDetail from "./TechnicalDetail.vue";
+import TrustDialog from "./TrustDialog.vue";
+
+const props = defineProps<{
+  client: DataClient;
+  environment: EnvironmentSnapshot & { name: string };
+  tasks: TrackedTask[];
+}>();
+
+const trust = shallowRef<Trust | null>(null);
+const failure = shallowRef<Explained | null>(null);
+const asked = ref<TrustedRepository | null>(null);
+/** The last answer wins; none once the page is left. */
+let turn = 0;
+
+async function load(): Promise<void> {
+  const mine = ++turn;
+  if (props.environment.status !== "ok") {
+    trust.value = null;
+    failure.value = null;
+    return;
+  }
+  try {
+    const answer = await props.client.trustedRepositories(props.environment.name);
+    if (mine !== turn) return;
+    trust.value = answer;
+    failure.value = null;
+  } catch (error) {
+    if (mine !== turn) return;
+    trust.value = null;
+    failure.value = explain(error);
+  }
+}
+watch(() => props.environment, load, { immediate: true });
+onUnmounted(() => turn++);
+
+const shared = computed(() => isShared(props.environment));
+const rows = computed(() =>
+  (trust.value?.repositories ?? []).map((one) => {
+    const isolated = one.mode === "sandbox" || one.mode === "container";
+    const refused = !one.trusted && one.mode === "standard";
+    const absent = one.project === null;
+    return {
+      one,
+      refused,
+      state: absent ? words.state.absent : one.trusted ? words.state.trusted : words.state.untrusted,
+      severity: absent ? "warning" : one.trusted ? "ok" : refused ? "danger" : "none",
+      effect: absent ? words.effect.absent : one.trusted ? words.effect.trusted : isolated ? words.effect.isolated : words.effect.unknown,
+      mode: one.mode ? words.mode(agentModeText.name[one.mode]) : words.modeUnknown,
+    };
+  }),
+);
+const running = (project: string | null) =>
+  props.tasks.filter(
+    ({ task }) => task.state === "running" && shortName(task.project) === shortName(project ?? "") && task.environment === props.environment.name,
+  ).length;
+</script>
+
+<template>
+  <section aria-labelledby="trusted-repositories">
+    <h2 id="trusted-repositories" tabindex="-1">{{ words.title }}</h2>
+    <p class="detail">{{ words.about }}</p>
+    <div v-if="environment.address === null" class="banner" data-severity="warning">
+      <p><strong>{{ words.localTitle }}</strong> {{ words.localDetail }}</p>
+    </div>
+    <p v-if="failure"><FailureNote :failure="failure" /></p>
+    <p v-else-if="environment.status !== 'ok'" class="detail">{{ words.silent }}</p>
+    <p v-else-if="trust === null" role="status" class="detail">{{ words.reading }}</p>
+    <template v-else>
+      <div v-if="trust.problem" class="banner" data-severity="danger">
+        <div>
+          <p><strong>{{ words.problemTitle }}</strong> {{ words.problemDetail }}</p>
+          <p><TechnicalDetail :words="trust.problem" /></p>
+        </div>
+      </div>
+      <p v-if="rows.length === 0" class="detail">{{ words.none }}</p>
+      <div v-else class="scroll" role="region" tabindex="0" :aria-label="words.caption(environment.name)">
+        <table>
+          <caption class="visually-hidden">{{ words.caption(environment.name) }}</caption>
+          <thead>
+            <tr>
+              <th v-for="column in words.columns" :key="column" scope="col">{{ column }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="{ one, refused, state, severity, effect, mode } in rows" :key="one.repository">
+              <th scope="row">
+                <code>{{ one.repository }}</code>
+                <span v-if="one.project === null" class="detail">{{ words.notThere }}</span>
+                <span v-else class="detail"><a :href="href('projects', one.project)">{{ one.project }}</a> · {{ mode }}</span>
+              </th>
+              <td><span class="badge" :data-severity="severity">{{ state }}</span></td>
+              <td>
+                <template v-if="refused"><strong>{{ words.effect.refusedTitle }}</strong>{{ ` ${words.effect.refused}` }}</template>
+                <template v-else>{{ effect }}<template v-if="one.trusted && one.project !== null && shared">{{ ` ${words.effect.shared}` }}</template></template>
+              </td>
+              <td>
+                <span class="action">
+                  <button
+                    type="button"
+                    :class="{ ghost: !refused }"
+                    aria-haspopup="dialog"
+                    :aria-label="(one.trusted ? words.untrustName : words.trustName)(one.repository, environment.name)"
+                    @click="asked = one"
+                  >
+                    {{ one.trusted ? words.untrust : words.trust }}
+                  </button>
+                  <a v-if="refused && one.project" class="btn ghost" :href="href('projects', one.project)" :aria-label="words.changeModeName(one.project)">{{ words.changeMode }}</a>
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+    <TrustDialog
+      v-if="asked"
+      :client="client"
+      :environment="environment"
+      :repository="asked"
+      :running="running(asked.project)"
+      @close="asked = null"
+    />
+  </section>
+</template>

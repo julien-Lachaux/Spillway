@@ -32,6 +32,21 @@ avoir [`spillway-env`](../install.md).
 
 Un environnement peut en avoir plusieurs. **Modifier les rôles**, sur la page d'un environnement, les remplace.
 
+## Déclarer un dépôt fiable
+
+Aucun dépôt n'est fiable au départ : ses agents ne tournent sur une machine qu'en mode Sandbox ou Conteneur.
+**Dépôts fiables**, sur la page d'un environnement, donne les dépôts qui s'y trouvent et ce qui en découle
+pour les agents de chacun.
+
+- **Déclarer fiable…** laisse les agents d'un dépôt y tourner sans isolation. Ils atteignent alors tout ce
+  que le compte des agents atteint sur cette machine. Relisez d'abord le dépôt, et ce qu'il fait exécuter à
+  ses agents.
+- **Retirer la confiance…** revient en arrière. Les sessions en cours ne sont pas arrêtées.
+
+Sur un serveur, les deux demandent la phrase secrète de la
+[clé opérateur](../desktop.md#approuver-des-commandes). Sur ce poste, vous partagez votre compte avec les
+agents : la liste est un rappel, pas un contrôle. Chaque changement est inscrit au journal de cette application.
+
 ## Limites et alertes
 
 - **Configuration > Limites** fixe combien d'ateliers un environnement porte à la fois, et combien de
@@ -51,4 +66,4 @@ propose aucune action tant que la machine ne répond pas. Voir le
 **Retirer l'environnement** la fait oublier par ce poste. Rien n'est effacé sur la machine.
 
 Les commandes sont dans [environnements et ateliers](../environments.md).
-<!-- translates: 03b049da1c07181f4c6683fb6af75e16b9ea0e32 -->
+<!-- translates: 8edd539eaf56e06976ce366f7f4e7163ae8ed1c6 -->

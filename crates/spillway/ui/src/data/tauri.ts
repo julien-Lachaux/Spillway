@@ -111,6 +111,9 @@ export function tauriClient(invoke: Invoke): DataClient {
         .pull_request,
     lowerTaskLevel: (orchestrator, task, level) =>
       call("task_lower_level", { orchestrator, task, level }),
+    trustedRepositories: (environment) => call("trusted_repositories", { environment }),
+    changeTrust: (environment, repository, trusted, passphrase) =>
+      call("trust_change", { environment, repository, trusted, passphrase }),
     groups: () => call("groups"),
     saveGroup: (values) => call("group_save", { ...values }),
     syncGroup: (environment, group, context) => call("group_sync", { environment, group, context }),

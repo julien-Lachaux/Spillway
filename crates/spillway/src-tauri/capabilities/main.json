@@ -103,6 +103,8 @@
     "allow-approvals",
     "allow-approve",
     "allow-task-lower-level",
+    "allow-trusted-repositories",
+    "allow-trust-change",
     "allow-groups",
     "allow-group-save",
     "allow-group-sync",
