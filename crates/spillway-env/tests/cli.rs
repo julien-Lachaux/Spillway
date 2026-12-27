@@ -607,7 +607,7 @@ fn a_standard_project_fails_the_isolation_check_until_it_is_trusted() {
     let report = with("");
     assert_eq!(failed(&report), ["isolation"]);
     let message = isolation(&report);
-    assert!(message.contains("SPILLWAY_TRUSTED_REPOS"), "{message}");
+    assert!(message.contains("trust add"), "{message}");
     assert!(message.contains("github.com/acme/demo"), "{message}");
 
     let report = with("SPILLWAY_TRUSTED_REPOS=github.com/acme/demo,github.com/acme/later");

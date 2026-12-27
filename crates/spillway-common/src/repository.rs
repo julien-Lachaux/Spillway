@@ -68,8 +68,8 @@ impl IsolationRequired {
         match self {
             Self::Always => format!(
                 "{project} is not trusted on this environment: its agents must run in a sandbox or \
-                 a container. To go on, {isolate}. If you trust its code, the operator can add the \
-                 repository to SPILLWAY_TRUSTED_REPOS in the settings of the environment instead"
+                 a container. To go on, {isolate}. If you trust its code, the operator can \
+                 declare the repository trusted there instead (`spillway-env trust add`)"
             ),
             _ => format!(
                 "{project} has a task at the level the operator validates, on an environment that \
@@ -106,6 +106,29 @@ pub struct Repository {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepositoryList {
     pub repositories: Vec<Repository>,
+}
+
+/// Where the list of trusted repositories is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrustSource {
+    /// `SPILLWAY_TRUSTED_REPOS`, in the settings of the environment.
+    Settings,
+    /// The folder of the operator account.
+    Operator,
+}
+
+/// `trust.list`, and the list after `trust.add` and `trust.remove`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrustedRepositories {
+    /// `<host of the forge>/<owner>/<repo>`, as written: case is ignored.
+    pub repositories: Vec<String>,
+    pub source: TrustSource,
+    /// Whether the agents of a trusted repository must still be isolated for a task at the top
+    /// level. `None` under the operator account, which cannot look at the projects.
+    pub shared: Option<bool>,
+    /// Why the list cannot be used: nothing is trusted then.
+    pub problem: Option<String>,
 }
 
 /// `repo.prepare`: what to register on the forge.

@@ -61,10 +61,14 @@ installer ([états](environments.md#commandes)).
 
 **Quand la nouvelle version est la première qui demande des dépôts fiables**, suivez cet ordre :
 
-1. Sur chaque environnement, mettez dans [`SPILLWAY_TRUSTED_REPOS`](spillway-env.md#agents) les dépôts dont les
+1. Sur chaque environnement, mettez dans [`SPILLWAY_TRUSTED_REPOS`](spillway-env.md#réglages) les dépôts dont les
    agents peuvent tourner en mode `standard`. Une version plus ancienne l'ignore.
+   Sur un environnement distant, ces dépôts restent fiables quand le compte opérateur reprend
+   [la liste](spillway-env.md#dépôts-fiables).
 2. Mettez à jour `spillway-env` sur chaque environnement.
 3. Mettez à jour l'orchestrateur.
+
+Ensuite, modifiez la liste avec `spillway-env trust add|remove`, pas dans les réglages.
 
 Dans un autre ordre, les agents des projets en mode `standard` s'arrêtent jusqu'à ce que ce soit fait.
 
@@ -117,4 +121,4 @@ si un binaire ne répond pas. Il n'installe rien tant que la clé publique des r
 [les demandes et le service de mise à jour](spillway-env.md#demandes-et-service-de-mise-à-jour).
 
 Pour la CI d'un projet, voir [spillway-project](spillway-project.md#ci).
-<!-- translates: 26e853584485b9395096d6748342d37d26271f1f -->
+<!-- translates: 370cd116f9d2782ecb910d05dca72a22e3ef2078 -->

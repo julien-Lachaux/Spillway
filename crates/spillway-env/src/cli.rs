@@ -53,6 +53,10 @@ Commands:
                       delete the clone, its worktrees, key and SSH alias
   repo move <project> <group>|--root
                       move a project into a group, or back to the root
+  trust list          repositories whose agents may run without isolation here
+  trust add|remove <github.com/owner/repo>
+                      change that list: under the operator account on a remote
+                      environment, --actor operator on a local one
   group list          groups of projects and their shared context
   group set <name> --description <text> --context <url>|--no-context
                       create a group, or replace what it says
@@ -276,6 +280,7 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
         words.first(),
         Some(
             &("repo"
+                | "trust"
                 | "group"
                 | "identity"
                 | "project"
@@ -323,7 +328,7 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
                 actor: actor.unwrap_or_else(|| declared_actor(model)),
                 args: Map::new(),
             };
-            let flags = matches!(group, "repo" | "group" | "identity")
+            let flags = matches!(group, "repo" | "group" | "identity" | "trust")
                 || request.command.starts_with("environment.request-");
             if flags && crate::command::is_known(&request.command) {
                 request.args = crate::command_line::args(&request.command, rest).map_err(usage)?;

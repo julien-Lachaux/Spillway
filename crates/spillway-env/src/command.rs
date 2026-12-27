@@ -11,9 +11,9 @@ use spillway_engine::clean_text;
 use crate::machine::Machine;
 use crate::settings::{Settings, Source};
 use crate::workspaces::{self, Events};
-use crate::{engine, environment, identity, journal, local, metrics, repo, requests, runs};
+use crate::{engine, environment, identity, journal, local, metrics, repo, requests, runs, trust};
 
-const KNOWN: [&str; 25] = [
+const KNOWN: [&str; 28] = [
     "version",
     "environment.info",
     "environment.check",
@@ -39,6 +39,9 @@ const KNOWN: [&str; 25] = [
     "journal.export",
     "run.list",
     "run.output",
+    "trust.list",
+    "trust.add",
+    "trust.remove",
 ];
 
 /// In the contract, but not in this version.
@@ -102,6 +105,7 @@ pub async fn run(
         Some(("identity", _)) => {
             return identity::run(machine, &load_settings(machine), request).await
         }
+        Some(("trust", _)) => return trust::run(machine, &load_settings(machine), request),
         Some(("run", _)) => {
             return runs::run(machine, &load_settings(machine), request)
                 .map(|(json, text)| Answer::Other { json, text })

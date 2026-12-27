@@ -54,7 +54,8 @@ pub const AGENT_PIDS: &str = "SPILLWAY_AGENT_CONTAINER_PIDS";
 pub const GATEWAY_IMAGE: &str = "SPILLWAY_GATEWAY_IMAGE";
 
 /// Repositories whose agents may share the agent account, as `github.com/owner/repo`,
-/// comma-separated. Any other is untrusted.
+/// comma-separated. On a remote environment, only until the operator account keeps the list
+/// ([`crate::trust`]).
 pub const TRUSTED_REPOS: &str = "SPILLWAY_TRUSTED_REPOS";
 
 /// CPUs and memory of all the containers of an isolated workspace together.
@@ -321,14 +322,8 @@ impl Settings {
         self.roles().is_none_or(|roles| roles.contains(&role))
     }
 
-    /// Whether the operator trusts the repository, given by its [`identity`]. It is the repository
-    /// that is trusted, not a folder: another one cloned under the same name is not. A list that
-    /// cannot be read trusts nothing, and so does a clone whose repository cannot be told.
-    pub fn trusts(&self, repository: Option<&str>) -> bool {
-        repository.is_some_and(|repo| self.trusted().iter().any(|t| t.eq_ignore_ascii_case(repo)))
-    }
-
-    /// The repositories of the list, as written; none when it cannot be read.
+    /// The repositories of [`TRUSTED_REPOS`], as written; none when its value is refused. What is
+    /// trusted here is [`crate::trust::Trusted`].
     pub fn trusted(&self) -> Vec<&str> {
         self.get(TRUSTED_REPOS)
             .map_or_else(Vec::new, |list| names(list).collect())
@@ -524,7 +519,7 @@ fn parse_auto_update(value: &str) -> Option<AutoUpdate> {
 }
 
 /// `github.com/owner/repo`: what [`identity`] gives, in any case.
-fn is_repository(text: &str) -> bool {
+pub fn is_repository(text: &str) -> bool {
     identity(&format!("https://{text}")).is_some_and(|id| id == text.to_ascii_lowercase())
 }
 

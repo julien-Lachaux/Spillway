@@ -8,8 +8,8 @@ sur un environnement distant). Il ne pose jamais de question. Les résultats von
 Implémentés aujourd'hui : `version`, `environment info|check|stats|history`,
 [`metrics collect|install`](#historique-du-cpu-et-de-la-mémoire), [`journal export`](#journal-des-tentatives),
 [`run list|output`](#runs-dun-runner), les commandes [`repo`](#dépôts-et-clés-de-déploiement),
-[`group`](#groupes-et-contexte-partagé) et [`identity`](#identité-git), `workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove` et
-[`project approve`](#approbation-des-commandes-du-projet), et
+[`group`](#groupes-et-contexte-partagé) et [`identity`](#identité-git), `workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove`,
+[`trust list|add|remove`](#dépôts-fiables), [`project approve`](#approbation-des-commandes-du-projet), et
 `environment request-limit|request-update|request-roles|request-runner`
 ([demandes](#demandes-et-service-de-mise-à-jour)), [`install`](install.md) et `self-update`.
 Sur un [environnement local](#environnement-local) : `setup`, et les demandes sont appliquées aussitôt.
@@ -27,7 +27,8 @@ spillway-env environment info [--json] [--actor <actor>]
 
 La sortie est du texte simple ; `--json` affiche la ligne de résultat décrite plus bas. `<actor>` est `operator`,
 `orchestrator` ou `provider/model@version` ; sans l'option, c'est `$SPILLWAY_MODEL`, sinon `unknown`. Il est déclaré, pas
-vérifié : sur un environnement distant, [`project approve`](#approbation-des-commandes-du-projet) regarde le compte à la place.
+vérifié : sur un environnement distant, [`project approve`](#approbation-des-commandes-du-projet) et
+[`trust add|remove`](#dépôts-fiables) regardent le compte à la place.
 
 ## Environnement local
 
@@ -331,9 +332,8 @@ projets `standard` côtoient des projets isolés : un agent du compte partagé p
 
 **Quand l'isolation est exigée.** `agent start` répond `not_permitted` pour un agent `standard` :
 
-- d'un dépôt auquel l'opérateur ne fait pas confiance. **Aucun n'est fiable par défaut** : ajoutez ceux qui le sont à
-  `SPILLWAY_TRUSTED_REPOS` dans les réglages de l'environnement, sous la forme `github.com/acme/demo-site`, séparés par des
-  virgules. L'origine du clone dit de quel dépôt il s'agit. Avec une liste invalide, aucun dépôt n'est fiable ;
+- d'un dépôt auquel l'opérateur ne fait pas confiance. **Aucun n'est fiable par défaut** : déclarez ceux qui le sont avec
+  [`trust add`](#dépôts-fiables). L'origine du clone dit de quel dépôt il s'agit ;
 - d'une tâche au niveau le plus haut de la matrice (`--top-level`, que passe l'orchestrateur), quand l'environnement est
   partagé : un poste, plusieurs projets, ou d'autres rôles que `dev` seul. Déclarez `SPILLWAY_ROLES=dev` sur un
   environnement qui ne sert qu'un projet.
@@ -388,6 +388,42 @@ sont gardés), telles quelles : **non fiables**.
 
 `provider check` donne par fournisseur `configured` (son programme est là) et `responds` (`null` sauf avec `--test`, qui lance sa
 commande `test` ; avec `--provider`, seulement celle de ce fournisseur), avec son `quota` et sa `note` quand le fichier les a.
+
+### Dépôts fiables
+
+Les agents d'un dépôt fiable peuvent tourner en mode `standard`, sans isolation : ils atteignent alors tout ce que le compte des
+agents atteint sur cet environnement, y compris les autres dépôts et leurs clés de déploiement.
+
+```bash
+ssh dev spillway-env trust list                                          # any account
+ssh dev-operator spillway-env trust add github.com/acme/demo-site        # the operator account
+ssh dev-operator spillway-env trust remove github.com/acme/demo-site
+```
+
+Un dépôt s'écrit `github.com/owner/repo`, un seul à la fois, sans joker ; la casse est ignorée. Il peut être déclaré fiable avant
+d'être cloné, et le reste après `repo remove` : retirez aussi sa confiance. Retirer la confiance n'arrête aucune session en cours.
+
+**Sur un environnement distant, la liste appartient au compte opérateur**, comme les
+[approbations](#approbation-des-commandes-du-projet) : `/var/lib/spillway/operator/trusted-repos.json`, lue sous les mêmes
+conditions. `trust add` et `trust remove` répondent `not_permitted` à tout autre compte, quoi que dise `--actor`. Avec une liste
+illisible, ou qu'un autre compte aurait pu écrire, aucun dépôt n'est fiable, et la vérification `isolation` dit pourquoi.
+
+Tant que le compte opérateur n'a pas modifié la liste une première fois, c'est `SPILLWAY_TRUSTED_REPOS`, dans les réglages de
+root, qui en tient lieu : `github.com/owner/repo`, séparés par des virgules. Cette première modification garde les dépôts du
+réglage. **Ensuite, le réglage n'est plus lu**, et la vérification `isolation` demande de le retirer.
+
+**Sur un environnement local, la liste est ce réglage**, qu'écrit `trust add|remove --actor operator`. Vous et les agents y partagez
+un compte : la liste est un rappel, pas un contrôle.
+
+Arguments RPC de `trust.add` et `trust.remove` : `repository`. Les trois commandes répondent :
+
+```json
+{"repositories":["github.com/acme/demo-site"],"source":"operator","shared":true,"problem":null}
+```
+
+`source` vaut `operator`, ou `settings` pour `SPILLWAY_TRUSTED_REPOS`. `shared` dit si une tâche au niveau le plus haut exige quand
+même une isolation pour ces dépôts ; il vaut `null` sous le compte opérateur, qui ne peut pas regarder les projets. `problem` dit
+pourquoi la liste ne peut pas servir.
 
 ### Agents en conteneur
 
@@ -792,6 +828,7 @@ aucune commande ne le lit ni ne le collecte.
 | `repo.remove` / `repo.move` | `project`, `force` / `project`, `group` |
 | `group.set`, `group.sync` | `name` |
 | `project.approve` | `project`, `workspace` |
+| `trust.add`, `trust.remove` | `repository` |
 | `environment.request-*` | `max_workspaces`, `max_runs`, `version`, `roles`, `runner` |
 | `setup` / `install` | `name`, `port`, `runner` / `version`, `roles` |
 | `metrics.install`, `self-update` | aucun ; un `self-update` qui n'a rien à faire n'est pas noté |
@@ -931,7 +968,7 @@ l'appelant ne les remplacent pas.
 | `SPILLWAY_ROOT` | `~/spillway` | dossier des projets |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | réseau partagé avec le proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | en local seulement : port du proxy, dans les URL |
-| `SPILLWAY_TRUSTED_REPOS` | aucun | dépôts dont les agents peuvent tourner en mode `standard`, sous la forme `github.com/owner/repo`, séparés par des virgules ([quand l'isolation est exigée](#agents)) |
+| `SPILLWAY_TRUSTED_REPOS` | aucun | dépôts dont les agents peuvent tourner en mode `standard`, sous la forme `github.com/owner/repo`, séparés par des virgules. Sur un environnement distant, lu seulement tant que le compte opérateur ne [tient pas la liste](#dépôts-fiables) |
 | `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limites du conteneur ou du sandbox d'un agent isolé |
 | `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | plafond de tous les conteneurs d'un atelier isolé, ensemble |
 | `SPILLWAY_GATEWAY_IMAGE` | une image `distroless/cc` | image de la passerelle des agents isolés, épinglée par empreinte ; le message d'`agent start` nomme celle par défaut |
@@ -951,4 +988,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: a51260fe01110eb19ef30037da437eedfd8bc76f -->
+<!-- translates: 6f2444930ecf1579b3163dd4872dd067abad86cf -->
