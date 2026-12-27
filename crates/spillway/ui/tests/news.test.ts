@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Fact, Issue, JournalPass, Notice } from "../src/data/types";
+import type { Level, Tone } from "../src/model";
 import { newsOf, tellFact, tellPass } from "../src/news";
 
 const ws = { slug: "demo-a", project: "demo", branch: "feat/a" };
@@ -71,6 +72,42 @@ describe("the notifications", () => {
     [{ ...base, severity: "info", type: "update-available", version: "0.2.0" }, "Mise à jour 0.2.0 disponible pour box", "#/configuration/versions"],
   ])("tells %j", (notice, title, href) => {
     expect(newsOf([], [notice])).toMatchObject([{ title, href, open: false, read: false }]);
+  });
+
+  const waits = (issue: object): Issue =>
+    ({ id: "i", since: base.at, severity: "warning", environment: "box", named: true, read: false, commands: [], rules: [], title: "T", ...issue }) as unknown as Issue;
+  it.each<[object, Tone, Level]>([
+    [{ type: "status", status: "stale", severity: "danger" }, "failure", "danger"],
+    [{ type: "status", status: "error", severity: "danger" }, "failure", "danger"],
+    [{ type: "status", status: "incompatible" }, "failure", "danger"],
+    [{ type: "status", status: "unconfirmed" }, "grant", "warning"],
+    [{ type: "task-failed", severity: "danger" }, "failure", "danger"],
+    [{ type: "workspace-failed", severity: "danger" }, "failure", "danger"],
+    [{ type: "check", check: "disk" }, "failure", "danger"],
+    [{ type: "task-approval" }, "grant", "warning"],
+    [{ type: "limit" }, "grant", "warning"],
+    [{ type: "cpu" }, "grant", "warning"],
+    [{ type: "memory" }, "grant", "warning"],
+    [{ type: "workspace-containers" }, "grant", "warning"],
+    [{ type: "warning" }, "grant", "warning"],
+    [{ type: "update" }, "grant", "warning"],
+    [{ type: "key-revoked" }, "grant", "warning"],
+    [{ type: "github-rules" }, "grant", "warning"],
+    [{ type: "github-rules", severity: "danger" }, "failure", "danger"],
+    [{ type: "task-review" }, "review", "warning"],
+    [{ type: "task-publish" }, "review", "warning"],
+    [{ type: "task-decide" }, "review", "warning"],
+    [{ type: "commands" }, "command", "warning"],
+  ])("gives %j the colour of what it asks for", (issue, tone, level) => {
+    expect(newsOf([waits(issue)], [])).toMatchObject([{ tone, level, open: true }]);
+  });
+
+  it("never takes a colour from the words of an agent, and gives none to what has ended", () => {
+    const title = "danger: commands";
+    expect(newsOf([waits({ type: "task-review", title })], [])).toMatchObject([{ tone: "review" }]);
+    const [done] = newsOf([], [{ ...base, severity: "ok", type: "task-done", task: "t", project: "demo", title }]);
+    expect(done).toMatchObject({ level: "ok" });
+    expect(done?.tone).toBeUndefined();
   });
 
   it("puts the newest first, whatever the precision of its time, and the problems first at the same time", () => {

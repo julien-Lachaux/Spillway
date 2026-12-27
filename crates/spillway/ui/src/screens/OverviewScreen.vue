@@ -28,6 +28,7 @@ import {
   issueTarget,
   orchestratorProjects,
   workspaceLoad,
+  toneOf,
 } from "../model";
 import { href } from "../route";
 import { overviewText, text } from "../strings";
@@ -53,9 +54,9 @@ const tally = (project: (typeof projects.value)[number]) =>
     .join(" · ");
 
 const waiting = computed(() =>
-  props.issues.map((i) => ({ ...i, ...describe(i), target: issueTarget(i) })),
+  props.issues.map((i) => ({ ...i, ...describe(i), target: issueTarget(i), tone: toneOf(i) })),
 );
-const critical = computed(() => props.issues.filter((i) => i.severity === "danger").length);
+const critical = computed(() => waiting.value.filter((i) => i.tone === "failure").length);
 const load = computed(() => workspaceLoad(props.environments));
 const taskCount = (state: string) => props.tasks.items.filter((t) => t.task.state === state).length;
 /** No task was read from any orchestrator: what they do is not known to be nothing. */
@@ -208,9 +209,9 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
     <p v-if="waiting.length === 0" class="detail">{{ text.nothingToDo }}</p>
     <ul v-else class="todo">
       <li v-for="issue in waiting" :key="issue.id">
-        <span class="rail" :data-severity="issue.severity" aria-hidden="true"></span>
+        <span class="rail" :data-tone="issue.tone" aria-hidden="true"></span>
         <div>
-          <span class="visually-hidden">{{ text.severity[issue.severity] }} : </span>
+          <span class="visually-hidden">{{ text.tones[issue.tone] }} : </span>
           <strong>{{ issue.title }}</strong>
           <span class="detail">{{ issue.detail }}</span>
         </div>

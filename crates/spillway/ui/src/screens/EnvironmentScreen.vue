@@ -355,7 +355,7 @@ const shown = computed({
       <h2 id="card-checks">{{ text.cards.checks }}</h2>
       <ul v-if="environment.checks" class="checks">
         <li v-for="check in environment.checks" :key="check.id">
-          <StatePill :severity="check.ok ? 'ok' : 'warning'">{{ check.ok ? text.checkOk : text.checkFailed }}</StatePill>
+          <StatePill :severity="check.ok ? 'ok' : 'danger'">{{ check.ok ? text.checkOk : text.checkFailed }}</StatePill>
           <strong>{{ checkName[check.id] }}</strong>{{ " " }}
           <span v-if="!check.ok">{{ checkFailure[check.id] }}</span>
           <span class="detail"><code lang="en">{{ check.message }}</code></span>

@@ -2255,8 +2255,16 @@ td.worktree {
   background: var(--color-warning);
 }
 
-.rail[data-severity="danger"] {
+.rail[data-tone="failure"] {
   background: var(--color-danger);
+}
+
+.rail[data-tone="review"] {
+  background: var(--color-info);
+}
+
+.rail[data-tone="command"] {
+  background: var(--color-accent);
 }
 
 @media (forced-colors: active) {
@@ -2338,6 +2346,15 @@ a.btn.ghost:is(:hover, :focus-visible) {
 
 .glyph[data-level="danger"] {
   color: var(--color-danger);
+}
+
+/* What waits, by what it asks for: a failure and a grant have the colours above. */
+.glyph[data-tone="review"] {
+  color: var(--color-info);
+}
+
+.glyph[data-tone="command"] {
+  color: var(--color-accent);
 }
 
 /* Configuration. */

@@ -2,7 +2,7 @@
 // Titles, branches and labels come from an agent or a repository: shown as text, never as markup.
 import type { Fact, Issue, JournalPass, Notice } from "./data/types";
 import { duration } from "./format";
-import { describe, type Level } from "./model";
+import { describe, toneOf, type Level, type Tone } from "./model";
 import { href } from "./route";
 import { passReason, passResult, passState } from "./strings";
 
@@ -137,6 +137,8 @@ export interface News {
   id: string;
   at: string;
   level: Level;
+  /** What a problem that still holds asks for; what has ended has none. */
+  tone?: Tone;
   kind: string;
   title: string;
   detail: string;
@@ -218,8 +220,10 @@ export function newsOf(issues: Issue[], notices: Notice[]): News[] {
   const all: News[] = [
     ...issues.map((issue) => {
       const { title, detail, href } = describe(issue);
-      const { id, read, severity: level, since: at } = issue;
-      return { id, at, level, read, title, detail, href, kind: issueKind[issue.type], open: true };
+      const { id, read, since: at } = issue;
+      const tone = toneOf(issue);
+      const level: Level = tone === "failure" ? "danger" : "warning";
+      return { id, at, level, tone, read, title, detail, href, kind: issueKind[issue.type], open: true };
     }),
     ...notices.map((notice) => {
       const { id, at, read, severity: level } = notice;
