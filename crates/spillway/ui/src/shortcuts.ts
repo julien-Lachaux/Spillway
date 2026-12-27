@@ -15,6 +15,7 @@ export function useShortcuts(options: {
   palette: () => void;
   help: () => void;
   contextHelp: () => void;
+  sidebar: () => void;
   back: () => void;
   forward: () => void;
   refresh: () => void;
@@ -34,7 +35,9 @@ export function useShortcuts(options: {
     // Keys that write nothing: taken even from a field, and even without single-character keys.
     const plain = !event.ctrlKey && !event.metaKey && !event.shiftKey;
     const always =
-      plain && event.altKey && key === "arrowleft"
+      event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey && key === "b"
+        ? options.sidebar
+        : plain && event.altKey && key === "arrowleft"
         ? options.back
         : plain && event.altKey && key === "arrowright"
           ? options.forward
