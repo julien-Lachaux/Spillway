@@ -76,6 +76,18 @@ EOF
   [ ! -e "$SPILLWAY_ETC/tools-version" ]
 }
 
+@test "an archive with an unsafe path is refused, even at the head of a long list" {
+  mkdir "$BATS_TEST_TMPDIR/many"
+  (cd "$BATS_TEST_TMPDIR/many" && seq -f 'a-file-with-a-rather-long-name-%06g' 5000 | xargs touch)
+  touch "$BATS_TEST_TMPDIR/outside"
+  tar -cf "$ARCHIVE" -P -C "$BATS_TEST_TMPDIR/many" ../outside . -C "$BATS_TEST_TMPDIR/archive-src" scripts
+  run bash "$SU" "$ARCHIVE" --sha256 "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
+  echo "$output" | tail -n 5
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"unsafe paths"* ]]
+  [ ! -e "$SPILLWAY_BIN_INSTALL_DIR/spillway-env" ]
+}
+
 @test "installs bin without .sh, replaces migrations, installs skills as the agent, records the hash, ends with migrate status" {
   mkdir -p "$SPILLWAY_LIB_INSTALL_DIR/migrations"; touch "$SPILLWAY_LIB_INSTALL_DIR/migrations/9999-stale.sh"
   run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
