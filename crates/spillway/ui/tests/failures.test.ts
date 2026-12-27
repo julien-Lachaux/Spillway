@@ -28,6 +28,7 @@ describe("why something failed", () => {
       text: "Une autre opération est en cours. Réessayez quand elle sera finie.",
       detail: "another call runs",
       code: "busy",
+      subject: null,
     });
     expect(explain(new CommandFailure("from_later", "new words"))).toEqual({
       text: "L'action a échoué, pour une raison que cette application ne connaît pas.",
