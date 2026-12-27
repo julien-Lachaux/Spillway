@@ -1,10 +1,13 @@
 <script setup lang="ts">
-// Above every screen: where the screen sits, and the notifications.
+// The bar of the window, dragged by its empty room: the logotype, where the screen sits, and the notifications.
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka-ui";
 import { computed, ref, watch } from "vue";
 
 import { usePerform } from "../actions";
+import logotype from "../assets/logotype-on-dark.svg";
+import type { AppWindow } from "../data/window";
 import BaseButton from "./BaseButton.vue";
+import WindowControls from "./WindowControls.vue";
 import FailureNote from "./FailureNote.vue";
 import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
@@ -20,6 +23,7 @@ const SHOWN = 5;
 
 const props = defineProps<{
   client: DataClient;
+  frame: AppWindow;
   news: News[];
   /** The sidebar is hidden: what shows it again is here. */
   hidden: boolean;
@@ -74,7 +78,8 @@ async function markAll(): Promise<void> {
 </script>
 
 <template>
-  <header class="topbar">
+  <header class="topbar" data-tauri-drag-region="deep">
+    <img class="logotype" :src="logotype" alt="Spillway" />
     <BaseButton v-if="hidden" id="show-sidebar" look="ghost" class="show-sidebar" aria-controls="sidebar" aria-keyshortcuts="Control+B" @click="$emit('show')">
       {{ text.showSidebar }}
     </BaseButton>
@@ -131,5 +136,6 @@ async function markAll(): Promise<void> {
         </PopoverContent>
       </PopoverPortal>
     </PopoverRoot>
+    <WindowControls :frame="frame" />
   </header>
 </template>

@@ -98,14 +98,46 @@ test("in a small window the sections scroll and the search stays in sight", asyn
   await expect(menu.getByRole("button", { name: /^Chercher ou agir/ })).toBeInViewport({ ratio: 1 });
 });
 
-test("the logotype is above every screen, and leaves the first launch alone", async ({ page }) => {
+test("one bar moves and closes the window, on every screen and on the first launch", async ({ page }) => {
   await open(page, "#/overview");
-  const logo = page.getByRole("region", { name: "Spillway" }).locator("img");
+  const logo = page.getByRole("img", { name: "Spillway" });
   await expect(logo).toBeVisible();
   // Drawn, not only asked for: the picture is served by the view itself.
   expect(await logo.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  // Right of the menu, which reaches the top of the window.
+  const menu = (await page.locator("nav#sidebar").boundingBox())!;
+  expect(menu.y).toBe(0);
+  expect((await logo.boundingBox())!.x).toBeGreaterThanOrEqual(menu.width);
+
+  const asked = () => page.evaluate(() => document.documentElement.dataset.window);
+  const controls = page.getByRole("group", { name: "Fenêtre" });
+  await controls.getByRole("button", { name: "Réduire la fenêtre" }).press("Enter");
+  expect(await asked()).toBe("minimize");
+  await controls.getByRole("button", { name: "Agrandir la fenêtre" }).click();
+  await controls.getByRole("button", { name: "Restaurer la fenêtre" }).click();
+  expect(await asked()).toBe("restore");
+  expect(await axeViolations(page)).toEqual([]);
+
   await open(page, "#/welcome");
   await expect(logo).toHaveCount(0);
+  await controls.getByRole("button", { name: "Fermer la fenêtre" }).click();
+  expect(await asked()).toBe("close");
+  expect(await axeViolations(page)).toEqual([]);
+});
+
+test("the buttons of the window keep their place and answer under a dialog and beside the help", async ({ page }) => {
+  await open(page, "#/overview");
+  const close = page.getByRole("button", { name: "Fermer la fenêtre" });
+  const place = await close.boundingBox();
+  await page.locator("#help-button").click();
+  await expect(page.locator("#help-panel")).toBeVisible();
+  expect(await close.boundingBox()).toEqual(place);
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(place!.x + place!.width / 2, place!.y + place!.height / 2);
+  expect(await page.evaluate(() => document.documentElement.dataset.window)).toBe("close");
+  await expect(dialog).toBeVisible();
 });
 
 test("the first launch opens with the symbol and the font of the brand", async ({ page }) => {

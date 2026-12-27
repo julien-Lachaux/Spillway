@@ -52,7 +52,6 @@ import OrchestratorScreen from "./screens/OrchestratorScreen.vue";
 import TaskScreen from "./screens/TaskScreen.vue";
 import TasksScreen from "./screens/TasksScreen.vue";
 import { useShortcuts } from "./shortcuts";
-import logotype from "./assets/logotype-on-dark.svg";
 import EditGroupScreen from "./screens/EditGroupScreen.vue";
 import GroupScreen from "./screens/GroupScreen.vue";
 import GroupsScreen from "./screens/GroupsScreen.vue";
@@ -81,11 +80,13 @@ import { reread } from "./load";
 import { newsOf } from "./news";
 import { useRefresh } from "./refresh";
 import SidebarBar from "./components/SidebarBar.vue";
+import WindowControls from "./components/WindowControls.vue";
+import { fakeWindow, type AppWindow } from "./data/window";
 import SplitHandle from "./components/SplitHandle.vue";
 import { ICONS, MAX, useSidebar } from "./sidebar";
 import { useToasts } from "./toasts";
 
-const props = defineProps<{ client: DataClient }>();
+const props = withDefaults(defineProps<{ client: DataClient; frame?: AppWindow }>(), { frame: fakeWindow });
 
 const placeTitles = {
   welcome: text.welcome,
@@ -658,10 +659,13 @@ watch(route, async () => {
     :help="helped !== null"
     @help="toggleHelp"
   />
-  <template v-else>
+  <!-- The first launch has no bar of the application: this one moves and closes the window. It is
+       drawn above, and reached after the steps, which take the focus. -->
+  <header v-if="route.screen === 'welcome' && configuration && environments" class="topbar window-bar" data-tauri-drag-region="deep">
+    <WindowControls :frame="frame" />
+  </header>
+  <template v-if="!(route.screen === 'welcome' && configuration && environments)">
   <a class="skip" href="#content" @click.prevent="content?.focus()">{{ text.skip }}</a>
-  <!-- A region of its own, named once: by its label, not by the picture too. -->
-  <section class="titlebar" aria-label="Spillway"><img :src="logotype" alt="" /></section>
   <div class="shell">
     <!-- The left edge of the window, where the pointer rests to bring a hidden sidebar. -->
     <div v-if="sidebarHidden" class="edge" @pointerenter="sidebar.enterEdge" @pointerleave="sidebar.leaveEdge"></div>
@@ -718,6 +722,7 @@ watch(route, async () => {
     <div class="column">
     <TopBar
       :client="client"
+      :frame="frame"
       :news="news"
       :parent="parent"
       :read-at="readAt"
