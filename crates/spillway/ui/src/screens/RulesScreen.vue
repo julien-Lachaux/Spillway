@@ -6,7 +6,7 @@ import SelectBox from "../components/SelectBox.vue";
 import type { DataClient } from "../data/client";
 import type { Collected, Orchestrator, ProjectRules, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
-import { isEnabled, rulesOf, shortName, type Project } from "../model";
+import { isEnabled, projectNamed, rulesOf, shortName, type Project } from "../model";
 import { href, replace } from "../route";
 import { rulesText } from "../strings";
 
@@ -31,7 +31,7 @@ const names = computed(() => {
   return [...known, ...others];
 });
 const project = computed({
-  get: () => names.value.find((n) => n === props.item) ?? names.value[0] ?? "",
+  get: () => projectNamed(names.value.map((name) => ({ id: name })), props.item ?? "")?.id ?? names.value[0] ?? "",
   set: (name) => replace(href("rules", name)),
 });
 const found = computed(() => rulesOf(props.rules?.items ?? [], project.value));

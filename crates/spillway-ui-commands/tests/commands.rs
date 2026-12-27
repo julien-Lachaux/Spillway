@@ -2143,6 +2143,15 @@ fn a_project_changes_group_everywhere_or_nowhere() {
         .unwrap_err();
     assert_eq!(managed.code, "project_managed");
     assert_eq!(managed.subject.as_deref(), Some("dev-1"));
+    // In a group, the orchestrator still names it without the group.
+    let mut clone =
+        s.fleet.world().answers[&("local".to_string(), "repo.list".to_string())].clone();
+    clone["repositories"][0]["project"] = json!("shop/demo");
+    s.fleet.answer("local", "repo.list", clone);
+    let out = json!({"project": "shop/demo", "group": null});
+    assert_eq!(s.code("project_regroup", out), "project_managed");
+    cloned_on(&s.fleet, &["local"]);
+
     s.fleet.answer("dev-1", "status", json!({"projects": []}));
     let mut workspace = sample()["workspaces"][0].clone();
     workspace["project"] = json!("demo");

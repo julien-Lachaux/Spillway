@@ -57,7 +57,8 @@ la création d'un projet la cherchent, et vous guident s'il manque quelque chose
 3. **J'ai ajouté la clé, vérifier** la teste.
 
 Une clé existante n'est jamais remplacée. Avec une phrase secrète, l'application la demande une fois, au
-premier accès à GitHub, et l'oublie à sa fermeture. **Sans phrase secrète, tout programme lancé sous votre
+premier accès à GitHub qui en a besoin (une vérification, une publication, une pull request qui change la
+définition), puis reprend ce que vous aviez demandé. Elle l'oublie à sa fermeture. **Sans phrase secrète, tout programme lancé sous votre
 compte, agents compris, peut envoyer du code sur vos dépôts.**
 
 ## Permissions demandées
@@ -76,4 +77,4 @@ GitHub Apps > Configure**.
 
 Les mêmes étapes en ligne de commande sont dans
 [créer et déployer un projet](../projects.md#votre-github-app-une-fois).
-<!-- translates: 3fda9057dde804bad8a8319ce5ff3b30f6ebfaf2 -->
+<!-- translates: 3712d726c45c6dacf980819d4dcbc458903db9a4 -->
