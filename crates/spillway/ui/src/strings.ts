@@ -612,6 +612,7 @@ export const text = {
   ungrouped: "Hors groupe :",
   newTask: "Nouvelle tâche",
   noTaskTarget: "Aucun orchestrateur en marche ne gère de projet.",
+  taskTargetGone: "Le projet choisi ne peut plus recevoir de tâche : son orchestrateur ne le gère plus ou ne répond pas. Choisissez-en un autre, ou attendez.",
   targetName: (project: string, orchestrator: string) => `${project} (orchestrateur ${orchestrator})`,
   taskTitle: "Titre",
   keyColumn: "Clé de déploiement",
