@@ -605,8 +605,9 @@ allows. With one, it is asked once each time the application is opened.
   argument: `ssh-keygen -N` is used for "none" only. It is kept in the memory of the core, for one
   key, until the process ends. For `git`, which starts `ssh`, the question is answered if it comes
   from a process below the `git` that was started.
-- Any step of a deployment may answer `git_key_locked`, for one resumed after a restart: the view
-  asks for the passphrase there, then runs the step again.
+- Any step of a deployment may answer `git_key_locked`, for one resumed after a restart, and so do
+  the commands that push a change of the definition: `github_reviews_change`, the mode of the agents
+  and the brief of an existing project. The view asks for the passphrase there, then tries again.
 - No private key reaches the view, nor is it read by the core.
 
 ### Address of a new environment

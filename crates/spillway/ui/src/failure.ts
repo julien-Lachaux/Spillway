@@ -21,12 +21,14 @@ export interface Explained {
   detail: string | null;
   /** What the documentation is searched by; none for a sentence of the view. */
   code?: string | null;
+  /** What it is about, as the core names it: a file, a repository. */
+  subject?: string | null;
 }
 
 export function explain(error: unknown): Explained {
   if (error instanceof CommandFailure) {
     const known = failureText[error.code];
-    if (known) return { text: known(error.subject), detail: error.detail || null, code: error.code };
+    if (known) return { text: known(error.subject), detail: error.detail || null, code: error.code, subject: error.subject };
     return { text: text.failedUnknown, detail: error.message, code: error.code };
   }
   return { text: text.actionFailed(error instanceof Error ? error.message : String(error)), detail: null };

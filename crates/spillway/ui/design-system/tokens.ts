@@ -30,6 +30,8 @@ export interface TextStyle {
 
 /** What Spillway adds to a token, under the `spillway` key of `$extensions`. */
 export interface TokenExtension {
+  /** What it is for, in French: `$description` says it in English. */
+  fr: string;
   /** Its custom property in tokens.css, or null when no rule of the application reads it. */
   css: string | null;
   /** A shadow drawn in the colour of the element that lights up, `--glow`: pink by default. */

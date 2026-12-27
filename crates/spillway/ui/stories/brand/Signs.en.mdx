@@ -1,0 +1,19 @@
+import { Canvas, Meta } from "@storybook/addon-docs/blocks";
+import * as Specimens from "./specimens.stories";
+import * as Pill from "../components/Pill.stories";
+
+<Meta title="Brand guide/Signs and pictograms" />
+
+# Signs and pictograms
+
+## State signs
+
+The signs are round indicators of 14 px: a full disc for success, a disc with “!” for a warning, a disc with a bar for an error. The shape tells the states apart without the colour. The word is always written beside it.
+
+<Canvas of={Pill.Signs} sourceState="none" withToolbar={false} />
+
+## Pictograms
+
+Lines on a grid of 24 px, in the colour of the text they go with. A pictogram alone in a button has no frame: on hover and focus, the pictogram itself lights up.
+
+<Canvas of={Specimens.PictogramsAll} sourceState="none" withToolbar={false} />

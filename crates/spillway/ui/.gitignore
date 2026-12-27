@@ -2,3 +2,4 @@ node_modules/
 dist/
 test-results/
 e2e-shots/
+storybook-static/

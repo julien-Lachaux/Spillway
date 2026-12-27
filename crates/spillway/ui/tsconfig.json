@@ -7,6 +7,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
+    "jsx": "react-jsx",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
@@ -16,5 +17,16 @@
     "skipLibCheck": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "design-system", "tests", "e2e", "vite.config.ts", "playwright.config.ts"]
+  "include": [
+    "src",
+    "design-system",
+    ".storybook",
+    "stories",
+    "tests",
+    "e2e",
+    "e2e-storybook",
+    "vite.config.ts",
+    "playwright.config.ts",
+    "playwright.storybook.config.ts"
+  ]
 }

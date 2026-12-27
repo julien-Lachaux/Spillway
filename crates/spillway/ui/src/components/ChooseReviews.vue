@@ -9,6 +9,7 @@ import type { PullRequest, RequiredReviews } from "../data/types";
 import { explain, type Explained } from "../failure";
 import { reviewsText as words, text } from "../strings";
 import FailureNote from "./FailureNote.vue";
+import LockedKey from "./LockedKey.vue";
 import SelectBox from "./SelectBox.vue";
 
 type Kind = "code" | "security";
@@ -130,6 +131,7 @@ function leave(event: Event): void {
           </template>
           <p v-if="!reading && !failure && reviews.unread.length" class="detail">{{ words.unreadFiles(reviews.unread) }}</p>
           <p v-if="refused"><FailureNote :failure="refused" /></p>
+          <LockedKey :client="client" :failure="refused" @opened="apply" />
           <p class="dialog-actions">
             <DialogClose type="button">{{ text.cancel }}</DialogClose>
             <button type="submit" class="primary" :aria-disabled="!ready">{{ words.submit }}</button>

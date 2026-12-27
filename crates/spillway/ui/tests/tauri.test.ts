@@ -165,7 +165,7 @@ test("a refusal of the core is an error with its message and code", async () => 
     throw { code: "program_missing", message: "x is not there", subject: "x" };
   });
   const error = await missing.installProjectTool().catch((e: unknown) => e);
-  expect(explain(error)).toEqual({ text: "Il manque x sur ce poste.", detail: "x is not there", code: "program_missing" });
+  expect(explain(error)).toEqual({ text: "Il manque x sur ce poste.", detail: "x is not there", code: "program_missing", subject: "x" });
   expect(explain(new Error("boom"))).toEqual({ text: "L'action a échoué : boom", detail: null });
   const broken = tauriClient(async () => {
     throw "no such command";
