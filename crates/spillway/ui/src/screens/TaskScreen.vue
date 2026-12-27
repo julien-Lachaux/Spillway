@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
+import BaseCard from "../components/BaseCard.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, ref } from "vue";
 
@@ -99,12 +101,12 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
   </PageHeader>
 
   <PublishTask v-if="phase" :client="client" :tracked="tracked" :environments="environments" :reachable="reachable" />
-  <div v-if="task.state === 'failed'" class="banner">
+  <BaseBanner v-if="task.state === 'failed'">
     <p><strong>{{ text.taskFailedTitle }}</strong></p>
     <p v-if="task.error">{{ task.error }}</p>
-  </div>
+  </BaseBanner>
   <p v-else-if="task.error" class="reason">{{ task.error }}</p>
-  <div v-if="task.waiting_reason === 'approval'" class="banner level-box" data-severity="warning">
+  <BaseBanner v-if="task.waiting_reason === 'approval'" class="level-box" severity="warning">
     <p><strong>{{ text.level5Title }}</strong></p>
     <p>{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
     <p v-if="task.level < top">{{ levelText.movedUp(task.level, top) }}</p>
@@ -136,16 +138,16 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
         :action="() => client.lowerTaskLevel(tracked.orchestrator, task.id, top - 1)"
       />
     </div>
-  </div>
+  </BaseBanner>
   <IsolationWait v-else-if="isolation" :client="client" :tracked="tracked" :place="isolation" :top="top" />
-  <div v-else-if="task.waiting_reason && !phase" class="banner" data-severity="warning">
+  <BaseBanner v-else-if="task.waiting_reason && !phase" severity="warning">
     <p><strong>{{ taskText.waitingTitle }}</strong></p>
     <p>{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
-  </div>
-  <div v-if="task.state === 'review' && task.review && !phase" class="banner" data-severity="warning">
+  </BaseBanner>
+  <BaseBanner v-if="task.state === 'review' && task.review && !phase" severity="warning">
     <p><strong>{{ text.reviewWaitingTitle }}</strong></p>
     <p>{{ text.reviewWaiting(task.review.reviewer) }}</p>
-  </div>
+  </BaseBanner>
 
   <LevelApproval
     v-if="asking && repository"
@@ -159,12 +161,12 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
 
   <div class="columns">
     <div>
-      <section class="card" aria-labelledby="task-instructions">
+      <BaseCard aria-labelledby="task-instructions">
         <h2 id="task-instructions">{{ text.instructions }}</h2>
         <pre class="prose" tabindex="0" role="group" aria-labelledby="task-instructions">{{ task.instructions }}</pre>
-      </section>
+      </BaseCard>
 
-      <section class="card" aria-labelledby="task-progress">
+      <BaseCard aria-labelledby="task-progress">
         <div class="card-head">
           <h2 id="task-progress">{{ text.progress }}</h2>
           <span class="detail">{{ text.percent(task.progress.percent) }}</span>
@@ -178,9 +180,9 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
             <span aria-hidden="true">○</span> {{ task.progress.current }} <span class="visually-hidden">{{ text.stepCurrent }}</span>
           </li>
         </ul>
-      </section>
+      </BaseCard>
 
-      <section class="card" aria-labelledby="task-log">
+      <BaseCard aria-labelledby="task-log">
         <h2 id="task-log">{{ text.taskLog }}</h2>
         <div v-if="task.log.length" class="log" role="log" tabindex="0" aria-labelledby="task-log">
           <div v-for="(entry, index) in task.log" :key="index">
@@ -188,9 +190,9 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
           </div>
         </div>
         <p v-else class="detail">{{ text.noTaskLog }}</p>
-      </section>
+      </BaseCard>
 
-      <section class="card" aria-labelledby="task-result">
+      <BaseCard aria-labelledby="task-result">
         <h2 id="task-result">{{ text.result }}</h2>
         <template v-if="task.result">
           <dl>
@@ -211,11 +213,11 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
           </details>
         </template>
         <p v-else class="detail">{{ text.noResultYet }}</p>
-      </section>
+      </BaseCard>
     </div>
 
     <div>
-      <section class="card" aria-labelledby="task-links">
+      <BaseCard aria-labelledby="task-links">
         <h2 id="task-links">{{ text.links }}</h2>
         <dl>
           <dt>{{ text.trelloCard }}</dt>
@@ -254,9 +256,9 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
             <span v-else class="detail">{{ text.noReviewWorkspace }}</span>
           </dd>
         </dl>
-      </section>
+      </BaseCard>
 
-      <section class="card" aria-labelledby="task-review">
+      <BaseCard aria-labelledby="task-review">
         <h2 id="task-review">{{ text.review }}</h2>
         <dl v-if="task.review">
           <dt>{{ text.reviewer }}</dt>
@@ -271,9 +273,9 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
           </template>
         </dl>
         <p v-else class="detail">{{ text.notInReview }}</p>
-      </section>
+      </BaseCard>
 
-      <section class="card" aria-labelledby="task-details">
+      <BaseCard aria-labelledby="task-details">
         <h2 id="task-details">{{ text.details }}</h2>
         <dl>
           <dt>{{ text.project }}</dt>
@@ -305,9 +307,9 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
           <dt>{{ text.started }}</dt>
           <dd>{{ task.started_at ? dateTime(task.started_at) : text.notStarted }}</dd>
         </dl>
-      </section>
+      </BaseCard>
 
-      <section class="card" aria-labelledby="task-attempts">
+      <BaseCard aria-labelledby="task-attempts">
         <h2 id="task-attempts">{{ text.attempts }}</h2>
         <template v-if="task.attempts.length">
           <table>
@@ -326,7 +328,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
         </template>
         <p v-else class="detail">{{ text.noAttempt }}</p>
         <p class="detail">{{ text.attemptNote }}</p>
-      </section>
+      </BaseCard>
     </div>
   </div>
 </template>

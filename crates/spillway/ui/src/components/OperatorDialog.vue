@@ -14,6 +14,7 @@ import { nextTick, onUnmounted, ref, shallowRef, useId, useTemplateRef } from "v
 
 import { CommandFailure, explain, type Explained } from "../failure";
 import { approvalText, text } from "../strings";
+import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
 
 const props = defineProps<{
@@ -104,9 +105,9 @@ async function submit(): Promise<void> {
             />
             <p :id="`${id}-help`" class="detail">{{ help }}</p>
           </template>
-          <div v-else-if="unlock === 'agent'" class="banner" data-severity="info">
+          <BaseBanner v-else-if="unlock === 'agent'" severity="info">
             <p><strong>{{ approvalText.agentTitle }}</strong> {{ approvalText.agentDetail }}</p>
-          </div>
+          </BaseBanner>
           <p v-if="held" :id="`${id}-held`" class="detail">{{ held }}</p>
           <p v-if="failure" :id="`${id}-failure`" role="alert" class="reason">
             {{ failure.text }} <code v-if="failure.detail" lang="en">{{ failure.detail }}</code>

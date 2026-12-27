@@ -3,7 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, h, ref, type App, type Component } from "vue";
 
+import BaseBanner from "../src/components/BaseBanner.vue";
 import BaseButton from "../src/components/BaseButton.vue";
+import BaseCard from "../src/components/BaseCard.vue";
+import KpiTile from "../src/components/KpiTile.vue";
 import StatePill from "../src/components/StatePill.vue";
 import ToggleSwitch from "../src/components/ToggleSwitch.vue";
 import { axeViolations } from "./axe";
@@ -79,11 +82,38 @@ it("StatePill carries the state it is given, and no other", () => {
   expect({ ...pill.dataset }).toEqual({ run: "failed" });
 });
 
+it("BaseCard is a section named by its title, or what the page needs there", () => {
+  show(BaseCard, { "aria-label": "Rôles", class: "wide" }, "Sensei");
+  expect(screen.getByRole("region", { name: "Rôles" }).className).toBe("card wide");
+  app!.unmount();
+  show(BaseCard, { as: "div" }, "Sensei");
+  expect(screen.getByText("Sensei").tagName).toBe("DIV");
+});
+
+it("BaseBanner is an error unless told otherwise, and keeps its role", () => {
+  show(BaseBanner, { role: "alert" }, "Injoignable");
+  expect(screen.getByRole("alert").dataset.severity).toBe("danger");
+  app!.unmount();
+  show(BaseBanner, { severity: "info", split: true }, "Prête");
+  expect(screen.getByText("Prête").dataset.severity).toBe("info");
+  expect(screen.getByText("Prête").className).toBe("banner split");
+});
+
+it("KpiTile says its label before its figure, and leads somewhere only with an address", () => {
+  show(KpiTile, { label: "Ateliers" }, "sur deux environnements");
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.getByRole("listitem").textContent).toMatch(/^Ateliers.*sur deux environnements$/);
+  app!.unmount();
+  show(KpiTile, { label: "Ateliers", href: "#/workspaces" });
+  expect(screen.getByRole("link", { name: "Ateliers" }).getAttribute("href")).toBe("#/workspaces");
+});
+
 describe("the views use the components, not what they are made of", () => {
   // Where a component of the design system is made.
   const made: [string, RegExp, string[]][] = [
     ["<button>", /<button\b/, ["BaseButton", "SelectBox", "ToggleSwitch"]],
     ["a pill", /class="[^"]*\bbadge\b/, ["StatePill"]],
+    ["a card, a tile or a banner", /class="([^"]* )?(card|tile|banner)[ "]/, ["BaseCard", "KpiTile", "BaseBanner"]],
     ["a button of Reka UI without BaseButton", /<(((Alert)?Dialog|Popover)(Trigger|Close|Cancel)|AlertDialogAction)\b(?!( v-else)? as-child)/, []],
   ];
   const views = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".vue"));

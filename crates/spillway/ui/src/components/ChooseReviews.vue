@@ -8,6 +8,7 @@ import type { DataClient } from "../data/client";
 import type { PullRequest, RequiredReviews } from "../data/types";
 import { explain, type Explained } from "../failure";
 import { reviewsText as words, text } from "../strings";
+import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import LockedKey from "./LockedKey.vue";
@@ -97,22 +98,22 @@ function leave(event: Event): void {
         <DialogTitle>{{ words.dialogTitle }}</DialogTitle>
         <DialogDescription>{{ words.lead }}</DialogDescription>
         <p role="status" class="detail">{{ reading ? words.reading : "" }}</p>
-        <div v-if="failure && !reading" class="banner split" data-severity="warning">
+        <BaseBanner v-if="failure && !reading" split severity="warning">
           <div>
             <strong v-if="failure.offline">{{ words.unreadTitle }}</strong>
             <p>{{ words.unreadDetail }}</p>
             <FailureNote :failure="failure" />
           </div>
           <BaseButton @click="emit('read')">{{ words.retry }}</BaseButton>
-        </div>
+        </BaseBanner>
         <template v-else-if="!reading && eligible.length === 0">
-          <div class="banner split" data-severity="info">
+          <BaseBanner split severity="info">
             <div>
               <strong>{{ words.noneTitle }}</strong>
               <p>{{ words.noneDetail }}</p>
             </div>
             <BaseButton @click="emit('read')">{{ words.readAgain }}</BaseButton>
-          </div>
+          </BaseBanner>
           <p>{{ words.noneAdvice(reviews.defaults.code, reviews.defaults.security) }}</p>
         </template>
         <form class="form" @submit.prevent="apply">

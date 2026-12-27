@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import BaseCard from "../components/BaseCard.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
+import KpiTile from "../components/KpiTile.vue";
 import LoadGauge from "../components/LoadGauge.vue";
 import ResourceMeasures from "../components/ResourceMeasures.vue";
 import RolePills from "../components/RolePills.vue";
@@ -82,6 +84,11 @@ const runs = useLoad(async () => {
 /** No runner answered: what they run is not known to be nothing. */
 const unanswered = computed(() => !!runs.value?.missing && runs.value.missing === runs.value.of.size);
 const count = (list: Run[], state: Run["state"]) => list.filter((r) => r.state === state).length;
+const runsFigure = computed(() => {
+  if (runs.value === undefined) return text.loadingValue;
+  if (runs.value === null || unanswered.value) return text.runsUnknown;
+  return count(runs.value.all, "running") + count(runs.value.all, "waiting");
+});
 const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environment.name ?? "");
 </script>
 
@@ -93,39 +100,30 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
     </template>
   </PageHeader>
   <ul class="tiles kpis" :aria-label="text.indicators">
-    <li class="tile">
-      <span class="detail">{{ text.attention }}</span>
-      <span class="tile-value">{{ waiting.length }}</span>
+    <KpiTile :label="text.attention">
+      <template #figure>{{ waiting.length }}</template>
       <span class="detail" :class="{ critical }">{{ waiting.length ? text.critical(critical) : overviewText.nothingWaiting }}</span>
-    </li>
-    <li class="tile">
-      <a class="detail" :href="href('workspaces')">{{ text.workspacesTile }}</a>
-      <span class="tile-value">{{ load.used }} <small>/ {{ load.limit }}</small></span>
+    </KpiTile>
+    <KpiTile :label="text.workspacesTile" :href="href('workspaces')">
+      <template #figure>{{ load.used }} <small>/ {{ load.limit }}</small></template>
       <span class="detail">{{ text.devEnvironments(load.count) }}</span>
       <svg class="gauge wide" :data-full="load.used >= load.limit" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" :aria-label="text.workspacesGauge(load.used, load.limit)">
         <rect class="gauge-track" width="100" height="6" />
         <rect class="gauge-fill" :width="loadPercent" height="6" />
       </svg>
-    </li>
-    <li class="tile">
-      <a class="detail" :href="href('orchestrator')">{{ overviewText.tasksTile }}</a>
-      <span class="tile-value">{{ tasksUnknown ? text.runsUnknown : taskCount("running") }}</span>
+    </KpiTile>
+    <KpiTile :label="overviewText.tasksTile" :href="href('orchestrator')">
+      <template #figure>{{ tasksUnknown ? text.runsUnknown : taskCount("running") }}</template>
       <span v-if="!tasksUnknown" class="detail">{{ overviewText.tasksDetail(taskCount("waiting"), taskCount("review")) }}</span>
       <span v-if="tasks.missing.length" class="detail">{{ overviewText.unanswered(tasks.missing.length) }}</span>
-    </li>
-    <li class="tile">
-      <a class="detail" :href="href('runners')">{{ text.runs }}</a>
-      <template v-if="runs && unanswered">
-        <span class="tile-value">{{ text.runsUnknown }}</span>
-        <span class="detail">{{ text.runsMissing(runs.missing) }}</span>
-      </template>
-      <template v-else-if="runs">
-        <span class="tile-value">{{ count(runs.all, "running") + count(runs.all, "waiting") }}</span>
-        <span class="detail">{{ text.runsDetail(count(runs.all, "running"), count(runs.all, "waiting")) }}</span>
+    </KpiTile>
+    <KpiTile :label="text.runs" :href="href('runners')">
+      <template #figure>{{ runsFigure }}</template>
+      <template v-if="runs">
+        <span v-if="!unanswered" class="detail">{{ text.runsDetail(count(runs.all, "running"), count(runs.all, "waiting")) }}</span>
         <span v-if="runs.missing" class="detail">{{ text.runsMissing(runs.missing) }}</span>
       </template>
-      <span v-else class="tile-value">{{ runs === null ? text.runsUnknown : text.loadingValue }}</span>
-    </li>
+    </KpiTile>
   </ul>
 
   <section aria-labelledby="overview-environments">
@@ -134,7 +132,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
       <a class="btn ghost" :href="href('environments')">{{ overviewText.allEnvironments }}</a>
     </div>
     <ul class="cards">
-      <li v-for="environment in environments" :key="environmentName(environment)" class="card" :class="{ 'is-stale': environment.status === 'stale' }">
+      <BaseCard v-for="environment in environments" :key="environmentName(environment)" as="li" :class="{ 'is-stale': environment.status === 'stale' }">
         <div class="card-head">
           <div>
             <h3>
@@ -176,7 +174,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
           {{ text.lastContact }} :
           <time :datetime="environment.last_contact">{{ dateTime(environment.last_contact) }}</time>
         </p>
-      </li>
+      </BaseCard>
     </ul>
   </section>
 
@@ -188,7 +186,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
     <p v-if="orchestrators === null" class="reason">{{ text.unknown }}</p>
     <p v-else-if="projects.length === 0" class="detail">{{ text.noOrchestrator }}</p>
     <ul v-else class="cards">
-      <li v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" class="card">
+      <BaseCard v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" as="li">
         <div class="card-head">
           <h3><a :href="href('projects', project.name)">{{ project.name }}</a></h3>
           <StatePill :state="project.state === 'running' ? 'running' : 'stopped'">
@@ -200,7 +198,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
         </p>
         <p v-if="tally(project)">{{ tally(project) }}</p>
         <p v-else class="detail">{{ text.noProjectTask }}</p>
-      </li>
+      </BaseCard>
     </ul>
     <p v-if="tasks.missing.length" class="reason">{{ text.missing(tasks.missing.join(", ")) }}</p>
   </section>

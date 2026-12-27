@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import BaseBanner from "../components/BaseBanner.vue";
+import BaseCard from "../components/BaseCard.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 
@@ -102,18 +104,18 @@ const lines = computed(() =>
     </template>
   </PageHeader>
   <p v-if="environment.status === 'error' || environment.status === 'unconfirmed'" class="reason">{{ environmentReason(environment) }}</p>
-  <div v-if="waiting.length" class="banner split" data-severity="warning">
+  <BaseBanner v-if="waiting.length" split severity="warning">
     <p><strong>{{ approvalText.waitingTitle(waiting.join(", ")) }}</strong> {{ approvalText.waitingDetail }}</p>
     <a class="btn" :href="href('approvals')">{{ approvalText.review }}</a>
-  </div>
-  <div v-if="workspace.state === 'failed'" class="banner">
+  </BaseBanner>
+  <BaseBanner v-if="workspace.state === 'failed'">
     <p><strong>{{ text.failedTitle }}</strong></p>
     <template v-if="workspace.error">
       <p>{{ workspaceReason(workspace.error.code) }}</p>
       <p><TechnicalDetail :words="workspace.error.message" /></p>
     </template>
     <p class="detail">{{ text.failedWhatNext }}</p>
-  </div>
+  </BaseBanner>
   <template v-else-if="workspace.error">
     <p class="reason">{{ workspaceReason(workspace.error.code) }}</p>
     <p><TechnicalDetail :words="workspace.error.message" /></p>
@@ -125,7 +127,7 @@ const lines = computed(() =>
     <TabsTrigger value="logs">{{ text.logs }}</TabsTrigger>
   </TabsList>
   <TabsContent value="information">
-  <div class="card kv">
+  <BaseCard as="div" class="kv">
     <dl>
       <dt>{{ text.project }}</dt>
       <dd><a :href="href('projects', workspace.project)">{{ workspace.project }}</a></dd>
@@ -165,7 +167,7 @@ const lines = computed(() =>
         <template v-else>{{ text.noLinkedTask }}</template>
       </dd>
     </dl>
-  </div>
+  </BaseCard>
 
   <section aria-labelledby="workspace-containers">
     <h2 id="workspace-containers">{{ text.containersTitle }}</h2>

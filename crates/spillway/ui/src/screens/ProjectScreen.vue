@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
+import BaseCard from "../components/BaseCard.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, useTemplateRef } from "vue";
 
@@ -112,7 +114,7 @@ const rows = computed(() =>
     </template>
   </PageHeader>
   <DefinitionNote v-for="repository in onGithub" :key="repository" :client="client" :repository="repository" />
-  <div v-if="refused.length" class="banner" data-severity="danger">
+  <BaseBanner v-if="refused.length" severity="danger">
     <p>
       <strong>{{ trustText.place.refusedTitle(refused.map((p) => p.environment.name)) }}</strong>
       {{ trustText.place.refusedDetail(distinct(refused.map((p) => identityOf(p.repository)))) }}
@@ -121,11 +123,11 @@ const rows = computed(() =>
       <TrustButton v-for="place in refused" :key="place.environment.name" :client="client" :place="place" :mode="mode" tone="primary" />
       <BaseButton @click="agentMode?.focus()">{{ trustText.changeMode }}</BaseButton>
     </p>
-  </div>
-  <div v-if="commands === 'notDeclared'" class="banner" data-severity="info">
+  </BaseBanner>
+  <BaseBanner v-if="commands === 'notDeclared'" severity="info">
     <p><strong>{{ projectText.noCommandTitle }}</strong> {{ projectText.noCommandDetail }}</p>
-  </div>
-  <div class="card summary">
+  </BaseBanner>
+  <BaseCard as="div" class="summary">
     <dl>
       <dt>{{ text.group }}</dt>
       <dd>
@@ -169,7 +171,7 @@ const rows = computed(() =>
         <a class="inline" :href="href('orchestrator', 'projects')" :aria-label="projectText.manageName">{{ projectText.manage }}</a>
       </dd>
     </dl>
-  </div>
+  </BaseCard>
 
   <template v-if="repository">
     <RepositorySetup :key="`setup ${repository}`" :client="client" :repository="repository" :reader="reader" />
@@ -222,7 +224,7 @@ const rows = computed(() =>
     </div>
     <p v-if="rules === null" class="detail">{{ rulesText.unknownTitle }}</p>
     <p v-else-if="rules.length === 0" class="detail">{{ rulesText.none(project.id) }}</p>
-    <ul v-else class="card rule-list" :aria-label="rulesText.caption(project.id)">
+    <BaseCard v-else as="ul" class="rule-list" :aria-label="rulesText.caption(project.id)">
       <li v-for="rule in rules" :key="rule.name">
         <div>
           <strong>{{ rule.title }}</strong>
@@ -238,6 +240,6 @@ const rows = computed(() =>
           <span v-for="place in rule.environments" :key="place.name" class="chip mono">{{ rulesText.placeState(place.name, place.enabled) }}</span>
         </div>
       </li>
-    </ul>
+    </BaseCard>
   </section>
 </template>

@@ -9,7 +9,7 @@ import { fixed, framed } from "../story";
 
 const meta: Meta = {
   title: "Composants complexes/Steps",
-  tags: ["stable", "v1.0.2"],
+  tags: ["stable", "v1.0.3"],
   parameters: fixed,
 };
 export default meta;

@@ -1,7 +1,7 @@
 {
   "Button": {
     "kind": "basic",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "status": "stable",
     "parts": [],
     "files": [
@@ -191,10 +191,13 @@
   },
   "Card": {
     "kind": "basic",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "status": "stable",
     "parts": [],
-    "files": [],
+    "files": [
+      "src/components/BaseCard.vue",
+      "src/components/KpiTile.vue"
+    ],
     "selectors": [
       ".card",
       ".cards",
@@ -209,12 +212,14 @@
     },
     "rules": {
       "fr": [
+        "Écrire `BaseCard` et `KpiTile`, jamais leurs classes ; une carte est une section nommée par son titre (`aria-labelledby`).",
         "Pas de carte dans une carte.",
         "Le titre est un vrai titre, dans l’ordre de la page.",
         "La grille suit la place laissée au contenu, jamais la fenêtre.",
         "Le libellé d’une tuile vient avant son chiffre dans le code."
       ],
       "en": [
+        "Write `BaseCard` and `KpiTile`, never their classes; a card is a section named by its title (`aria-labelledby`).",
         "No card in a card.",
         "The title is a real heading, in the order of the page.",
         "The grid follows the room left to the content, never the window.",
@@ -224,10 +229,11 @@
   },
   "Banner": {
     "kind": "basic",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "status": "stable",
     "parts": [],
     "files": [
+      "src/components/BaseBanner.vue",
       "src/components/EnvironmentBanner.vue"
     ],
     "selectors": [
@@ -239,11 +245,13 @@
     },
     "rules": {
       "fr": [
+        "Écrire `BaseBanner` ; `split` met l’action au bout de la ligne.",
         "Le texte reste dans la couleur des textes, jamais dans celle de l’état.",
         "Un titre en gras, puis une phrase qui dit quoi faire.",
         "Une erreur qui apparaît porte `role=\"alert\"`, une information `role=\"status\"`."
       ],
       "en": [
+        "Write `BaseBanner`; `split` puts the action at the end of the line.",
         "The text stays in the colour of texts, never in that of the state.",
         "A bold title, then a sentence that says what to do.",
         "An error that appears has `role=\"alert\"`, an information `role=\"status\"`."
@@ -382,7 +390,7 @@
   },
   "Steps": {
     "kind": "complex",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "status": "stable",
     "parts": [
       "Button",

@@ -6,6 +6,7 @@ import { computed } from "vue";
 import type { BriefReading } from "../data/types";
 import { commandText } from "../model";
 import { agentName, agentReason, agentsText, agentText, briefText as say, commandName } from "../strings";
+import BaseBanner from "./BaseBanner.vue";
 import StatePill from "./StatePill.vue";
 
 const props = defineProps<{ reading: BriefReading }>();
@@ -44,8 +45,8 @@ const agents = computed(() => [...props.reading.agents].sort((a, b) => Number(b.
       </template>
     </dl>
   </section>
-  <div v-if="reading.left" class="banner" data-severity="warning">
+  <BaseBanner v-if="reading.left" severity="warning">
     <p><strong>{{ say.left(reading.left) }}.</strong> {{ reading.creation ? say.leftDetail : say.leftDetailExisting }}</p>
-  </div>
+  </BaseBanner>
   <p class="detail">{{ reading.creation ? say.nothingYet : say.byPullRequest }}</p>
 </template>

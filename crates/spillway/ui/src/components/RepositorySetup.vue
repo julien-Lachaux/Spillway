@@ -11,6 +11,7 @@ import type { RepositoryReading, RepositoryStep, StepState } from "../repository
 import { needsFix, severityOf, summary, worstFirst } from "../rulesets";
 import { deployText, repositoryText as words, rulesetState, rulesetText } from "../strings";
 import BaseButton from "./BaseButton.vue";
+import BaseCard from "./BaseCard.vue";
 import GuidedEnd from "./GuidedEnd.vue";
 import GuidedPicture from "./GuidedPicture.vue";
 import GuidedStep, { type GuidedCopy, type GuidedState } from "./GuidedStep.vue";
@@ -194,7 +195,7 @@ async function close(finished: boolean): Promise<void> {
   if (all) await perform(() => Promise.resolve(), words.finished);
   await nextTick();
   // Once everything is done the card is gone: the rules come next on the page.
-  const next = card.value?.querySelector("button") ?? document.querySelector<HTMLElement>("[aria-labelledby=project-rulesets] button");
+  const next = (card.value?.$el as HTMLElement | undefined)?.querySelector("button") ?? document.querySelector<HTMLElement>("[aria-labelledby=project-rulesets] button");
   next?.focus();
 }
 
@@ -232,7 +233,7 @@ const action = computed(() => {
 </script>
 
 <template>
-  <section v-if="lacking" ref="card" class="card repository-card" aria-labelledby="project-repository">
+  <BaseCard v-if="lacking" ref="card" class="repository-card" aria-labelledby="project-repository">
     <div>
       <h2 id="project-repository">{{ words.card }}</h2>
       <p class="detail">{{ words.progress(done, steps.length) }}</p>
@@ -244,7 +245,7 @@ const action = computed(() => {
       </li>
     </ul>
     <BaseButton look="primary" @click="start">{{ words.finish }}</BaseButton>
-  </section>
+  </BaseCard>
   <GuidedSteps
     v-if="guide"
     :client="client"

@@ -4,7 +4,9 @@ import { computed, ref, shallowRef } from "vue";
 import { usePerform } from "../actions";
 import { useSshAgent } from "../approvals";
 import ApprovalCard from "../components/ApprovalCard.vue";
+import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
+import BaseCard from "../components/BaseCard.vue";
 import OperatorDialog from "../components/OperatorDialog.vue";
 import PageHeader from "../components/PageHeader.vue";
 import type { DataClient } from "../data/client";
@@ -62,38 +64,38 @@ function close(): void {
       <BaseButton look="primary" @click="batch = found!.items">{{ approvalText.all(found.items.length) }}</BaseButton>
     </template>
   </PageHeader>
-  <div v-if="failed.length" role="alert" class="banner">
+  <BaseBanner v-if="failed.length" role="alert">
     <p><strong>{{ approvalText.failedTitle }}</strong></p>
     <ul>
       <li v-for="one in failed" :key="one.environment">
         {{ one.environment }} : {{ explain(new CommandFailure(one.code, one.message)).text }} <code lang="en">{{ one.message }}</code>
       </li>
     </ul>
-  </div>
+  </BaseBanner>
   <p v-if="found === undefined" role="status">{{ approvalText.reading }}</p>
-  <div v-else-if="found === null" class="banner">
+  <BaseBanner v-else-if="found === null">
     <p>{{ approvalText.unread }}</p>
     <p><BaseButton @click="round += 1">{{ text.retry }}</BaseButton></p>
-  </div>
+  </BaseBanner>
   <template v-else>
-    <div v-if="found.missing.length" class="banner" data-severity="warning">
+    <BaseBanner v-if="found.missing.length" severity="warning">
       <p><strong>{{ approvalText.missingTitle }}</strong> {{ approvalText.missing(found.missing.join(", ")) }}</p>
-    </div>
-    <div v-if="found.skipped.length" class="banner" data-severity="warning">
+    </BaseBanner>
+    <BaseBanner v-if="found.skipped.length" severity="warning">
       <p><strong>{{ approvalText.skippedTitle }}</strong></p>
       <ul>
         <li v-for="(one, at) in found.skipped" :key="at">
           {{ [one.project, one.workspace, one.environment].filter(Boolean).join(" · ") }} : {{ one.message }}
         </li>
       </ul>
-    </div>
-    <div v-if="!found.items.length" class="card">
+    </BaseBanner>
+    <BaseCard v-if="!found.items.length" as="div">
       <p><strong>{{ approvalText.none }}</strong></p>
       <p class="detail">{{ found.missing.length ? approvalText.noneAnswered : approvalText.noneDetail }}</p>
-    </div>
-    <div v-if="found.items.some((i) => i.environment === 'local')" class="banner" data-severity="warning">
+    </BaseCard>
+    <BaseBanner v-if="found.items.some((i) => i.environment === 'local')" severity="warning">
       <p><strong>{{ approvalText.localTitle }}</strong> {{ approvalText.localDetail }}</p>
-    </div>
+    </BaseBanner>
     <ApprovalCard
       v-for="item in found.items"
       :key="`${item.environment}/${item.project}/${item.command}/${item.fingerprint}`"

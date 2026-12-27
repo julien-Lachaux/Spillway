@@ -8,7 +8,9 @@ import type { PullRequest, RequiredReviews } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { reviewsText as words } from "../strings";
 import { webLink } from "../url";
+import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
+import BaseCard from "./BaseCard.vue";
 import ChooseReviews from "./ChooseReviews.vue";
 import FailureNote from "./FailureNote.vue";
 import StateSign from "./StateSign.vue";
@@ -71,14 +73,14 @@ function opened(request: PullRequest, asked: { code: string; security: string })
       <h2 id="project-reviews" ref="title" tabindex="-1">{{ words.title }}</h2>
     </div>
     <p role="status" class="detail">{{ reading && !choosing ? words.reading : "" }}</p>
-    <div v-if="pending" class="banner split" data-severity="info">
+    <BaseBanner v-if="pending" split severity="info">
       <div>
         <strong>{{ words.waiting(pending.number) }}</strong>
         <p>{{ words.waitingDetail(reviews?.asked ?? null) }}</p>
       </div>
       <a v-if="webLink(pending.url)" class="btn" :href="pending.url" target="_blank" rel="noreferrer">{{ words.openRequest }}</a>
-    </div>
-    <div v-if="reviews" class="card undeclared">
+    </BaseBanner>
+    <BaseCard v-if="reviews" as="div" class="undeclared">
       <div>
         <dl class="pairs">
           <template v-for="{ kind, name, gap } in shown" :key="kind">
@@ -100,15 +102,15 @@ function opened(request: PullRequest, asked: { code: string; security: string })
       >
         {{ words.choose }}
       </BaseButton>
-    </div>
-    <div v-else-if="failure && !reading" class="banner split" data-severity="warning">
+    </BaseCard>
+    <BaseBanner v-else-if="failure && !reading" split severity="warning">
       <div>
         <strong v-if="failure.offline">{{ words.unreadTitle }}</strong>
         <p>{{ words.unreadDetail }}</p>
         <FailureNote :failure="failure" />
       </div>
       <BaseButton :name="words.retryName" @click="read">{{ words.retry }}</BaseButton>
-    </div>
+    </BaseBanner>
     <ChooseReviews
       v-if="choosing && reviews"
       :client="client"

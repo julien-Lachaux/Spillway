@@ -7,6 +7,7 @@ import { dateTime, duration, shortTime } from "../format";
 import { agentHref, commandText, isEnabled } from "../model";
 import { href } from "../route";
 import { agentName, ruleEvent, rulesText, ruleTrigger, text } from "../strings";
+import BaseCard from "./BaseCard.vue";
 import PassResult from "./PassResult.vue";
 import RuleSwitch from "./RuleSwitch.vue";
 import StateSign from "./StateSign.vue";
@@ -50,7 +51,7 @@ const taskOf = (pass: RulePass) =>
 </script>
 
 <template>
-  <section class="card rule" :aria-labelledby="id">
+  <BaseCard class="rule" :aria-labelledby="id">
     <h2 :id="id">{{ rule.title }}</h2>
     <p v-if="rule.action.kind === 'agent' && rule.agent_active === false" class="notice">
       <StateSign level="warning" />{{ " " }}{{ rulesText.inactiveLead }}
@@ -132,5 +133,5 @@ const taskOf = (pass: RulePass) =>
         </table>
       </div>
     </details>
-  </section>
+  </BaseCard>
 </template>

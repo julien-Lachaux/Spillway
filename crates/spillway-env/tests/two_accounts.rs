@@ -56,8 +56,14 @@ impl Machine {
         let repo = "agent/spillway/demo/repo";
         m.file(&format!("{repo}/.spillway/project.toml"), AGENT, DEFINITION);
         m.file(&format!("{repo}/down.sh"), AGENT, "echo stopping\n");
-        // The program may be in a folder only root can enter.
-        fs::copy(env!("CARGO_BIN_EXE_spillway-env"), m.path("spillway-env")).unwrap();
+        // The program may be in a folder only root can enter. Another process copies it: a copy open
+        // here would pass to what the other test starts, and the system runs no file open for writing.
+        let copied = Command::new("cp")
+            .arg(env!("CARGO_BIN_EXE_spillway-env"))
+            .arg(m.path("spillway-env"))
+            .status()
+            .unwrap();
+        assert!(copied.success());
         m
     }
 

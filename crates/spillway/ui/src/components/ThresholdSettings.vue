@@ -4,6 +4,7 @@ import { computed, reactive, ref, useId, watch } from "vue";
 import type { Configuration, EnvironmentSnapshot, Settings } from "../data/types";
 import { text } from "../strings";
 import BaseButton from "./BaseButton.vue";
+import BaseCard from "./BaseCard.vue";
 
 const props = defineProps<{
   configuration: Configuration;
@@ -53,7 +54,7 @@ function writeOwn(name: string): Promise<void> {
 
 <template>
   <p class="detail">{{ text.thresholdsNote }}</p>
-  <div class="card narrow">
+  <BaseCard as="div" class="narrow">
     <h3>{{ text.globalThresholds }}</h3>
     <form class="inline-form" @submit.prevent="write({ thresholds: { ...global } })">
       <span v-for="measure in measures" :key="measure">
@@ -62,7 +63,7 @@ function writeOwn(name: string): Promise<void> {
       </span>
       <BaseButton type="submit">{{ text.saveThresholds }}</BaseButton>
     </form>
-  </div>
+  </BaseCard>
   <div v-if="names.length" class="scroll" role="region" tabindex="0" :aria-label="text.ownThresholds">
     <table>
       <caption class="visually-hidden">{{ text.ownThresholds }}</caption>

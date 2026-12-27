@@ -5,6 +5,7 @@ import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
 import { useLoad } from "../load";
 import { envSettingsText, text } from "../strings";
+import BaseCard from "./BaseCard.vue";
 import SettingDialog from "./SettingDialog.vue";
 import StatePill from "./StatePill.vue";
 
@@ -44,7 +45,7 @@ const placeholder = (forge: (typeof FORGES)[number]) =>
 </script>
 
 <template>
-  <section class="card" aria-labelledby="card-identity">
+  <BaseCard aria-labelledby="card-identity">
     <div class="card-head">
       <h2 id="card-identity">{{ envSettingsText.identity }}</h2>
       <SettingDialog
@@ -95,5 +96,5 @@ const placeholder = (forge: (typeof FORGES)[number]) =>
     </dl>
     <p v-if="status && !status.operator_set" class="detail">{{ envSettingsText.operatorHint }}</p>
     <p class="detail">{{ envSettingsText.signature }}</p>
-  </section>
+  </BaseCard>
 </template>

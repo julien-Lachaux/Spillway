@@ -8,6 +8,7 @@ import { explain } from "../failure";
 import { href } from "../route";
 import { briefText as say } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import BaseBanner from "./BaseBanner.vue";
 
 const props = defineProps<{ client: DataClient }>();
 const paused = ref<PausedBrief[]>([]);
@@ -30,7 +31,7 @@ onMounted(read);
 
 <template>
   <p v-if="failure" role="alert" class="reason">{{ failure }}</p>
-  <div v-for="one in paused" :key="one.repository" class="banner split" data-severity="info">
+  <BaseBanner v-for="one in paused" :key="one.repository" split severity="info">
     <p>
       <strong>{{ say.paused(one.repository) }}</strong>
       {{ say.pausedDetail(one.step) }}
@@ -46,5 +47,5 @@ onMounted(read);
         :action="() => drop(one.repository)"
       />
     </div>
-  </div>
+  </BaseBanner>
 </template>

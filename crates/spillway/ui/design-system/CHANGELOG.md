@@ -5,6 +5,15 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.3.0
+
+Cards, tiles and banners are Vue components too.
+
+- Card 1.1.0: `BaseCard` is every card, `KpiTile` every figure of the overview.
+- Banner 1.1.0: `BaseBanner` is every banner.
+- Button 1.1.1: the warning of its question is a `BaseBanner`, drawn as before.
+- Steps 1.0.3: its cards are `BaseCard`, drawn as before.
+
 ## 1.2.0
 
 Buttons, pills and switches are Vue components that every screen uses, not classes to copy.

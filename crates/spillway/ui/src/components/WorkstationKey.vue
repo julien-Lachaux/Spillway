@@ -12,6 +12,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, use
 import type { DataClient } from "../data/client";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { guidedText, ownKeyText as say } from "../strings";
+import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
 import CopyButton from "./CopyButton.vue";
 import FailureNote from "./FailureNote.vue";
@@ -173,9 +174,9 @@ const parts = (line: string) => line.split("**").map((words, index) => ({ words,
       </template>
       <label class="check"><input v-model="without" type="checkbox" :disabled="busy" @change="wipe(), (refused = null)" /> {{ say.without }}</label>
       <div role="status">
-        <div v-if="without" class="banner" data-severity="warning">
+        <BaseBanner v-if="without" severity="warning">
           <p><strong>{{ say.withoutTitle }}</strong> {{ say.withoutDetail }}</p>
-        </div>
+        </BaseBanner>
       </div>
       <p class="detail">{{ say.place }} <template v-if="asks">{{ say.asked }}</template></p>
     </template>

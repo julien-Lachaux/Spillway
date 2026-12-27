@@ -9,6 +9,7 @@ import { isShared, shortName } from "../model";
 import { href } from "../route";
 import { agentModeText, trustText as words } from "../strings";
 import { isIsolated } from "../trust";
+import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import StatePill from "./StatePill.vue";
@@ -74,19 +75,19 @@ const running = (project: string | null) =>
   <section aria-labelledby="trusted-repositories">
     <h2 id="trusted-repositories" tabindex="-1">{{ words.title }}</h2>
     <p class="detail">{{ words.about }}</p>
-    <div v-if="environment.address === null" class="banner" data-severity="warning">
+    <BaseBanner v-if="environment.address === null" severity="warning">
       <p><strong>{{ words.localTitle }}</strong> {{ words.localDetail }}</p>
-    </div>
+    </BaseBanner>
     <p v-if="failure"><FailureNote :failure="failure" /></p>
     <p v-else-if="environment.status !== 'ok'" class="detail">{{ words.silent }}</p>
     <p v-else-if="trust === null" role="status" class="detail">{{ words.reading }}</p>
     <template v-else>
-      <div v-if="trust.problem" class="banner" data-severity="danger">
+      <BaseBanner v-if="trust.problem" severity="danger">
         <div>
           <p><strong>{{ words.problemTitle }}</strong> {{ words.problemDetail }}</p>
           <p><TechnicalDetail :words="trust.problem" /></p>
         </div>
-      </div>
+      </BaseBanner>
       <p v-if="rows.length === 0" class="detail">{{ words.none }}</p>
       <div v-else class="scroll" role="region" tabindex="0" :aria-label="words.caption(environment.name)">
         <table>

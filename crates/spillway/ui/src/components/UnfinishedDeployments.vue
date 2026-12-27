@@ -8,6 +8,7 @@ import { explain } from "../failure";
 import { href } from "../route";
 import { text } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import BaseCard from "./BaseCard.vue";
 
 const props = defineProps<{ client: DataClient }>();
 
@@ -34,7 +35,7 @@ onMounted(read);
 
 <template>
   <p v-if="failure" role="alert" class="reason">{{ failure }}</p>
-  <section v-if="unfinished.length" class="card unfinished" :aria-labelledby="id">
+  <BaseCard v-if="unfinished.length" class="unfinished" :aria-labelledby="id">
     <h2 :id="id">{{ text.unfinished }}</h2>
     <ul>
       <li v-for="one in unfinished" :key="`${one.repository}@${one.environment}`">
@@ -57,5 +58,5 @@ onMounted(read);
         </span>
       </li>
     </ul>
-  </section>
+  </BaseCard>
 </template>
