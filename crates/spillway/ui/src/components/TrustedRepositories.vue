@@ -8,6 +8,7 @@ import { explain, type Explained } from "../failure";
 import { isShared, shortName } from "../model";
 import { href } from "../route";
 import { agentModeText, trustText as words } from "../strings";
+import { isIsolated } from "../trust";
 import FailureNote from "./FailureNote.vue";
 import TechnicalDetail from "./TechnicalDetail.vue";
 import TrustDialog from "./TrustDialog.vue";
@@ -48,7 +49,7 @@ onUnmounted(() => turn++);
 const shared = computed(() => isShared(props.environment));
 const rows = computed(() =>
   (trust.value?.repositories ?? []).map((one) => {
-    const isolated = one.mode === "sandbox" || one.mode === "container";
+    const isolated = isIsolated(one.mode);
     const refused = !one.trusted && one.mode === "standard";
     const absent = one.project === null;
     return {

@@ -140,6 +140,8 @@ export interface Repository {
   has_up_command: boolean;
   min_version: string | null;
   last_fetch: string | null;
+  /** Which of its agents must be isolated there; `always`: untrusted. Absent: too old to tell. */
+  isolation_required?: "never" | "top_level" | "always";
 }
 
 /** One entry of `worktree.list`. */

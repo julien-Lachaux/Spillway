@@ -301,7 +301,7 @@ export function feeders(environments: EnvironmentSnapshot[], runner: string): En
   return environments.filter((e) => e.info?.runner === runner);
 }
 
-type Named = EnvironmentSnapshot & { name: string };
+export type Named = EnvironmentSnapshot & { name: string };
 
 export interface Project {
   id: string;

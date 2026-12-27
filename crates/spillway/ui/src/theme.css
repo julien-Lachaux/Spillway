@@ -3985,3 +3985,24 @@ main > .actions {
   justify-content: center;
   margin-top: 14px;
 }
+
+/* Where the repository of a project is trusted: a line per environment. */
+.trust-places {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trust-places li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+p.trust-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}

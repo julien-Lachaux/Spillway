@@ -594,6 +594,8 @@ fn an_untrusted_project_gets_agents_only_in_a_sandbox_or_a_container() {
         (State::Waiting, Some(WaitingReason::Operator))
     );
     let said = &task.log.last().unwrap().message;
+    // The application finds the environment there.
+    assert!(said.starts_with("one: ") || said.starts_with("two: "));
     assert!(said.contains("not trusted") && said.contains("agents.isolation"));
     // Nothing was made there, and no attempt is lost.
     assert!(task.attempts.is_empty() && w.events().is_empty());

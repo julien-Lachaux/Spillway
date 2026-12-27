@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import PageHeader from "../components/PageHeader.vue";
-import { computed } from "vue";
+import { computed, useTemplateRef } from "vue";
 
 import AgentMode from "../components/AgentMode.vue";
 import AgentTable from "../components/AgentTable.vue";
@@ -9,6 +9,8 @@ import GithubRules from "../components/GithubRules.vue";
 import KeyCheck from "../components/KeyCheck.vue";
 import RegroupProject from "../components/RegroupProject.vue";
 import RequiredReviews from "../components/RequiredReviews.vue";
+import ProjectTrust from "../components/ProjectTrust.vue";
+import TrustButton from "../components/TrustButton.vue";
 import RepositorySetup from "../components/RepositorySetup.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import { dateTime } from "../format";
@@ -18,7 +20,8 @@ import { agentHref, atLeast, commandText, managedName, rulesOf, type Project } f
 import { useLoad } from "../load";
 import { repositoriesOf, useRepository } from "../repository";
 import { href } from "../route";
-import { agentModeText, agentName, orchestratorText, projectText, rulesText, ruleTrigger, text } from "../strings";
+import { agentModeText, agentName, orchestratorText, projectText, rulesText, ruleTrigger, text, trustText } from "../strings";
+import { identityOf, placesOf, refusedAt } from "../trust";
 
 const props = defineProps<{
   client: DataClient;
@@ -52,6 +55,10 @@ const agents = useLoad(async () => {
   const [environment, name] = from.value.split("\n");
   return props.client.projectAgents(environment!, name!);
 });
+const mode = computed(() => agents.value?.mode ?? null);
+const agentMode = useTemplateRef<InstanceType<typeof AgentMode>>("agentMode");
+const places = computed(() => placesOf(props.project));
+const refused = computed(() => refusedAt(places.value, mode.value));
 const commands = computed(() => {
   const up = repositories.value.map((r) => r.has_up_command);
   if (up.length === 0) return null;
@@ -103,6 +110,16 @@ const rows = computed(() =>
     </template>
   </PageHeader>
   <DefinitionNote v-for="repository in onGithub" :key="repository" :client="client" :repository="repository" />
+  <div v-if="refused.length" class="banner" data-severity="danger">
+    <p>
+      <strong>{{ trustText.place.refusedTitle(refused.map((p) => p.environment.name)) }}</strong>
+      {{ trustText.place.refusedDetail(distinct(refused.map((p) => identityOf(p.repository)))) }}
+    </p>
+    <p class="trust-actions">
+      <TrustButton v-for="place in refused" :key="place.environment.name" :client="client" :place="place" :mode="mode" tone="primary" />
+      <button type="button" @click="agentMode?.focus()">{{ trustText.changeMode }}</button>
+    </p>
+  </div>
   <div v-if="commands === 'notDeclared'" class="banner" data-severity="info">
     <p><strong>{{ projectText.noCommandTitle }}</strong> {{ projectText.noCommandDetail }}</p>
   </div>
@@ -136,9 +153,13 @@ const rows = computed(() =>
           <span class="badge" :data-severity="commands === 'declared' ? 'ok' : 'warning'">{{ projectText[commands] }}</span>
         </dd>
       </template>
+      <template v-if="places.length">
+        <dt>{{ trustText.place.title }}</dt>
+        <dd><ProjectTrust :client="client" :places="places" :mode="mode" /></dd>
+      </template>
       <dt>{{ agentModeText.title }}</dt>
       <dd>
-        <AgentMode :key="repository ?? ''" :client="client" :project="project.id" :repository="repository" :declared="agents?.mode ?? null" />
+        <AgentMode ref="agentMode" :key="repository ?? ''" :client="client" :project="project.id" :repository="repository" :declared="mode" />
       </dd>
       <dt>{{ projectText.orchestrator }}</dt>
       <dd>

@@ -2159,6 +2159,29 @@ export const trustText = {
     `${count > 1 ? `${count} sessions en cours ne sont pas arrêtées` : "La session en cours n'est pas arrêtée"} : arrêtez la tâche si vous ne faites plus confiance à ce dépôt.`,
   remove: "Retirer la confiance",
   removed: (repository: string, environment: string) => `Confiance retirée à ${repository} sur ${environment}.`,
+  /** On the page of a project, for each of its environments. */
+  place: {
+    title: "Dépôt fiable",
+    isolated: "Non fiable · agents isolés",
+    refused: "Non fiable · aucun agent",
+    unknown: "Inconnu : environnement à mettre à jour",
+    about: "Décidé sur chaque environnement, par l'opérateur. Sans cette confiance, les agents ne tournent qu'en Sandbox ou en Conteneur.",
+    refusedTitle: (environments: string[]) => `Aucun agent ne démarre sur ${environments.join(", ")}`,
+    refusedDetail: (repository: string) =>
+      `${repository} n'y est pas déclaré fiable, et le projet est en mode Standard. Déclarez le dépôt fiable sur l'environnement, ou passez le projet en Sandbox ou en Conteneur.`,
+  },
+  /** On a task whose agents no environment accepts. */
+  wait: {
+    title: "En attente de votre décision : isolation exigée",
+    nowhere: (project: string) => `Aucun environnement de ${project} n'accepte ses agents.`,
+    untrusted: (environment: string, repository: string) =>
+      `Sur ${environment}, ${repository} n'est pas déclaré fiable et le projet est en mode Standard.`,
+    level: (environment: string, level: number) =>
+      `${environment} est une machine partagée : une tâche de niveau ${level} y exige un sandbox ou un conteneur, même pour un dépôt fiable.`,
+    free: "La tâche n'a consommé aucun essai et reprendra seule.",
+    overTitle: "La tâche va reprendre",
+    over: "Rien n'empêche plus ses agents de démarrer : l'orchestrateur la reprendra seul, sans consommer d'essai.",
+  },
   help: (environment: string) =>
     `Seul le compte opérateur de ${environment} peut modifier cette liste : aucun agent ne le peut. Demandée pour ce changement, puis oubliée.`,
 };
