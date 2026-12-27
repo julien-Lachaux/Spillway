@@ -31,7 +31,8 @@ environnement est constitué des scripts Bash de
 En [français](docs/fr/README.md) et en [anglais](docs/en/README.md) : commencez par
 [démarrer](docs/fr/guide/start.md). Les mêmes pages forment un site, construit avec
 [mdBook](https://rust-lang.github.io/mdBook/) par `scripts/docs/build.sh` et publié sur GitHub Pages
-depuis `main` une fois Pages activé pour le dépôt.
+depuis `main` une fois Pages activé pour le dépôt. Le site montre aussi le design system (Storybook),
+une copie par version, construite par `scripts/docs/design-system.sh`.
 
 | Guide | Sujet |
 | --- | --- |
@@ -60,4 +61,4 @@ depuis `main` une fois Pages activé pour le dépôt.
   environnement de développement distant (SSH par Tailscale uniquement, Podman sans root, Traefik avec un
   certificat générique, un workspace par branche). Outillage Bash provisoire ; le `spillway-env` en Rust
   remplacera le `spillway-env` en Bash sous le même nom.
-<!-- translates: 299dbc12ad474b0e72918633b33c0726efa7ec5e -->
+<!-- translates: a716b1d02fcb8e971d387603329e658217e3459e -->

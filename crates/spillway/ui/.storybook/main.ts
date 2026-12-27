@@ -14,6 +14,8 @@ const config: StorybookConfig = {
         ["Introduction", "Logo", "Colours", "Typography"],
         "Composants basiques",
         "Composants complexes",
+        "Écrans",
+        ["Premier lancement", "Aperçu", "Environnements", "Groupes", "Projets", "Projet guidé", "Compte GitHub", "Ateliers"],
       ],
     },
   ],

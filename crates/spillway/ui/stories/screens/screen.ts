@@ -1,0 +1,65 @@
+// A screen of the application, whole: its real components over the fake client. No story reaches
+// Tauri or the network.
+import type { StoryObj } from "@storybook/vue3-vite";
+import { userEvent, waitFor, within } from "storybook/test";
+
+import App from "../../src/App.vue";
+import { fakeClient, type FakeData } from "../../src/data/client";
+import { scenario, type Scenario } from "./scenarios";
+
+/** What the operator does: presses a button or a link of that name, or fills a field. */
+export type Gesture = string | RegExp | { field: string; value: string };
+
+export const parameters = {
+  layout: "fullscreen",
+  controls: { disable: true },
+  // A whole page: its landmarks and its title are checked too. The link that skips to the content is
+  // outside them, on purpose.
+  a11y: { config: { rules: [{ id: "region", selector: "body *:not(.skip)" }] } },
+};
+
+interface Options {
+  scenario?: Scenario;
+  data?: Partial<FakeData>;
+  /** What is done once the screen is shown, to reach the step to look at. */
+  then?: Gesture[];
+}
+
+const WAIT = { timeout: 15_000 };
+
+/** The screen at `hash`, called `name` in the list. */
+export function screen(name: string, hash: string, options: Options = {}): StoryObj {
+  const { then = [] } = options;
+  return {
+    name,
+    render: () => ({
+      components: { App },
+      setup() {
+        // The application reads its address when it starts.
+        history.replaceState(null, "", hash);
+        return { client: fakeClient({ ...scenario(options.scenario ?? "normal"), ...options.data }, 60) };
+      },
+      template: `<div id="app"><App :client="client" /></div>`,
+    }),
+    play: async ({ canvasElement }) => {
+      // A dialog is at the end of the body, outside the story.
+      const window = within(canvasElement.ownerDocument.body);
+      await window.findAllByRole("heading", { level: 1 }, WAIT);
+      for (const gesture of then) {
+        if (typeof gesture === "string" || gesture instanceof RegExp) {
+          const target = await waitFor(() => {
+            const [found] = ["button", "link"].flatMap((role) => window.queryAllByRole(role, { name: gesture }));
+            if (!found || found.getAttribute("aria-disabled") === "true") throw new Error(`no ${gesture}`);
+            return found;
+          }, WAIT);
+          await userEvent.click(target);
+        } else {
+          const field = await window.findByLabelText(gesture.field, {}, WAIT);
+          await userEvent.clear(field);
+          await userEvent.click(field);
+          await userEvent.paste(gesture.value);
+        }
+      }
+    },
+  };
+}

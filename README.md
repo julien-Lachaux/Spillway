@@ -30,7 +30,8 @@ environment is the Bash scripts of [scripts/vps-dev-setup/](scripts/vps-dev-setu
 In [English](docs/en/README.md) and in [French](docs/fr/README.md): start with
 [getting started](docs/en/guide/start.md). The same pages make a site, built with
 [mdBook](https://rust-lang.github.io/mdBook/) by `scripts/docs/build.sh` and published on GitHub Pages
-from `main` once Pages is turned on for the repository.
+from `main` once Pages is turned on for the repository. The site also shows the design system
+(Storybook), one copy per version, built by `scripts/docs/design-system.sh`.
 
 | Guide | About |
 | --- | --- |

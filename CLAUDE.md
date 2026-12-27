@@ -20,6 +20,10 @@ agents without editing the managed files.
   five binaries + the `spillway-common` and `spillway-engine` libraries). `.github/`: Spillway's own CI.
   One exception: the design system (`crates/spillway/ui/design-system/`) has its own version and
   changelog; any change of its tokens or components raises it ([how](crates/spillway/ui/README.md#change-the-design-system)).
+  Components are written in Vue and follow it: look for an existing one first and build a complex one
+  from basic ones; colours, texts, spacings and halos come from the tokens; every state (hover, focus,
+  not available, error) is drawn; it works with the keyboard and passes axe. A new shared
+  component goes with its entry in `components.json`, its version, its line in the changelog and its story.
 - `docs/`: documentation of the software (how to use and run it), whole in English (`docs/en/`) and
   in French (`docs/fr/`), with the same file names. English is the reference. A change of an English
   page goes with its French page, in the same pull request: translate it, then run

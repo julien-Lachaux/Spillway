@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { test as plain } from "@playwright/test";
+import { test as plain, type Page } from "@playwright/test";
 
 import { axeViolations, expect, test } from "../e2e/fixtures";
 
@@ -16,20 +16,38 @@ const { entries } = JSON.parse(readFileSync("storybook-static/index.json", "utf8
 };
 const all = Object.values(entries);
 
-/** A story is a piece of a page: the landmarks and the title are the page's. */
+/** A story of a component is a piece of a page: the landmarks and the title are the page's. */
 const PAGE_RULES = /^(region|landmark-one-main|page-has-heading-one):/;
+/** axe lets the first link of a page skip to its content: here, Storybook's own hidden links come first. */
+const SKIP_LINK = /^region:.*\(\.skip\)$/;
+const isScreen = (title: string) => title.startsWith("Écrans/");
+
+/** Where a story is: `finished` once it is drawn and what it plays is over. */
+const phase = (page: Page) =>
+  page.evaluate(() => {
+    const preview = (window as unknown as { __STORYBOOK_PREVIEW__?: { storyRenders: { phase?: string }[] } })
+      .__STORYBOOK_PREVIEW__;
+    return preview?.storyRenders?.[0]?.phase ?? "none";
+  });
+
+async function show(page: Page, id: string): Promise<void> {
+  // What says how long ago something was depends on this hour.
+  await page.clock.setFixedTime(new Date("2026-12-23T08:05:00Z"));
+  // The accessibility panel of Storybook must not run axe at the same time as this test.
+  await page.goto(`/iframe.html?id=${id}&viewMode=story&globals=a11y.manual:!true`);
+  await expect.poll(() => phase(page), { timeout: 30_000 }).toMatch(/^(finished|errored|aborted)$/);
+  await expect(page.locator(".sb-errordisplay")).toBeHidden();
+  expect(await phase(page)).toBe("finished");
+  await expect(page.getByText("Chargement…")).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready);
+}
 
 for (const { id, title, name } of all.filter(({ type }) => type === "story")) {
   test(`${title}, ${name}: accessible, and as it was`, async ({ page }) => {
-    // The accessibility panel of Storybook must not run axe at the same time as this test.
-    await page.goto(`/iframe.html?id=${id}&viewMode=story&globals=a11y.manual:!true`);
-    // Storybook says when the story, and what it plays, is over.
-    await expect(page.locator("body.sb-show-main")).toBeAttached();
-    // A dialog leaves the root for the end of the body.
-    await expect(page.locator("#storybook-root [lang] > *, [role=dialog], [role=alertdialog]").filter({ visible: true }).first()).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
-    const found = (await axeViolations(page)).filter((violation) => !PAGE_RULES.test(violation));
-    expect(found).toEqual([]);
+    if (isScreen(title)) await page.setViewportSize({ width: 1280, height: 800 });
+    await show(page, id);
+    const found = await axeViolations(page);
+    expect(found.filter((violation) => !(isScreen(title) ? SKIP_LINK : PAGE_RULES).test(violation))).toEqual([]);
     await expect(page).toHaveScreenshot(`${id}.png`, { fullPage: true, maxDiffPixels: 100 });
   });
 }

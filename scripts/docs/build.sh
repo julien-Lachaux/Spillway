@@ -2,6 +2,7 @@
 # Build the documentation site: one mdBook book per language, and a page to choose one.
 # usage: build.sh [output-directory]      (default: target/docs/site)
 # DOCS_REF: the branch or tag that links to the sources lead to (default: main).
+# DESIGN_SYSTEM: the folder made by design-system.sh, to put it in the site (default: left out).
 set -euo pipefail
 
 root=$(realpath "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../..")
@@ -27,6 +28,11 @@ for language in en fr; do
   mdbook build "$work/$language" --dest-dir "$work/site/$language"
 done
 cp "$root/scripts/docs/site/index.html" "$brand"/{favicon,logotype-on-light,logotype-on-dark}.svg "$work/site/"
+if [ -n "${DESIGN_SYSTEM:-}" ]; then
+  cp -R "$DESIGN_SYSTEM" "$work/site/design-system"
+else
+  sed -i '/design-system/d' "$work/site/index.html"
+fi
 rm -rf "$out"
 mkdir -p "$(dirname "$out")"
 cp -r "$work/site" "$out"
