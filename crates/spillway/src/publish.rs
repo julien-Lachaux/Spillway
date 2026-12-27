@@ -128,9 +128,8 @@ fn place(task: &Value, actor: &Actor) -> Result<(Environment, Repository), Failu
         .and_then(client::typed::<RepositoryList>)
         .map_err(|p| of(&on.name, &p))?;
     let repository = list
-        .repositories
-        .into_iter()
-        .find(|r| r.project.rsplit('/').next() == Some(project))
+        .called(project)
+        .map_err(failed)?
         .ok_or_else(|| failed("the environment no longer holds the repository of the task"))?;
     Ok((on, repository))
 }

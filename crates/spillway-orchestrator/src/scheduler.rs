@@ -48,7 +48,6 @@ const REPORT_TAIL: u32 = 200;
 /// Steps of a task, a fifth of the progress each.
 const STEPS: [&str; 5] = ["prepare", "work", "tests", "review", "publish"];
 
-/// Add one line to the log of a task. The message may quote an environment: cleaned and cut.
 /// The repository, `owner/repo`, of a project of the orchestrator, as the first of its
 /// environments that answers names it.
 pub fn repository_of(
@@ -61,10 +60,8 @@ pub fn repository_of(
             .call(environment, "repo.list", json!({}))
             .ok()?;
         let list: RepositoryList = serde_json::from_value(answer).ok()?;
-        list.repositories
-            .into_iter()
-            .find(|r| r.project.rsplit('/').next() == Some(project))
-            .map(|r| owner_repo(&r.remote).to_string())
+        let clone = list.called(project).ok()??;
+        Some(owner_repo(&clone.remote).to_string())
     })
 }
 
@@ -73,6 +70,7 @@ fn owner_repo(remote: &str) -> &str {
     remote.split_once('/').map_or(remote, |(_, repo)| repo)
 }
 
+/// Add one line to the log of a task. The message may quote an environment: cleaned and cut.
 pub fn note(task: &mut Task, at: &str, message: impl AsRef<str>) {
     let message = message
         .as_ref()
@@ -137,8 +135,9 @@ enum Unchosen {
     Missing(Missing, Option<String>),
     /// The project pins a version this orchestrator cannot serve.
     Version(String),
-    /// Agents of the project must be in a sandbox or a container wherever there is room.
-    Isolation(String),
+    /// Wherever there is room, the operator has something to change: agents of the project must be
+    /// in a sandbox or a container, or two projects have its name.
+    Refused(String),
 }
 
 /// What is missing to choose; the later of two says more.
@@ -368,7 +367,7 @@ impl Scheduler<'_> {
             Err(Unchosen::Missing(missing, why)) => {
                 return self.wait(&task, missing.reason(), RETRY_SECONDS, None, why);
             }
-            Err(Unchosen::Version(why) | Unchosen::Isolation(why)) => {
+            Err(Unchosen::Version(why) | Unchosen::Refused(why)) => {
                 return self.wait(
                     &task,
                     WaitingReason::Operator,
@@ -466,7 +465,8 @@ impl Scheduler<'_> {
             vec![task.environment.clone()]
         };
         let mut missing = Missing::Environment;
-        let mut exposed = None;
+        // Why an environment that answers may not have the task.
+        let mut refused = None;
         // Why the approval cannot be told.
         let mut unknown = None;
         for environment in candidates {
@@ -480,15 +480,18 @@ impl Scheduler<'_> {
             if !has(Role::Dev) {
                 continue;
             }
-            let Some(repository) = read("repo.list")
-                .and_then(|v| serde_json::from_value::<RepositoryList>(v).ok())
-                .and_then(|list| {
-                    list.repositories
-                        .into_iter()
-                        .find(|r| r.project.rsplit('/').next() == Some(task.project.as_str()))
-                })
+            let Some(list) =
+                read("repo.list").and_then(|v| serde_json::from_value::<RepositoryList>(v).ok())
             else {
                 continue;
+            };
+            let repository = match list.called(&task.project) {
+                Ok(Some(repository)) => repository,
+                Ok(None) => continue,
+                Err(why) => {
+                    refused.get_or_insert(format!("{environment}: {why}"));
+                    continue;
+                }
             };
             let base = repository.default_branch.as_deref().unwrap_or("main");
             let Ok(definition) =
@@ -555,7 +558,7 @@ impl Scheduler<'_> {
             let top_level = task.level.max(pick.model.level) >= matrix.top_level();
             let required = repository.isolation_required;
             if let Some(why) = definition.exposed(&task.project, required, top_level) {
-                exposed.get_or_insert(format!("{environment}: {why}"));
+                refused.get_or_insert(format!("{environment}: {why}"));
                 continue;
             }
             // Where agents can read the orchestrator's key and state, no top level runs
@@ -585,8 +588,8 @@ impl Scheduler<'_> {
                 repository,
             }));
         }
-        Ok(Err(match (missing, exposed) {
-            (Missing::Environment, Some(why)) => Unchosen::Isolation(why),
+        Ok(Err(match (missing, refused) {
+            (Missing::Environment, Some(why)) => Unchosen::Refused(why),
             _ => Unchosen::Missing(missing, unknown.filter(|_| missing == Missing::Approval)),
         }))
     }
