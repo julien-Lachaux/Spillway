@@ -27,11 +27,12 @@ const reasonId = useId();
 const status = ref("");
 const failure = ref<Explained | null>(null);
 
+/** The button that is not available gives no click: this one is heard before it. */
+function sayWhy(): void {
+  if (props.compact && blocked.value) status.value = blocked.value;
+}
+
 async function open(): Promise<void> {
-  if (blocked.value) {
-    if (props.compact) status.value = blocked.value;
-    return;
-  }
   status.value = "";
   failure.value = null;
   try {
@@ -50,6 +51,7 @@ async function open(): Promise<void> {
       :unavailable="blocked !== null"
       :aria-describedby="blocked ? reasonId : undefined"
       :title="compact ? (blocked ?? undefined) : undefined"
+      @click.capture="sayWhy"
       @click="open"
     >{{ wording?.label ?? text.open }}</BaseButton>
     <span v-if="blocked" :id="reasonId" :class="compact ? 'visually-hidden' : 'detail'">{{ blocked }}</span>
