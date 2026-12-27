@@ -26,7 +26,8 @@ test("under 1000 px the sidebar keeps its icons, and their names", async ({ page
   await expect(menu.getByRole("link", { name: "Environnements" })).toHaveAttribute("aria-current", "page");
   expect(await axeViolations(page)).toEqual([]);
   await page.setViewportSize({ width: 1200, height: 700 });
-  expect((await menu.boundingBox())!.width).toBeGreaterThan(120);
+  // The view hears of the new width a moment after the window has it.
+  await expect.poll(async () => (await menu.boundingBox())!.width).toBeGreaterThan(120);
 });
 
 test("the edge of the sidebar is dragged, down to its icons, and a double click brings it back", async ({ page }) => {
