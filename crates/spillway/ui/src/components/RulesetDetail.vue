@@ -97,7 +97,7 @@ async function open(): Promise<void> {
                   <span v-else-if="point.same" class="badge" data-severity="ok">{{ words.same }}</span>
                   <span v-else-if="rule.state === 'extra'" class="detail">{{ words.unexpected }}</span>
                   <span v-else class="ruleset-state" :data-severity="severityOf[rule.state]">
-                    <StateSign level="warning" />{{ " " }}<span class="sentence">{{ Array.isArray(point.expected) && Array.isArray(point.actual) ? difference(point) : words.different }}</span>
+                    <StateSign :level="rule.state === 'gap' ? 'warning' : 'danger'" />{{ " " }}<span class="sentence">{{ Array.isArray(point.expected) && Array.isArray(point.actual) ? difference(point) : words.different }}</span>
                   </span>
                 </td>
               </tr>
