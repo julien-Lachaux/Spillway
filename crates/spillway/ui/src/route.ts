@@ -23,7 +23,7 @@ export type Section = Exclude<Screen, "tasks" | "activity">;
 export const sections = screens.filter((s): s is Section => s !== "tasks" && s !== "activity");
 /** Screens outside the sections: the first launch, and the three things it asks for; a new group; and
  * what waits for the approval of the operator. */
-export const places = ["welcome", "add-environment", "link-github", "new-project", "new-group", "approvals"] as const;
+export const places = ["approvals", "welcome", "add-environment", "new-project", "new-group", "link-github"] as const;
 /** Reached from where they start, and from the list of the projects: never from the palette. */
 export const followed = ["deployment", "brief"] as const;
 export type Place = Screen | (typeof places)[number] | (typeof followed)[number];

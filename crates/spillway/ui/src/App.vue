@@ -263,33 +263,41 @@ const hint = (action: Action) => {
   if (!configuration.value?.shortcuts_enabled || !key) return undefined;
   return action.startsWith("go:") ? `g ${key}` : key;
 };
-/** What the palette reaches. */
-const entries = computed<Entry[]>(() => [
-  ...screens.map((s) => ({
-    label: text.goEntry(text.sections[s]),
-    href: href(s),
-    keys: (sections as string[]).includes(s) ? hint(`go:${s}` as Action) : undefined,
-  })),
-  { label: text.newTask, href: href("tasks", "new"), keys: hint("task-new") },
-  { label: text.newWorkspace, href: href("workspaces", "new"), keys: hint("workspace-new") },
-  ...places.map((p) => ({ label: placeTitles[p], href: href(p) })),
-  { label: text.shortcutsTitle, href: href("configuration", SHORTCUTS) },
-  ...pagesOf(language.value).map((p) => ({ label: text.documentationEntry(p.title), href: href("docs", p.name) })),
-  ...(environments.value ?? []).flatMap((e) =>
-    e.name === null ? [] : [{ label: text.environmentEntry(e.name), href: href("environments", e.name) }],
-  ),
-  ...projects.value.map((p) => ({ label: text.projectEntry(p.id), href: href("projects", p.id) })),
-  ...(environments.value ?? []).flatMap((e) =>
-    (e.workspaces ?? []).map((w) => ({
-      label: text.workspaceEntry(w.slug, environmentName(e)),
-      href: href("workspaces", `${e.name}/${w.slug}`),
-    })),
-  ),
-  ...tasks.value.items.map((t) => ({
-    label: text.taskEntry(t.task.title),
-    href: href("tasks", `${t.orchestrator}/${t.task.id}`),
-  })),
-]);
+/** What the palette reaches, under its categories: an entry does not repeat the name of its own. */
+const entries = computed<Entry[]>(() => {
+  const all = environments.value ?? [];
+  const under = (category: keyof typeof text.categories, list: Omit<Entry, "category">[]) =>
+    list.map((entry) => ({ ...entry, category: text.categories[category] }));
+  const place = (p: (typeof places)[number]) => ({ label: placeTitles[p], href: href(p) });
+  // Both are read or gone through again; the other places add something.
+  const shown = (p: (typeof places)[number]) => p === "welcome" || p === "approvals";
+  return [
+    ...under("actions", [
+      { label: text.newWorkspace, href: href("workspaces", "new"), keys: hint("workspace-new") },
+      { label: text.newTask, href: href("tasks", "new"), keys: hint("task-new") },
+      ...places.filter((p) => !shown(p)).map(place),
+    ]),
+    ...under("navigation", [
+      ...screens.map((s) => ({
+        label: text.sections[s],
+        href: href(s),
+        keys: (sections as string[]).includes(s) ? hint(`go:${s}` as Action) : undefined,
+      })),
+      ...places.filter(shown).map(place),
+      { label: text.shortcutsTitle, href: href("configuration", SHORTCUTS) },
+    ]),
+    ...under("environments", all.flatMap((e) => (e.name === null ? [] : [{ label: e.name, href: href("environments", e.name) }]))),
+    ...under("projects", projects.value.map((p) => ({ label: p.id, href: href("projects", p.id) }))),
+    ...under("workspaces", all.flatMap((e) =>
+      (e.workspaces ?? []).map((w) => ({
+        label: `${w.slug} (${environmentName(e)})`,
+        href: href("workspaces", `${e.name}/${w.slug}`),
+      })),
+    )),
+    ...under("tasks", tasks.value.items.map((t) => ({ label: t.task.title, href: href("tasks", `${t.orchestrator}/${t.task.id}`) }))),
+    ...under("documentation", pagesOf(language.value).map((p) => ({ label: p.title, href: href("docs", p.name) }))),
+  ];
+});
 /** The environments the screen is about that do not answer, or speak another contract. */
 const troubled = computed(() => {
   const all = environments.value ?? [];

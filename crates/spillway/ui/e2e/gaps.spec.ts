@@ -9,6 +9,20 @@ test("the command palette searches and goes there by keyboard", async ({ page },
   await expect(field).toBeFocused();
   if (shots) await page.screenshot({ path: `${shots}/${info.project.name}/palette.png` });
   expect(await axeViolations(page)).toEqual([]);
+  // The category stays in sight above what the arrows reach, in both directions.
+  const chosen = page.locator('[role="option"][aria-selected="true"]');
+  for (const [key, times] of [["ArrowDown", 22], ["ArrowUp", 14]] as const) {
+    for (let i = 0; i < times; i++) await page.keyboard.press(key);
+    const [entry, category] = await chosen.evaluate((one) => {
+      const list = one.closest('[role="listbox"]')!.getBoundingClientRect();
+      const box = one.getBoundingClientRect();
+      const name = one.closest('[role="group"]')!.querySelector(".category")!.getBoundingClientRect();
+      return [{ top: box.top, inside: box.bottom <= list.bottom + 1 }, { bottom: name.bottom, inside: name.top >= list.top - 1 }];
+    });
+    expect(entry.inside && category.inside).toBe(true);
+    expect(entry.top).toBeGreaterThanOrEqual(category.bottom - 1);
+  }
+  expect(await axeViolations(page)).toEqual([]);
   // Focus stays in the dialog.
   await page.keyboard.press("Tab");
   await expect(page.getByRole("dialog").locator(":focus")).toHaveCount(1);

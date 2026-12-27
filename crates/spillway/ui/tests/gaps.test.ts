@@ -275,6 +275,8 @@ describe("the configuration", () => {
   });
 });
 
+const labelOf = (one: HTMLElement) => document.getElementById(one.getAttribute("aria-labelledby")!)!.textContent;
+
 describe("the command palette", () => {
   it("opens with Ctrl K, filters without accents, and goes there with Enter", async () => {
     const user = userEvent.setup();
@@ -283,11 +285,76 @@ describe("the command palette", () => {
     await user.keyboard("{Control>}k{/Control}");
     const field = await page.findByRole("combobox");
     await user.type(field, "activite");
-    expect(page.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["Aller à : Activité"]);
+    expect(page.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["Activité"]);
     await user.keyboard("{Enter}");
     const heading = await title("Activité");
     expect(page.queryByRole("combobox")).toBeNull();
     await expect.poll(() => document.activeElement).toBe(heading);
+  });
+
+  const names = (all: HTMLElement[]) => all.map((one) => one.querySelector("span")!.textContent);
+
+  it("lists what it finds by category, which its entries do not repeat", async () => {
+    mount(fakeClient(), "#/overview");
+    await title("Aperçu");
+    await userEvent.setup().keyboard("{Control>}k{/Control}");
+    const list = await page.findByRole("listbox", { name: "Résultats" });
+    const groups = ["Actions", "Navigation", "Environnements", "Projets", "Ateliers", "Tâches", "Documentation"];
+    expect(within(list).getAllByRole("group").map((one) => labelOf(one))).toEqual(groups);
+    const under = (name: string) => names(within(within(list).getByRole("group", { name })).getAllByRole("option"));
+    expect(under("Actions")).toContain("Nouvelle tâche");
+    expect(under("Navigation")).toContain("Aperçu");
+    expect(under("Environnements")).toContain("local");
+    expect(under("Projets")).toContain("demo-site");
+    expect(under("Ateliers")).toContain("demo-site-fix-login (local)");
+    expect(under("Documentation")).toContain("Démarrer");
+    for (const name of groups) expect(under(name).some((entry) => entry!.includes(" : ") && entry!.startsWith(name.slice(0, 5)))).toBe(false);
+  });
+
+  it("finds all that a category holds by its name, and narrows it with another word", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(), "#/overview");
+    await title("Aperçu");
+    await user.keyboard("{Control>}k{/Control}");
+    const field = await page.findByRole("combobox");
+    await user.type(field, "ENVIRONNEMENTS");
+    const group = page.getByRole("group", { name: "Environnements" });
+    expect(names(within(group).getAllByRole("option"))).toEqual(fake.environments.flatMap((e) => e.name ?? []));
+    await user.clear(field);
+    await user.type(field, "  projet site ");
+    expect(names(page.getAllByRole("option"))).toEqual(["demo-site"]);
+    expect(page.getByText("1 résultat").getAttribute("role")).toBe("status");
+    await user.type(field, "zzz");
+    expect(page.queryAllByRole("group")).toEqual([]);
+    expect(field.getAttribute("aria-activedescendant")).toBeNull();
+  });
+
+  it("goes from a category to the next with the arrows, and around", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(), "#/overview");
+    await title("Aperçu");
+    await user.keyboard("{Control>}k{/Control}");
+    const field = await page.findByRole("combobox");
+    const chosen = () => document.getElementById(field.getAttribute("aria-activedescendant")!)!;
+    const actions = within(page.getByRole("group", { name: "Actions" })).getAllByRole("option");
+    await user.keyboard("{ArrowDown}".repeat(actions.length));
+    expect(labelOf(chosen().closest<HTMLElement>('[role="group"]')!)).toBe("Navigation");
+    expect(chosen().getAttribute("aria-selected")).toBe("true");
+    await user.keyboard("{ArrowUp}");
+    expect(chosen()).toBe(actions.at(-1));
+    await user.keyboard("{ArrowUp}".repeat(actions.length));
+    expect(chosen()).toBe(page.getAllByRole("option").at(-1));
+  });
+
+  it("shows a title as text, whatever it holds", async () => {
+    const title = "<img src=x onerror=alert(1)>";
+    const tasks = fake.tasks.map((one, at) => (at ? one : { ...one, task: { ...one.task, title } }));
+    mount(fakeClient({ tasks } as never), "#/overview");
+    await page.findByRole("heading", { level: 1 });
+    await userEvent.setup().keyboard("{Control>}k{/Control}");
+    const group = await page.findByRole("group", { name: "Tâches" });
+    expect(names(within(group).getAllByRole("option"))).toContain(title);
+    expect(group.querySelector("img")).toBeNull();
   });
 
   it("moves with the arrows, and closes with Escape", async () => {

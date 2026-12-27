@@ -5,6 +5,12 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.6.1
+
+The search lists what it finds by category. No token changes.
+
+- CommandPalette 1.1.0: entries are grouped under their `category`, which stays in sight and can be searched.
+
 ## 1.6.0
 
 A screen with nothing to show says what is missing and what to do, as the mockup does.
