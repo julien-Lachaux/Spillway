@@ -42,6 +42,8 @@ describe("the frame of the window", () => {
     expect(bar.getAttribute("data-tauri-drag-region")).toBe("deep");
     expect(page.getAllByRole("img", { name: "Spillway" })).toHaveLength(1);
     expect(within(bar).getByRole("group", { name: "Fenêtre" }).querySelectorAll("button")).toHaveLength(3);
+    // The head of the menu, level with it, drags the window as well.
+    expect(page.getByRole("group", { name: "Navigation et lecture" }).getAttribute("data-tauri-drag-region")).toBe("deep");
   });
 
   const edge = () => page.getByRole("separator", { name: "Largeur du menu" });
