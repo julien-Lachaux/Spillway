@@ -308,6 +308,7 @@ impl<F: Fleet> App<F> {
         let answers: Vec<(&str, Option<Review>)> = thread::scope(|scope| {
             let calls: Vec<_> = environments
                 .iter()
+                .filter(|s| s.status != Status::Absent)
                 .filter_map(|s| Some((s.name.as_deref()?, s.status)))
                 .map(|(name, status)| {
                     let ask = move || {

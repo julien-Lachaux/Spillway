@@ -51,6 +51,25 @@ describe("the workstation without its own spillway-env", () => {
     expect(await axeViolations()).toEqual([]);
   });
 
+  it.each([
+    ["#/projects", "Projets"],
+    ["#/workspaces", "Ateliers"],
+  ])("is not among what could not be read, on %s", async (hash, title) => {
+    const screen = mount(fakeClient(withoutLocal()), hash);
+    await screen.findByRole("heading", { level: 1, name: title });
+    await screen.findAllByRole("link", { name: /demo-site|fix/ });
+    expect(document.querySelector("main .reason")).toBeNull();
+  });
+
+  it("is not offered for a new project", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(withoutLocal()), "#/new-project");
+    const screen = within(document.body);
+    await user.type(await screen.findByLabelText("Nom du projet"), "demo-new{Enter}");
+    expect(await screen.findByRole("radio", { name: /dev-server-1/ })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /local/ })).toBeNull();
+  });
+
   it("says on its page what is missing, and where the documentation tells of it", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(withoutLocal()), "#/environments/local");

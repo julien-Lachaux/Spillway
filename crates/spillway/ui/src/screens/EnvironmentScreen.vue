@@ -399,7 +399,7 @@ const shown = computed({
     </BaseCard>
   </div>
 
-  <TrustedRepositories v-if="dev && !absent" :key="environment.name" :client="client" :environment="environment" :tasks="tasks" />
+  <TrustedRepositories v-if="dev" :key="environment.name" :client="client" :environment="environment" :tasks="tasks" />
 
   <TabGroup v-if="tabs.length && !absent" v-model="shown" :label="text.tabsLabel(environment.name)" :tabs="tabs">
     <template #workspaces>

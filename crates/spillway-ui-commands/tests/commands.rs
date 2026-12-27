@@ -482,6 +482,18 @@ fn a_workstation_without_spillway_env_is_not_a_failure() {
     let issues = setup.run("attention", json!({}));
     let of_local = |i: &&Value| i["environment"] == "local";
     assert_eq!(issues.as_array().unwrap().iter().find(of_local), None);
+    // Nor is anything of it missing elsewhere.
+    for command in [
+        "journal",
+        "approvals",
+        "tasks",
+        "activity",
+        "rules",
+        "notices",
+    ] {
+        let missing = setup.run(command, json!({}))["missing"].to_string();
+        assert!(!missing.contains("local"), "{command}: {missing}");
+    }
     // An action says why, and nothing is sent.
     let named = json!({"environment": "local"});
     assert_eq!(setup.code("check_environment", named), "not_installed");
