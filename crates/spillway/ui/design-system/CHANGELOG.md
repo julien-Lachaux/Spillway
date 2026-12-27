@@ -5,6 +5,13 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.7.0
+
+The sidebar is sized by its edge.
+
+- SplitHandle 1.0.0: the edge of a panel, dragged or moved with the keys.
+- NavItem 1.1.0: the sections scroll under the search; the sidebar is as wide as its edge was left, down to a notch at its pictures; no shortcut keys under 216px.
+
 ## 1.6.1
 
 The search lists what it finds by category. No token changes.

@@ -80,7 +80,8 @@ import { explain } from "./failure";
 import { reread } from "./load";
 import { newsOf } from "./news";
 import { useRefresh } from "./refresh";
-import { useFolded } from "./sidebar";
+import SplitHandle from "./components/SplitHandle.vue";
+import { ICONS, MAX, useSidebar } from "./sidebar";
 import { useToasts } from "./toasts";
 
 const props = defineProps<{ client: DataClient }>();
@@ -109,8 +110,8 @@ const orchestrators = shallowRef<Orchestrator[] | null>(null);
 const rules = shallowRef<Collected<ProjectRules> | null>(null);
 const failed = ref(false);
 const palette = ref(false);
-/** The sidebar keeps only its icons. */
-const folded = useFolded();
+const sidebar = useSidebar();
+const { width: sidebarWidth, folded, dragging } = sidebar;
 const route = useRoute();
 const depth = useHistory();
 const environment = computed(() =>
@@ -644,7 +645,13 @@ watch(route, async () => {
   <!-- A region of its own, named once: by its label, not by the picture too. -->
   <section class="titlebar" aria-label="Spillway"><img :src="logotype" alt="" /></section>
   <div class="shell">
-    <nav id="sidebar" class="sidebar" :class="{ folded }" :aria-label="text.sectionsLabel">
+    <nav
+      id="sidebar"
+      class="sidebar"
+      :class="{ folded, tight: sidebarWidth < 216, dragging }"
+      :style="{ '--sidebar-now': `${sidebarWidth}px` }"
+      :aria-label="text.sectionsLabel"
+    >
       <ul>
         <li v-for="screen in sections" :key="screen" :class="{ separated: screen === 'notifications' }">
           <!-- The title names the icon once the sidebar is too narrow for its words. -->
@@ -663,6 +670,17 @@ watch(route, async () => {
         <SectionIcon screen="search" />
         <span class="label">{{ text.search }}</span> <kbd aria-hidden="true">{{ text.searchKeys }}</kbd>
       </BaseButton>
+      <SplitHandle
+        controls="sidebar"
+        :label="text.sidebarWidth"
+        :value="sidebarWidth"
+        :min="ICONS"
+        :max="MAX"
+        :value-text="folded ? text.sidebarIcons : text.sidebarPixels(sidebarWidth)"
+        @drag="sidebar.drag"
+        @key="sidebar.resizeKey"
+        @reset="sidebar.reset"
+      />
     </nav>
     <div class="column">
     <TopBar
@@ -674,8 +692,6 @@ watch(route, async () => {
       :refreshing="refreshing"
       :missed="missed"
       :said="refreshSaid"
-      :folded="folded"
-      @fold="folded = !folded"
       :help="route.screen === 'docs' || route.screen === 'welcome' ? null : helped !== null"
       @refresh="refresh(true)"
       @help="toggleHelp"

@@ -125,7 +125,7 @@ for (const [state, reach] of states) {
     await page.getByRole("button", { name: "Vérifier la connexion" }).press("Enter");
     const close = page.locator(".toast").getByRole("button", { name: "Fermer" });
     for (const [picture, colour] of [
-      [page.getByRole("button", { name: "Replier le menu" }), NEON],
+      [page.getByRole("button", { name: /^Notifications/ }), NEON],
       [close, GREEN],
     ] as const) {
       await reach(page, picture);

@@ -32,12 +32,10 @@ const props = defineProps<{
   missed: boolean;
   /** About the reading, for a screen reader. */
   said: string;
-  /** Whether the sidebar keeps only its icons. */
-  folded: boolean;
   /** Whether the help panel is open; `null`: the screen has none. */
   help: boolean | null;
 }>();
-defineEmits<{ refresh: []; fold: []; help: [] }>();
+defineEmits<{ refresh: []; help: [] }>();
 
 const unread = computed(() => props.news.filter((i) => !i.read));
 const open = ref(false);
@@ -79,19 +77,6 @@ async function markAll(): Promise<void> {
 
 <template>
   <header class="topbar">
-    <BaseButton
-      look="picture"
-      class="sidebar-toggle"
-      aria-controls="sidebar"
-      :aria-expanded="!folded"
-      :name="folded ? text.unfoldSidebar : text.foldSidebar"
-      :title="folded ? text.unfoldSidebar : text.foldSidebar"
-      @click="$emit('fold')"
-    >
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />
-      </svg>
-    </BaseButton>
     <BaseButton v-if="back" look="ghost" :name="text.backName" @click="goBack">
       <span aria-hidden="true">←</span> {{ text.back }}
     </BaseButton>

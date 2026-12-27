@@ -307,7 +307,7 @@
   },
   "NavItem": {
     "kind": "basic",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "status": "stable",
     "parts": [],
     "files": [
@@ -324,13 +324,41 @@
     "rules": {
       "fr": [
         "L’entrée active porte `aria-current=\"page\"` et le rail néon : l’état ne repose pas sur la couleur seule.",
-        "Menu replié : le libellé reste lu, et chaque entrée porte un `title`.",
+        "Menu en icônes (le cran de la bordure tirée) : le libellé reste lu, et chaque entrée porte un `title`.",
         "Le contour du focus se distingue de l’état actif."
       ],
       "en": [
         "The current entry has `aria-current=\"page\"` and the neon rail: the state does not rest on the colour alone.",
-        "Folded menu: the label is still read, and each entry has a `title`.",
+        "Menu at its pictures (the notch of the dragged edge): the label is still read, and each entry has a `title`.",
         "The outline of the focus is told apart from the current entry."
+      ]
+    }
+  },
+  "SplitHandle": {
+    "kind": "basic",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [],
+    "files": [
+      "src/components/SplitHandle.vue"
+    ],
+    "selectors": [
+      ".split-handle"
+    ],
+    "summary": {
+      "fr": "La bordure d’un panneau, tirée pour changer sa largeur.",
+      "en": "The edge of a panel, dragged to change its width."
+    },
+    "rules": {
+      "fr": [
+        "C’est un `separator` focusable, avec sa valeur, ses bornes et un texte qui la dit.",
+        "Les flèches la déplacent, Début et Fin vont aux bornes, Entrée bascule ; un double-clic revient à la largeur d’origine.",
+        "La ligne s’allume au survol, au focus et pendant le glisser, aussi en couleurs forcées."
+      ],
+      "en": [
+        "It is a focusable `separator`, with its value, its bounds and a text that says it.",
+        "The arrows move it, Home and End go to the bounds, Enter folds and unfolds; a double click returns to the width it came with.",
+        "Its line lights up under the pointer, with the focus and while dragged, forced colours included."
       ]
     }
   },
