@@ -355,23 +355,36 @@ jobs:
         with:
           persist-credentials: false # nothing after the checkout needs them
           fetch-depth: 2 # the commit before the change, for the version of the design system
+      - name: Install (lockfile, no install scripts)
+        run: npm ci --no-audit
       # Here for its Git: the image of the `ui` job has none.
       - name: A change of the design system has its version
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          tokens=design-system/spillway.tokens.json
-          known=$(git ls-tree --name-only HEAD^1 -- "$tokens")
+          known=$(git ls-tree --name-only HEAD^1 -- design-system/spillway.tokens.json)
           if [ -n "$known" ]; then
-            git show "HEAD^1:./$tokens" > "$RUNNER_TEMP/previous.json"
-            set -- "$RUNNER_TEMP/previous.json"
+            mkdir "$RUNNER_TEMP/previous"
+            git archive HEAD^1 design-system src | tar -x -C "$RUNNER_TEMP/previous"
+            set -- "$RUNNER_TEMP/previous"
           fi
           node design-system/check-version.ts "$@"
-      - name: Install (lockfile, no install scripts)
-        run: npm ci --no-audit
       - name: Build
         run: npm run build
       - name: End-to-end tests
         run: npm run e2e
+      - name: Storybook
+        run: npm run storybook:build
+      - name: Stories (accessibility, pictures)
+        run: npm run e2e:storybook
+      # What the stories look like here, to compare a refused picture or to take the new one.
+      - name: Pictures of the refused stories
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stories
+          path: crates/spillway/ui/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The Linux binaries on ARM64, which a release ships too.
   linux-arm64:
