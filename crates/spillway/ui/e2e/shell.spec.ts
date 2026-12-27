@@ -1,19 +1,39 @@
 import { axeViolations, dragBy, expect, open, test, title } from "./fixtures";
 
-test("goes back, by the button and by the browser, and says where the screen sits", async ({ page }) => {
+test("goes back and forward, by the menu, the keys and the browser, and says where the screen sits", async ({ page }) => {
   await open(page, "#/environments");
   const back = page.getByRole("button", { name: "Retour à l'écran précédent" });
-  await expect(back).toHaveCount(0);
+  const forward = page.getByRole("button", { name: "Écran suivant" });
+  await expect(back).toHaveAttribute("aria-disabled", "true");
+  await expect(forward).toHaveAttribute("aria-disabled", "true");
   await page.getByRole("main").getByRole("link", { name: "dev-server-1", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Fil d'Ariane" })).toContainText("Environnements");
   await back.press("Enter");
   await expect(title(page)).toHaveText("Environnements");
-  await expect(back).toHaveCount(0);
-  await page.goForward();
-  await expect(back).toBeVisible();
+  await expect(back).toHaveAttribute("aria-disabled", "true");
+  await forward.click();
+  await expect(title(page)).toHaveText("dev-server-1");
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(title(page)).toHaveText("Environnements");
+  await page.keyboard.press("Alt+ArrowRight");
+  await expect(title(page)).toHaveText("dev-server-1");
   await page.goBack();
   await expect(title(page)).toHaveText("Environnements");
-  await expect(back).toHaveCount(0);
+  await expect(forward).toHaveAttribute("aria-disabled", "false");
+});
+
+test("the menu reads the data again, by its button and by F5, and stays on two lines at its pictures", async ({ page }) => {
+  await open(page, "#/overview");
+  const menu = page.getByRole("navigation", { name: "Sections" });
+  await menu.getByRole("button", { name: "Actualiser" }).press("Enter");
+  await expect(page.getByText("Données relues.")).toBeAttached();
+  await page.keyboard.press("F5");
+  await expect(title(page)).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole("separator", { name: "Largeur du menu" }).press("Home");
+  await expect(menu).toHaveCSS("width", "60px");
+  expect(await menu.getByRole("group").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 test("under 1000 px the sidebar keeps its icons, and their names", async ({ page }) => {
@@ -75,7 +95,7 @@ test("in a small window the sections scroll and the search stays in sight", asyn
   await open(page, "#/overview");
   const menu = page.getByRole("navigation", { name: "Sections" });
   expect(await menu.locator("ul").evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
-  await expect(menu.getByRole("button", { name: /^Rechercher/ })).toBeInViewport({ ratio: 1 });
+  await expect(menu.getByRole("button", { name: /^Chercher ou agir/ })).toBeInViewport({ ratio: 1 });
 });
 
 test("the logotype is above every screen, and leaves the first launch alone", async ({ page }) => {

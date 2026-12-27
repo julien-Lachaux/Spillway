@@ -80,6 +80,7 @@ import { explain } from "./failure";
 import { reread } from "./load";
 import { newsOf } from "./news";
 import { useRefresh } from "./refresh";
+import SidebarBar from "./components/SidebarBar.vue";
 import SplitHandle from "./components/SplitHandle.vue";
 import { ICONS, MAX, useSidebar } from "./sidebar";
 import { useToasts } from "./toasts";
@@ -113,7 +114,9 @@ const palette = ref(false);
 const sidebar = useSidebar();
 const { width: sidebarWidth, folded, dragging } = sidebar;
 const route = useRoute();
-const depth = useHistory();
+const { depth, furthest } = useHistory();
+const goBack = () => depth.value > 0 && history.back();
+const goForward = () => depth.value < furthest.value && history.forward();
 const environment = computed(() =>
   route.value.screen === "environments" && route.value.item !== null
     ? (environments.value?.find(
@@ -608,6 +611,9 @@ useShortcuts({
   palette: () => (palette.value = environments.value !== null),
   help,
   contextHelp: toggleHelp,
+  back: goBack,
+  forward: goForward,
+  refresh: () => void refresh(true),
 });
 const windowTitle = computed(() =>
   route.value.screen === "docs"
@@ -652,6 +658,18 @@ watch(route, async () => {
       :style="{ '--sidebar-now': `${sidebarWidth}px` }"
       :aria-label="text.sectionsLabel"
     >
+      <SidebarBar
+        :back="depth > 0"
+        :forward="depth < furthest"
+        :refreshing="refreshing"
+        @back="goBack"
+        @forward="goForward"
+        @refresh="refresh(true)"
+      />
+      <BaseButton class="search" :title="text.search" aria-keyshortcuts="Control+K" @click="palette = environments !== null">
+        <SectionIcon screen="search" />
+        <span class="label">{{ text.search }}</span> <kbd aria-hidden="true">{{ text.searchKeys }}</kbd>
+      </BaseButton>
       <ul>
         <li v-for="screen in sections" :key="screen" :class="{ separated: screen === 'notifications' }">
           <!-- The title names the icon once the sidebar is too narrow for its words. -->
@@ -666,10 +684,6 @@ watch(route, async () => {
           </a>
         </li>
       </ul>
-      <BaseButton class="search" :title="text.search" aria-keyshortcuts="Control+K" @click="palette = environments !== null">
-        <SectionIcon screen="search" />
-        <span class="label">{{ text.search }}</span> <kbd aria-hidden="true">{{ text.searchKeys }}</kbd>
-      </BaseButton>
       <SplitHandle
         controls="sidebar"
         :label="text.sidebarWidth"
@@ -686,14 +700,12 @@ watch(route, async () => {
     <TopBar
       :client="client"
       :news="news"
-      :back="depth > 0"
       :parent="parent"
       :read-at="readAt"
       :refreshing="refreshing"
       :missed="missed"
       :said="refreshSaid"
       :help="route.screen === 'docs' || route.screen === 'welcome' ? null : helped !== null"
-      @refresh="refresh(true)"
       @help="toggleHelp"
     />
     <main id="content" ref="content" tabindex="-1">

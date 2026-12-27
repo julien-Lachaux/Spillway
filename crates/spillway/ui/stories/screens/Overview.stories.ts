@@ -10,4 +10,4 @@ export const Waiting = screen("À traiter", "#/overview", { at: /^À traiter/ })
 export const Unreachable = screen("Environnement injoignable", "#/overview", { scenario: "unreachable" });
 export const Incompatible = screen("Version incompatible", "#/overview", { scenario: "incompatible" });
 export const Empty = screen("Aucune donnée", "#/overview", { scenario: "empty" });
-export const Search = screen("Recherche", "#/overview", { then: [/^Rechercher/] });
+export const Search = screen("Recherche", "#/overview", { then: [/^Chercher ou agir/] });

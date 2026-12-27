@@ -360,7 +360,7 @@ describe("the command palette", () => {
   it("moves with the arrows, and closes with Escape", async () => {
     const user = userEvent.setup();
     mount(fakeClient(), "#/overview");
-    const search = await page.findByRole("button", { name: "Rechercher…" });
+    const search = await page.findByRole("button", { name: "Chercher ou agir" });
     await user.click(search);
     const field = await page.findByRole("combobox");
     await user.keyboard("{ArrowDown}");

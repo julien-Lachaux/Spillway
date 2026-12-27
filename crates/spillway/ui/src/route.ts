@@ -59,12 +59,17 @@ export function parse(hash: string): Route {
  */
 export function useHistory() {
   const depth = shallowRef(0);
+  /** The deepest entry still ahead: a new screen drops what was after it. */
+  const furthest = shallowRef(0);
   const mark = () => {
     const known = (history.state as { depth?: unknown } | null)?.depth;
-    if (typeof known === "number") depth.value = known;
-    else {
+    if (typeof known === "number") {
+      depth.value = known;
+      furthest.value = Math.max(furthest.value, known);
+    } else {
       // A new entry: one further than the one left.
       depth.value += 1;
+      furthest.value = depth.value;
       history.replaceState({ depth: depth.value }, "");
     }
   };
@@ -72,7 +77,7 @@ export function useHistory() {
   mark();
   window.addEventListener("hashchange", mark);
   onUnmounted(() => window.removeEventListener("hashchange", mark));
-  return depth;
+  return { depth, furthest };
 }
 
 /** Another screen in place of this one: going back does not return to it. */

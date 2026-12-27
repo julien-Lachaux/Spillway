@@ -24,7 +24,8 @@ const arrived = async (name: string) => {
 const main = () => within(document.querySelector("main")!);
 const heading = (name: string) => page.findByRole("heading", { level: 1, name });
 const button = (name: string | RegExp) => page.getByRole("button", { name });
-const back = () => page.queryByRole("button", { name: "Retour à l'écran précédent" });
+const back = () => button("Retour à l'écran précédent");
+const unavailable = (name: string) => button(name).getAttribute("aria-disabled") === "true";
 const focused = () => document.activeElement;
 
 /** A workstation where nothing is set up: itself, and no project. */
@@ -81,11 +82,12 @@ describe("the frame of the window", () => {
 });
 
 describe("back and breadcrumb", () => {
-  it("offers to go back only once a screen is behind, and goes there", async () => {
+  it("goes back once a screen is behind, and forward once it was left", async () => {
     const user = userEvent.setup();
     mount(fakeClient(), "#/environments");
     await heading("Environnements");
-    expect(back()).toBeNull();
+    expect(unavailable("Retour à l'écran précédent")).toBe(true);
+    expect(unavailable("Écran suivant")).toBe(true);
     expect(page.queryByRole("navigation", { name: "Fil d'Ariane" })).toBeNull();
 
     await user.click(await main().findByRole("link", { name: "dev-server-1" }));
@@ -95,9 +97,11 @@ describe("back and breadcrumb", () => {
     // The title below names the screen: the crumbs stop at its parent.
     expect(crumbs.queryByText("dev-server-1")).toBeNull();
 
-    await user.click(back()!);
+    await user.click(back());
     await heading("Environnements");
-    await expect.poll(back).toBeNull();
+    await expect.poll(() => unavailable("Retour à l'écran précédent")).toBe(true);
+    await user.click(button("Écran suivant"));
+    await heading("dev-server-1");
   });
 
   it.each([
