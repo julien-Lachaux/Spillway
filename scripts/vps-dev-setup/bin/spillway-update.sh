@@ -108,7 +108,9 @@ main() {
   cp -- "$archive" "$copy"
   actual=$(sha256sum "$copy" | cut -d' ' -f1)
   [[ "${actual,,}" == "${expected,,}" ]] || die "sha256 mismatch (expected $expected, got $actual): refusing before reading the archive"
-  if tar -tf "$copy" | grep -Eq '(^|/)\.\.(/|$)|^/'; then
+  # Not grep -q: it stops at the first match, tar fails on the closed pipe, and pipefail turns
+  # the match into a failure.
+  if tar -tf "$copy" | grep -E '(^|/)\.\.(/|$)|^/' >/dev/null; then
     die "archive contains unsafe paths (absolute or ..), refusing"
   fi
 
