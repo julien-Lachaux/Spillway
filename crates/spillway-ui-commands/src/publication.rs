@@ -30,12 +30,14 @@ const FOLLOW_EVERY: Duration = Duration::from_secs(600);
 /// The publications of this run of the application, by orchestrator and task.
 pub(crate) type Publications = Mutex<BTreeMap<(String, String), Progress>>;
 
-/// No request to GitHub would pass: no link, no network, or a refusal such as its rate limit.
-const GITHUB_FAILS: [&str; 3] = [
-    "github_not_linked",
-    "github_unreachable",
-    "github_forbidden",
-];
+/// Whether no request to GitHub would pass: no link, no network, or its rate limit. Another refusal
+/// is about one repository, as when the app may not read its pull requests.
+fn github_fails(failure: &Failure) -> bool {
+    matches!(
+        failure.code.as_str(),
+        "github_not_linked" | "github_unreachable"
+    ) || failure.message.to_lowercase().contains("rate limit")
+}
 
 /// Where a publication is, or what stopped it.
 #[derive(Debug, Clone, Serialize)]
@@ -245,7 +247,7 @@ impl<F: Fleet> App<F> {
             match publish::sync(&on, &tracked.task.id, &Actor::Operator) {
                 Ok((_, state)) => changed |= state != "open",
                 // The others would get the same answer.
-                Err(failure) if GITHUB_FAILS.contains(&failure.code.as_str()) => break,
+                Err(failure) if github_fails(&failure) => break,
                 // This one only: its environment is silent, or its repository is gone.
                 Err(_) => {}
             }
