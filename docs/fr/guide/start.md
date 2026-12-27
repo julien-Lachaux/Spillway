@@ -64,7 +64,7 @@ définition, `.spillway/project.toml`. Rien n'est créé sur GitHub avant la der
    renvoyez-le au modèle et collez sa nouvelle réponse.
 4. **Points à décider** : répondez à ce que le modèle ne pouvait pas savoir, ou décidez plus tard. La
    réponse à une question du modèle est ajoutée à la fin de votre texte. Une commande s'écrit sur une ligne
-   et tourne sans shell : `&&` ou `|` vont dans un script du projet.
+   et tourne sans shell : `&&`, `|` ou `$VAR` vont dans un script du projet.
 5. **Agents déduits** : les agents actifs et pourquoi, et les commandes que le projet déclare. Aucune n'a
    été lancée ; la première exécution de chacune demande votre accord. **Créer le dépôt** le crée.
 
@@ -78,4 +78,4 @@ La page d'un projet dit quand sa définition manque ou garde des points à déci
 
 Créez un [atelier](workspaces.md) par branche ou par ticket. Un seul agent travaille dans un atelier à
 la fois. Pour confier un travail à un agent, créez une [tâche](tasks.md).
-<!-- translates: b1c648ac815cb47ba00fa3f5171494eede34f9c3 -->
+<!-- translates: e2348c9bf348bc802120bd5cabe9b11d20397a6b -->

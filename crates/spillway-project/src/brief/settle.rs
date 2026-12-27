@@ -46,7 +46,8 @@ pub struct Point {
 #[serde(rename_all = "snake_case")]
 pub enum Why {
     UnfinishedQuote,
-    /// A command runs without a shell: `&&`, `|` or `>` would be plain arguments.
+    /// A command runs without a shell: `&&`, `|`, `>` or `$VAR` would be plain arguments, and
+    /// `VAR=value` before it the program to start.
     ShellSyntax,
     /// The schema does not accept this value there.
     NotValid,
@@ -439,7 +440,9 @@ fn words(line: &str) -> Result<Vec<String>, Why> {
                 word.get_or_insert_default();
             }
             (None, '|' | '&' | ';' | '<' | '>' | '`') => return Err(Why::ShellSyntax),
-            (None, '(') if before == '$' => return Err(Why::ShellSyntax),
+            (None, '(' | '{' | '_' | 'a'..='z' | 'A'..='Z') if before == '$' => {
+                return Err(Why::ShellSyntax)
+            }
             (None, _) if c.is_whitespace() => words.extend(word.take()),
             (None, _) => word.get_or_insert_default().push(c),
         }
@@ -449,7 +452,19 @@ fn words(line: &str) -> Result<Vec<String>, Why> {
         return Err(Why::UnfinishedQuote);
     }
     words.extend(word);
+    if words.first().is_some_and(|first| sets_variable(first)) {
+        return Err(Why::ShellSyntax);
+    }
     Ok(words)
+}
+
+/// `NAME=value`, which a shell reads before the program.
+fn sets_variable(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(name, _)| {
+        !name.is_empty()
+            && !name.starts_with(|c: char| c.is_ascii_digit())
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
 }
 
 #[cfg(test)]
@@ -549,6 +564,18 @@ question = "Final name?"
     }
 
     #[test]
+    fn an_argument_with_a_dollar_or_an_equal_sign_is_kept() {
+        for (line, argv) in [
+            ("env CI=1 a", vec!["env", "CI=1", "a"]),
+            ("a --port=1 cost$ $1", vec!["a", "--port=1", "cost$", "$1"]),
+            ("sh -c 'a $PORT'", vec!["sh", "-c", "a $PORT"]),
+            ("./a=b", vec!["./a=b"]),
+        ] {
+            assert_eq!(words(line).unwrap(), argv);
+        }
+    }
+
+    #[test]
     fn the_last_question_takes_the_list_with_it() {
         let text = "schema_version = 1\nlanguages = [\"C\"]\nopen_questions = [{ question = \"a\" }]\n[project]\nname = \"demo\"\n";
         let decisions = BTreeMap::from([("?a".to_string(), "b".to_string())]);
@@ -561,6 +588,9 @@ question = "Final name?"
         for (key, value, why) in [
             ("/workspace/up", "a && b", Why::ShellSyntax),
             ("/workspace/up", "a $(b)", Why::ShellSyntax),
+            ("/workspace/up", "a --port $PORT", Why::ShellSyntax),
+            ("/workspace/up", "a ${PORT}", Why::ShellSyntax),
+            ("/workspace/up", "CI=1 a", Why::ShellSyntax),
             ("/workspace/up", "a 'b", Why::UnfinishedQuote),
             ("/workspace/up", "''", Why::NotValid),
             ("/project/surfaces", "ui, desktop", Why::NotValid),

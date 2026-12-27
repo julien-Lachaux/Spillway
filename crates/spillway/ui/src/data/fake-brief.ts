@@ -108,7 +108,7 @@ export function fakeBriefs(definitions: Record<string, FakeDefinition>, linked: 
     const points = tree ? pointsOf(tree) : [];
     const taken = points.filter(({ key }) => decisions[key]?.value.trim() && !decisions[key].later);
     const refused = taken
-      .filter(({ key, kind }) => kind === "command" && /[&|;<>]/.test(decisions[key]!.value))
+      .filter(({ key, kind }) => kind === "command" && /[&|;<>]|\$[A-Za-z_{(]|^\s*[A-Za-z_]\w*=/.test(decisions[key]!.value))
       .map(({ key }) => ({ key, why: "shell_syntax" as const }));
     const list = (key: string) => (taken.some((p) => p.key === key) ? decisions[key]!.value.split(",").map((s) => s.trim()) : null);
     const commands = Object.keys(FIELDS)
