@@ -813,7 +813,10 @@ fn a_move_the_new_orchestrator_refuses_gives_the_project_back() {
         "{}",
         refused.message
     );
-    assert!(setup.fleet.sent("project.release").is_empty());
+    // The new one removes what it took, the old one releases nothing.
+    let released = setup.fleet.sent("project.release");
+    assert_eq!(released.len(), 1);
+    assert_eq!(released[0].0, "local");
 }
 
 #[test]

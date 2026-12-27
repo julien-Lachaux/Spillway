@@ -457,15 +457,18 @@ fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
         }
     }
     // Taken back, it is what it was: the rules the operator enabled still count.
-    let taken_back = projects.get(project).map(|p| p.assigned_at.clone());
+    let before = projects.get(project).cloned();
+    let taken_back = before.as_ref();
     let assigned = Project {
         environments,
-        assigned_at: taken_back.unwrap_or_else(|| cx.now.into()),
-        max_attempts,
-        session_timeout_seconds,
+        assigned_at: taken_back.map_or_else(|| cx.now.into(), |p| p.assigned_at.clone()),
+        // The client that gives it back does not know them when the export itself failed.
+        max_attempts: max_attempts.or(taken_back.and_then(|p| p.max_attempts)),
+        session_timeout_seconds: session_timeout_seconds
+            .or(taken_back.and_then(|p| p.session_timeout_seconds)),
         exported: false,
-        // Taken back as it was: a move that failed does not start a stopped project.
-        stopped_at: projects.get(project).and_then(|p| p.stopped_at.clone()),
+        // A move that failed does not start a stopped project.
+        stopped_at: taken_back.and_then(|p| p.stopped_at.clone()),
     };
     projects.insert(project.into(), assigned.clone());
     store.save_projects(&projects)?;

@@ -1,6 +1,6 @@
 //! Moving a project to another orchestrator, for the command line and the desktop application:
 //! export on the old one, import and assign on the new one, release on the old one. Until the
-//! release, a failure gives the project back to the old one.
+//! release, a failure gives the project back to the old one, and leaves nothing on the new one.
 
 use serde_json::{json, Value};
 
@@ -78,6 +78,11 @@ pub fn project<E>(
         })
         .and_then(|()| call(to, "project.assign", settings.clone()).map(drop));
     if let Err(error) = moved {
+        // Nothing stays on the new one, which did not have the project: neither the tasks it took,
+        // nor the project if only its answer was lost. Refused when there is nothing to remove.
+        for command in ["project.export", "project.release"] {
+            let _ = call(to, command, json!({ "project": project }));
+        }
         let back = give_back(&mut call, from, project, Some(settings));
         return Err(Stopped::Undone { error, back });
     }

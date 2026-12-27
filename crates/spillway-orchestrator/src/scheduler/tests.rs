@@ -1225,6 +1225,13 @@ fn a_project_is_exported_imported_and_released_with_events() {
     let refused = json!({"project": "demo", "tasks": hostile});
     assert!(other.request("project.import", refused).is_err());
 
+    // Never assigned there: what was imported can be removed, once.
+    other.request("project.release", release.clone()).unwrap();
+    assert!(other.store.tasks().unwrap().is_empty());
+    let again = other.request("project.release", release.clone());
+    assert_eq!(again.unwrap_err().code, "project_not_assigned");
+    other.request("project.import", import).unwrap();
+
     w.request("project.release", release).unwrap();
     assert!(w.store.tasks().unwrap().is_empty());
 
@@ -1236,6 +1243,30 @@ fn a_project_is_exported_imported_and_released_with_events() {
     assert!(crate::events::list(&other.store.root, 1)
         .unwrap()
         .is_empty());
+}
+
+#[test]
+fn a_project_whose_export_fails_is_taken_back_with_its_limits() {
+    let w = World::new();
+    let mut projects = w.store.projects().unwrap();
+    let before = projects.get_mut("demo").unwrap();
+    before.max_attempts = Some(7);
+    before.session_timeout_seconds = Some(600);
+    let before = before.clone();
+    w.store.save_projects(&projects).unwrap();
+    w.add(1, 1);
+    w.tick();
+    // The session cannot be stopped.
+    w.fake.change("one", |m| m.down = true);
+    let export = w.request("project.export", json!({"project": "demo"}));
+    assert_eq!(export.unwrap_err().code, "runtime_error");
+    let back = json!({"project": "demo", "environments": before.environments});
+    w.request("project.assign", back).unwrap();
+    let after = &w.store.projects().unwrap()["demo"];
+    assert_eq!(
+        (after.max_attempts, after.session_timeout_seconds),
+        (Some(7), Some(600))
+    );
 }
 
 #[test]
