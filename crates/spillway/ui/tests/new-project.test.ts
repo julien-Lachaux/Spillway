@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient, type FakeData } from "../src/data/client";
 import { CommandFailure } from "../src/failure";
+import { REFRESH_MS } from "../src/refresh";
 import { axeViolations } from "./axe";
 import { choose, mount, unmountAll } from "./mount";
 
@@ -172,6 +173,66 @@ describe("the form of a new project", () => {
     expect(page.getByRole<HTMLInputElement>("radio", { name: /^local/ }).checked).toBe(true);
     await press(user, "Retour");
     expect(page.getByRole<HTMLInputElement>("radio", { name: "Choisir acme/demo-docs" }).checked).toBe(true);
+  });
+
+  describe("when the environments are read again", () => {
+    /** The reading of every minute, run by hand. */
+    let tick = () => {};
+    beforeEach(() => {
+      const wait = globalThis.setTimeout;
+      vi.stubGlobal("setTimeout", (run: () => void, ms?: number) =>
+        ms === REFRESH_MS ? ((tick = run), 0) : wait(run, ms),
+      );
+    });
+
+    /** Two environments that can take a project; `dev-server-1` is the one chosen. */
+    async function chosen(user: User) {
+      const client = linked();
+      const local = (await client.listEnvironments()).find((e) => e.name === "local")!;
+      let cut = false;
+      client.listEnvironments = async () => [
+        local,
+        { ...local, name: "dev-server-1", ...(cut ? { status: "stale" as const, reason: "cut" } : {}) },
+      ];
+      const start = vi.spyOn(client, "createProject");
+      mount(client, "#/new-project");
+      await user.type(await page.findByLabelText("Nom du projet"), "demo-new{Enter}");
+      await user.click(await page.findByRole("radio", { name: /^dev-server-1/ }));
+      const read = async (silent: boolean) => {
+        cut = silent;
+        tick();
+        if (silent) await page.findByText(/^L'environnement choisi/);
+        else await expect.poll(() => page.queryByText(/^L'environnement choisi/)).toBeNull();
+      };
+      return { start, read };
+    }
+
+    it("keeps the one chosen, and goes no further while it is silent", async () => {
+      const user = userEvent.setup();
+      const { read } = await chosen(user);
+      await read(true);
+      expect(page.getByRole<HTMLInputElement>("radio", { name: /^dev-server-1/ }).checked).toBe(true);
+      expect(page.getByRole<HTMLInputElement>("radio", { name: /^local/ }).checked).toBe(false);
+      expect(await axeViolations()).toEqual([]);
+      await press(user, "Continuer");
+      expect(page.getByRole("heading", { name: "Cloner sur quel environnement ?" })).toBeTruthy();
+      await read(false);
+      await press(user, "Continuer");
+      expect(await page.findByRole("heading", { name: "Vérifications avant de commencer" })).toBeTruthy();
+    });
+
+    it("never starts on another one than the one that was checked", async () => {
+      const user = userEvent.setup();
+      const { start, read } = await chosen(user);
+      await press(user, "Continuer");
+      await page.findByText("Tout est prêt.");
+      await read(true);
+      await press(user, "Créer le dépôt");
+      expect(start).not.toHaveBeenCalled();
+      await read(false);
+      await press(user, "Créer le dépôt");
+      await expect.poll(() => start.mock.calls.map(([asked]) => asked.environment)).toEqual(["dev-server-1"]);
+    });
   });
 
   it("lists the repositories, and which have .spillway/", async () => {
