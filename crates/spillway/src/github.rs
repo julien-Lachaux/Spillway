@@ -22,6 +22,7 @@ use spillway_routing::plain;
 
 #[cfg(windows)]
 use crate::credential;
+use crate::failure::{coded, Failure};
 
 const API: &str = "https://api.github.com";
 const DEVICE_CODE: &str = "https://github.com/login/device/code";
@@ -33,6 +34,8 @@ const MARGIN_SECONDS: u64 = 300;
 /// Items per page of a list of GitHub, and the most pages read.
 const PER_PAGE: usize = 100;
 const MAX_PAGES: u32 = 20;
+/// How a failure of the network starts.
+pub(crate) const UNREACHABLE: &str = "cannot reach GitHub";
 const LINK_AGAIN: &str = "run 'spillway github link' again";
 const KEYCHAIN_SERVICE: &str = "spillway";
 const KEYCHAIN_ACCOUNT: &str = "github";
@@ -397,7 +400,7 @@ fn send(
             .chars()
             .take(MAX_MESSAGE_CHARS)
             .collect();
-        return Err(format!("cannot reach GitHub: {}", plain(&why)));
+        return Err(format!("{UNREACHABLE}: {}", plain(&why)));
     }
     let unreadable = || "GitHub's answer is not understood".to_string();
     if output.stdout.len() > MAX_ANSWER_BYTES {
@@ -639,6 +642,18 @@ pub fn login(token: &Token) -> Result<String, String> {
     }
 }
 
+/// Why the link cannot be verified: GitHub refuses it, does not answer, or something else.
+pub fn link_failure(why: String) -> Failure {
+    let code = if why.starts_with(UNREACHABLE) {
+        "github_unreachable"
+    } else if why.ends_with(LINK_AGAIN) {
+        "github_link_lost"
+    } else {
+        "failed"
+    };
+    coded(code, why)
+}
+
 /// Whether the keychain holds a link. Fails when there is no keychain to hold one.
 pub fn is_linked() -> Result<bool, String> {
     Ok(kept()?.is_some())
@@ -776,6 +791,20 @@ mod tests {
             assert!(Token::new(bad).is_none(), "{bad:?}");
         }
         assert_eq!(quoted("a\"\\\nb"), r#""a\"\\ b""#);
+    }
+
+    #[test]
+    fn a_failure_of_the_link_says_whether_to_link_again() {
+        for (why, code) in [
+            (format!("{UNREACHABLE}: curl: (6)"), "github_unreachable"),
+            (
+                format!("GitHub no longer accepts the link: {LINK_AGAIN}"),
+                "github_link_lost",
+            ),
+            ("GitHub answered 500".to_string(), "failed"),
+        ] {
+            assert_eq!(link_failure(why).code, code);
+        }
     }
 
     #[test]

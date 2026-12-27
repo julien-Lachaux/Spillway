@@ -2250,6 +2250,25 @@ fn providers_are_listed_and_tested_on_demand() {
     failure(&m.rpc("provider.check", json!({})), "not_configured");
 }
 
+#[test]
+fn providers_are_tested_side_by_side() {
+    let m = with_agent("true");
+    m.write(
+        "root/etc/spillway/providers.toml",
+        "[providers.a]\ncommand = [\"agent\"]\ntest = [\"meets\", \"a\", \"b\"]\n\
+         [providers.b]\ncommand = [\"agent\"]\ntest = [\"meets\", \"b\", \"a\"]\n",
+    );
+    // Each one only answers once the other has started.
+    m.program(
+        "meets",
+        "cd \"$(dirname \"$0\")\" && touch \"met-$1\"\nfor _ in $(seq 100); do\n\
+         [ ! -e \"met-$2\" ] || exit 0\nsleep 0.05\ndone\nexit 1",
+    );
+    let tested = data(&m.rpc("provider.check", json!({"test": true})));
+    assert_eq!(tested["providers"][0]["responds"], true);
+    assert_eq!(tested["providers"][1]["responds"], true);
+}
+
 const TESTS: &str = "[tests.unit]\ntool = \"make\"\ncommand = [\"make\", \"unit\"]\n\
                      [conventions]\nunit-tests = { enabled = true }\n";
 

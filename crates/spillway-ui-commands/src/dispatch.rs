@@ -17,7 +17,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 102] = [
+pub const COMMANDS: [&str; 103] = [
     "list_environments",
     "attention",
     "notices",
@@ -80,6 +80,7 @@ pub const COMMANDS: [&str; 102] = [
     "project_create",
     "project_deploy",
     "project_step",
+    "project_assign",
     "project_abandon",
     "briefs",
     "brief_start",
@@ -657,11 +658,12 @@ impl<F: Fleet> App<F> {
                     _ => result(self.project_definition(&a.repository)),
                 }
             }
-            "project_deploy" | "project_step" | "project_abandon" => {
+            "project_deploy" | "project_step" | "project_assign" | "project_abandon" => {
                 let a: Deploy = arguments(args)?;
                 match command {
                     "project_deploy" => result(self.project_deploy(&a.environment, &a.repository)),
                     "project_step" => result(self.project_step(&a.environment, &a.repository)),
+                    "project_assign" => result(self.project_assign(&a.environment, &a.repository)),
                     _ => result(self.project_abandon(&a.environment, &a.repository)),
                 }
             }

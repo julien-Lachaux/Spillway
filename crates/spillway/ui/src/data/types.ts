@@ -781,6 +781,14 @@ export interface DeploymentStep extends Deployment {
   notes: string[];
 }
 
+/** Where a project that was just deployed went. */
+export interface Assigned {
+  /** The environment of its orchestrator; `null`: the workstation has none, and no other was chosen. */
+  orchestrator: string | null;
+  /** It managed a project of this name before. */
+  already: boolean;
+}
+
 /** A page of the repositories the GitHub App has access to. */
 export interface GithubRepositories {
   repositories: {

@@ -82,6 +82,7 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   await client.createProject({ environment: "local", name: "demo", public: false });
   await client.deployProject("local", "acme/demo");
   await client.stepDeployment("local", "acme/demo");
+  await client.assignProject("local", "acme/demo");
   await client.abandonDeployment("local", "acme/demo");
   await client.briefs();
   await client.startBrief("acme/demo", "local", true);
@@ -119,6 +120,7 @@ test("setting up invokes its commands, and reads the account alone", async () =>
     ["project_create", { environment: "local", name: "demo", public: false }],
     ["project_deploy", { environment: "local", repository: "acme/demo" }],
     ["project_step", { environment: "local", repository: "acme/demo" }],
+    ["project_assign", { environment: "local", repository: "acme/demo" }],
     ["project_abandon", { environment: "local", repository: "acme/demo" }],
     ["briefs", {}],
     ["brief_start", { repository: "acme/demo", environment: "local", public: true }],

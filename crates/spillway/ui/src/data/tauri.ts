@@ -150,6 +150,7 @@ export function tauriClient(invoke: Invoke): DataClient {
       call("project_deploy", { environment, repository }),
     stepDeployment: (environment, repository) =>
       call("project_step", { environment, repository }),
+    assignProject: (environment, repository) => call("project_assign", { environment, repository }),
     abandonDeployment: (environment, repository) =>
       call("project_abandon", { environment, repository }),
     briefs: () => call("briefs"),

@@ -314,7 +314,9 @@ impl<F: Fleet> App<F> {
         if !github::is_linked().map_err(failed)? {
             return Ok(Linked { login: None });
         }
-        let login = github::login(&deploy::token()?).map_err(failed)?;
+        let login = github::linked(&deploy::state_folder()?)
+            .and_then(|token| github::login(&token))
+            .map_err(github::link_failure)?;
         Ok(Linked { login: Some(login) })
     }
 

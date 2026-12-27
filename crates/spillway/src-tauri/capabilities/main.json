@@ -67,6 +67,7 @@
     "allow-project-create",
     "allow-project-deploy",
     "allow-project-step",
+    "allow-project-assign",
     "allow-project-abandon",
     "allow-briefs",
     "allow-brief-start",
