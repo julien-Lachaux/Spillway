@@ -410,7 +410,8 @@ illisible, ou qu'un autre compte aurait pu écrire, aucun dépôt n'est fiable, 
 
 Tant que le compte opérateur n'a pas modifié la liste une première fois, c'est `SPILLWAY_TRUSTED_REPOS`, dans les réglages de
 root, qui en tient lieu : `github.com/owner/repo`, séparés par des virgules. Cette première modification garde les dépôts du
-réglage. **Ensuite, le réglage n'est plus lu**, et la vérification `isolation` demande de le retirer.
+réglage ; si sa valeur est invalide, la modification est refusée (`not_configured`) jusqu'à ce que root la corrige. **Ensuite, le
+réglage n'est plus lu**, et la vérification `isolation` demande de le retirer.
 
 **Sur un environnement local, la liste est ce réglage**, qu'écrit `trust add|remove --actor operator`. Vous et les agents y partagez
 un compte : la liste est un rappel, pas un contrôle.
@@ -988,4 +989,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: 6f2444930ecf1579b3163dd4872dd067abad86cf -->
+<!-- translates: 3f4a76b17f617304ea4a45dc80defba0dd6cc05f -->
