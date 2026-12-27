@@ -1,4 +1,4 @@
-import { axeViolations, expect, open, test, title } from "./fixtures";
+import { axeViolations, dragBy, expect, open, test, title } from "./fixtures";
 
 test("goes back, by the button and by the browser, and says where the screen sits", async ({ page }) => {
   await open(page, "#/environments");
@@ -20,41 +20,62 @@ test("under 1000 px the sidebar keeps its icons, and their names", async ({ page
   await page.setViewportSize({ width: 900, height: 700 });
   await open(page, "#/overview");
   const menu = page.getByRole("navigation", { name: "Sections" });
-  expect((await menu.boundingBox())!.width).toBeLessThan(80);
+  expect((await menu.boundingBox())!.width).toBe(60);
   await menu.getByRole("link", { name: "Environnements" }).click();
   await expect(title(page)).toHaveText("Environnements");
   await expect(menu.getByRole("link", { name: "Environnements" })).toHaveAttribute("aria-current", "page");
   expect(await axeViolations(page)).toEqual([]);
   await page.setViewportSize({ width: 1200, height: 700 });
-  expect((await menu.boundingBox())!.width).toBeGreaterThan(120);
+  // The view hears of the new width a moment after the window has it.
+  await expect.poll(async () => (await menu.boundingBox())!.width).toBeGreaterThan(120);
 });
 
-test("the button of the top bar folds the sidebar, and a narrow window does without it", async ({ page }) => {
+test("the edge of the sidebar is dragged, down to its icons, and a double click brings it back", async ({ page }) => {
   await open(page, "#/overview");
   const menu = page.getByRole("navigation", { name: "Sections" });
-  await page.getByRole("button", { name: "Replier le menu" }).press("Enter");
-  const unfold = page.getByRole("button", { name: "Déplier le menu" });
-  await expect(unfold).toBeFocused();
+  const edge = page.getByRole("separator", { name: "Largeur du menu" });
+  await dragBy(page, edge, 30);
+  await expect(menu).toHaveCSS("width", "258px");
+  await dragBy(page, edge, 200);
+  await expect(menu).toHaveCSS("width", "280px");
+  await dragBy(page, edge, -130);
+  await expect(menu).toHaveCSS("width", "184px");
+  await expect(menu.locator("kbd").first()).toBeHidden();
+  await dragBy(page, edge, -100);
   await expect(menu).toHaveCSS("width", "60px");
-  expect(await menu.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  expect(await menu.locator("ul").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   expect(await axeViolations(page)).toEqual([]);
-  await menu.getByRole("link", { name: "Projets" }).click();
-  await expect(title(page)).toHaveText("Projets");
-  await page.setViewportSize({ width: 900, height: 700 });
-  await expect(unfold).toBeHidden();
-  await expect(menu).toHaveCSS("width", "52px");
+  await dragBy(page, edge, 170);
+  await expect(menu).toHaveCSS("width", "230px");
+  await edge.dblclick();
+  await expect(menu).toHaveCSS("width", "228px");
 });
 
-test("the sidebar stays as it was left when the application starts again", async ({ page }) => {
+test("the edge moves with the keys, and the width is found again when the application starts again", async ({ page }) => {
   await open(page, "#/overview");
   const menu = page.getByRole("navigation", { name: "Sections" });
-  await page.getByRole("button", { name: "Replier le menu" }).press("Enter");
+  const edge = page.getByRole("separator", { name: "Largeur du menu" });
+  await edge.press("End");
+  await expect(menu).toHaveCSS("width", "280px");
+  await edge.press("ArrowLeft");
+  await expect(menu).toHaveCSS("width", "264px");
+  await page.reload();
+  await expect(title(page)).toBeVisible();
+  await expect(menu).toHaveCSS("width", "264px");
+  await edge.press("Home");
   await page.reload();
   await expect(title(page)).toBeVisible();
   await expect(menu).toHaveCSS("width", "60px");
-  await page.getByRole("button", { name: "Déplier le menu" }).press("Enter");
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Replier le menu" })).toHaveAttribute("aria-expanded", "true");
+  await edge.press("Enter");
+  await expect(menu).toHaveCSS("width", "228px");
+});
+
+test("in a small window the sections scroll and the search stays in sight", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await open(page, "#/overview");
+  const menu = page.getByRole("navigation", { name: "Sections" });
+  expect(await menu.locator("ul").evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+  await expect(menu.getByRole("button", { name: /^Rechercher/ })).toBeInViewport({ ratio: 1 });
 });
 
 test("the logotype is above every screen, and leaves the first launch alone", async ({ page }) => {

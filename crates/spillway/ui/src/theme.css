@@ -579,9 +579,9 @@ tbody th .wrap {
   display: flex;
   flex: none;
   flex-direction: column;
-  width: var(--sidebar-w);
-  padding: 14px 12px 14px 0;
-  overflow-y: auto;
+  position: relative;
+  width: var(--sidebar-now, var(--sidebar-w));
+  padding: 14px 0;
   border-right: 1px solid var(--color-divider);
   background: var(--color-surface);
 }
@@ -689,8 +689,93 @@ tbody th .wrap {
   border-top: 1px solid var(--color-divider);
 }
 
+/* The sections scroll, the search and the edge stay. */
+.sidebar ul {
+  flex: 1;
+  min-height: 0;
+  /* Room for the outline of the focus, which the scrolling box would cut. */
+  margin: -5px 0;
+  padding: 5px 12px 5px 0;
+  overflow: hidden auto;
+}
+
 .sidebar .search {
-  margin-top: auto;
+  flex: none;
+  margin-right: 12px;
+}
+
+/* The right edge is dragged: wider than its line, and lit under the pointer. */
+.split-handle {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  right: -6px;
+  bottom: 0;
+  width: 11px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.split-handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 3px;
+}
+
+.split-handle:is(:hover, :focus-visible)::after,
+.dragging .split-handle::after {
+  background: var(--color-brand);
+  box-shadow: 0 0 8px 1px color-mix(in srgb, var(--color-brand) 60%, transparent);
+}
+
+/* The lit line shows the focus. */
+.split-handle:focus-visible {
+  outline-color: transparent;
+  box-shadow: none;
+}
+
+.sidebar.dragging {
+  user-select: none;
+}
+
+@media (forced-colors: active) {
+  .split-handle:is(:hover, :focus-visible)::after,
+  .dragging .split-handle::after {
+    background: Highlight;
+  }
+}
+
+/* No room for the keys beside the longest words. */
+.sidebar.tight kbd {
+  display: none;
+}
+
+/* The notch: the pictures alone, their words stay for who reads the page. */
+.sidebar.folded ul {
+  padding-right: 0;
+}
+
+.sidebar.folded .search {
+  margin-right: 0;
+}
+
+.sidebar.folded a,
+.sidebar.folded .search {
+  justify-content: center;
+  padding: 0 3px 0 0;
+  border-radius: 0;
+}
+
+.sidebar.folded :is(.label, kbd) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 kbd {
@@ -850,16 +935,6 @@ kbd {
 .bell .icon {
   width: 20px;
   height: 20px;
-}
-
-.sidebar-toggle {
-  width: 28px;
-  height: var(--control-h);
-}
-
-.sidebar-toggle .icon {
-  width: 18px;
-  height: 18px;
 }
 
 .bell-count {
@@ -1319,8 +1394,12 @@ code {
     width: auto;
   }
 
-  .sidebar .search {
-    margin-top: 0;
+  .sidebar.sidebar .search {
+    margin: 0;
+  }
+
+  .split-handle {
+    display: none;
   }
 
   .sidebar .separated {
@@ -2044,74 +2123,9 @@ td.worktree {
   margin-left: 6px;
 }
 
-/* A narrow window keeps the icons; their words stay for who reads the page. */
 @media (max-width: 1000px) {
-  .sidebar {
-    width: 52px;
-    padding: 10px 6px 10px 0;
-  }
-
-  .sidebar a,
-  .sidebar .search {
-    justify-content: center;
-    padding: 0;
-  }
-
-  .sidebar .label,
-  .sidebar kbd {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
   main {
     padding: 14px 14px 28px;
-  }
-}
-
-@media (max-width: 1000px) and (max-width: 40rem) {
-  .sidebar {
-    width: auto;
-  }
-
-  .sidebar a,
-  .sidebar .search {
-    padding: 0 10px;
-  }
-}
-
-/* The same, asked for by the button of the top bar. A narrow window has it already: no button. */
-@media (max-width: 1000px) {
-  .sidebar-toggle {
-    display: none;
-  }
-}
-
-@media (min-width: 1001px) {
-  .sidebar.folded {
-    width: var(--sidebar-w-min);
-    padding: 14px 0;
-    overflow-x: hidden;
-  }
-
-  .sidebar.folded a,
-  .sidebar.folded .search {
-    justify-content: center;
-    padding: 0 3px 0 0;
-    border-radius: 0;
-  }
-
-  .sidebar.folded .label,
-  .sidebar.folded kbd {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 }
 

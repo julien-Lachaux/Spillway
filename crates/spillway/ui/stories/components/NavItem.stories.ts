@@ -5,7 +5,7 @@ import { fixed, states } from "../story";
 
 const meta: Meta = {
   title: "Composants basiques/NavItem",
-  tags: ["stable", "v1.0.0"],
+  tags: ["stable", "v1.1.0"],
   parameters: { ...fixed, ...states },
 };
 export default meta;
@@ -20,7 +20,7 @@ const menu = (folded: boolean) => () => ({
       { screen: "workspaces", label: "Ateliers", keys: "g a", state: "is-focused" },
     ],
   }),
-  template: `<nav class="sidebar ${folded ? "folded" : ""}" aria-label="Sections"><ul>
+  template: `<nav class="sidebar ${folded ? "folded" : ""}" ${folded ? 'style="--sidebar-now: 60px"' : ""} aria-label="Sections"><ul>
     <li v-for="entry in entries" :key="entry.screen">
       <a href="#" :title="entry.label" :class="entry.state" :aria-current="entry.current ? 'page' : undefined" @click.prevent>
         <span class="nav-icon"><SectionIcon :screen="entry.screen" /></span><span class="label">{{ entry.label }}</span>

@@ -42,38 +42,41 @@ describe("the frame of the window", () => {
     expect(bar.textContent).toBe("");
   });
 
-  it("folds the sidebar to its icons, whose names stay, and keeps it so on the next screen", async () => {
+  const edge = () => page.getByRole("separator", { name: "Largeur du menu" });
+  const menu = () => page.getByRole("navigation", { name: "Sections" });
+
+  it("folds the sidebar to its icons from its edge, and keeps it so on the next screen", async () => {
     const user = userEvent.setup();
     mount(fakeClient(), "#/projects");
     await arrived("Projets");
-    const menu = page.getByRole("navigation", { name: "Sections" });
-    const fold = button("Replier le menu");
-    expect(fold.getAttribute("aria-expanded")).toBe("true");
-    expect(document.getElementById(fold.getAttribute("aria-controls")!)).toBe(menu);
-    await user.click(fold);
-    expect(menu.classList.contains("folded")).toBe(true);
-    expect(focused()).toBe(button("Déplier le menu"));
-    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById(edge().getAttribute("aria-controls")!)).toBe(menu());
+    expect(edge().getAttribute("aria-valuetext")).toBe("228 pixels");
+    edge().focus();
+    await user.keyboard("{Enter}");
+    expect(menu().classList.contains("folded")).toBe(true);
+    expect(edge().getAttribute("aria-valuenow")).toBe("60");
+    expect(edge().getAttribute("aria-valuetext")).toBe("Icônes seules");
     expect(await axeViolations()).toEqual([]);
 
-    await user.click(within(menu).getByRole("link", { name: "Runners" }));
+    await user.click(within(menu()).getByRole("link", { name: "Runners" }));
     await arrived("Runners");
-    expect(menu.classList.contains("folded")).toBe(true);
-    await user.click(button("Déplier le menu"));
-    expect(menu.classList.contains("folded")).toBe(false);
+    expect(menu().classList.contains("folded")).toBe(true);
+    edge().focus();
+    await user.keyboard("{Enter}");
+    expect(menu().style.getPropertyValue("--sidebar-now")).toBe("228px");
   });
 
-  it("finds the sidebar folded when the application starts again", async () => {
+  it("finds the sidebar as wide as it was left when the application starts again", async () => {
     const user = userEvent.setup();
     mount(fakeClient(), "#/projects");
     await arrived("Projets");
-    await user.click(button("Replier le menu"));
+    edge().focus();
+    await user.keyboard("{ArrowRight}");
     unmountAll();
 
     mount(fakeClient(), "#/projects");
     await arrived("Projets");
-    expect(page.getByRole("navigation", { name: "Sections" }).classList.contains("folded")).toBe(true);
-    expect(button("Déplier le menu").getAttribute("aria-expanded")).toBe("false");
+    expect(edge().getAttribute("aria-valuenow")).toBe("244");
   });
 });
 

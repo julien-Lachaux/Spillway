@@ -23,8 +23,10 @@ checks its list of commands, its permissions, its content security policy and it
 
 ## Finding your way
 
-- The sidebar lists the sections, each with its keys; it keeps only the icons in a narrow window, or
-  when you fold it with the button at the left of the top bar. The next start finds it as you left it.
+- The sidebar lists the sections, each with its keys. Drag its right edge to size it, down to its icons
+  alone; a double click on the edge brings back the usual width. With the focus on the edge (`Tab`), the
+  arrows resize it, `Home` keeps the icons only, `End` widens it fully, and `Enter` switches between the icons
+  and the width before. The next start finds it as you left it. A narrow window starts on the icons.
   Tasks are a tab of "Orchestrateur"; "Activité" is reached from the palette.
 - "← Retour" goes back one screen; detail screens show the section they belong to.
 - A new workspace, a new task and a new environment are dialogs over their list; "Annuler" or
