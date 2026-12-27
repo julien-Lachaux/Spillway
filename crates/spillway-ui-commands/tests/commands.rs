@@ -1984,10 +1984,7 @@ fn the_trusted_repositories_are_shown_beside_the_clones_and_the_mode_of_their_ag
     assert_eq!(shown["repositories"][0]["mode"], "sandbox", "{shown}");
 
     setup.fleet.silence("dev-1");
-    assert_eq!(
-        setup.code("trusted_repositories", args),
-        "unreachable"
-    );
+    assert_eq!(setup.code("trusted_repositories", args), "unreachable");
 }
 
 #[test]
