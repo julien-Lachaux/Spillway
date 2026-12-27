@@ -1,12 +1,15 @@
 <script setup lang="ts">
 // The deploy key, the only thing of a deployment done by hand on GitHub.
+import type { DataClient } from "../data/client";
 import type { DeploymentStep } from "../data/types";
+import { repositoryTopic } from "../documentation/topics";
 import { deployText } from "../strings";
 import GuidedPicture from "./GuidedPicture.vue";
 import GuidedStep, { type GuidedState } from "./GuidedStep.vue";
 import GuidedSteps, { type GuidedStepEntry } from "./GuidedSteps.vue";
 
 defineProps<{
+  client: DataClient;
   repository: string;
   environment: string;
   /** `null` once GitHub accepts it. */
@@ -19,7 +22,7 @@ const emit = defineEmits<{ quit: []; open: []; next: [] }>();
 </script>
 
 <template>
-  <GuidedSteps v-slot="{ position }" :name="deployText.guide" :subject="repository" :steps="steps" @quit="emit('quit')">
+  <GuidedSteps v-slot="{ position }" :client="client" :topic="repositoryTopic.key" :name="deployText.guide" :subject="repository" :steps="steps" @quit="emit('quit')">
     <GuidedStep
       :title="deployText.keyTitle"
       :position="position"

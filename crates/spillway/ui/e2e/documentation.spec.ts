@@ -117,3 +117,27 @@ test("an error leads to what to do, and the panel to the section", async ({ page
   await expect(page.getByRole("article").getByRole("heading", { name: "Un environnement" })).toBeFocused();
   await expect(panel(page)).toHaveCount(0);
 });
+
+for (const width of [1280, 620]) {
+  test(`a guided step has its page beside it, in a window of ${width} px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 800 });
+    await open(page, "#/link-github");
+    await page.getByRole("button", { name: "Reprendre la configuration" }).press("Enter");
+    const help = page.getByRole("button", { name: "Aide pour cette étape" });
+    await help.press("Enter");
+    const side = page.getByRole("dialog").getByRole("complementary");
+    await expect(side.getByRole("heading", { name: "Lier votre compte" })).toBeFocused();
+    const box = (await side.boundingBox())!;
+    expect(box.x + box.width).toBeCloseTo(width, 0);
+    expect(box.height).toBeCloseTo(800, 0);
+    const steps = page.locator(".guided-scroll");
+    expect(await steps.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    // Beside the step with the room for both.
+    if (width > 1000) expect((await steps.boundingBox())!.width).toBeCloseTo(width - box.width, 0);
+    expect(await axeViolations(page)).toEqual([]);
+    if (shots) await page.screenshot({ path: `${shots}/${info.project.name}/step-help-${width}.png` });
+    await page.keyboard.press("Escape");
+    await expect(side).toHaveCount(0);
+    await expect(help).toBeFocused();
+  });
+}

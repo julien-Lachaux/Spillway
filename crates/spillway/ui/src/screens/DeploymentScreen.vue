@@ -287,6 +287,7 @@ onMounted(async () => {
 
   <DeployKeyGuide
     v-if="guide && key"
+    :client="client"
     :repository="repository"
     :environment="environment"
     :shown="key"

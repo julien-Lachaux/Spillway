@@ -126,7 +126,7 @@ async function go(to: Step): Promise<void> {
   failure.value = null;
   await nextTick();
   heading.value?.focus();
-  document.querySelector(".guided")?.scrollTo?.({ top: 0 });
+  document.querySelector(".guided-scroll")?.scrollTo?.({ top: 0 });
 }
 
 const next = () =>
@@ -240,7 +240,7 @@ onMounted(() =>
 </script>
 
 <template>
-  <GuidedSteps :name="creation || !reading ? projectFormText.createTitle : say.complete" :subject="repository" :steps="rail" :past="say.past" @quit="quit">
+  <GuidedSteps :client="client" :name="creation || !reading ? projectFormText.createTitle : say.complete" :subject="repository" :steps="rail" :past="say.past" @quit="quit">
     <template #default="{ position }">
       <div class="guided-step brief">
         <div>

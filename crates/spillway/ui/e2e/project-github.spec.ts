@@ -73,7 +73,7 @@ test("the settings of the repository are finished with the keyboard", async ({ p
   expect(await axeViolations(page)).toEqual([]);
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 800 });
-    expect(await page.getByRole("dialog").evaluate((g) => g.scrollWidth - g.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await page.locator(".guided-scroll").evaluate((g) => g.scrollWidth - g.clientWidth)).toBeLessThanOrEqual(0);
   }
   await page.getByRole("button", { name: /^Enregistrer le fichier et ouvrir GitHub/ }).press("Enter");
   await page.getByRole("button", { name: "Continuer" }).press("Enter", { timeout: 15_000 });

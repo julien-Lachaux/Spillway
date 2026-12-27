@@ -21,7 +21,7 @@ const step = (page: Page, name: string) => page.getByRole("heading", { level: 1,
 async function holds(page: Page, name: string): Promise<void> {
   for (const width of [1280, 640]) {
     await page.setViewportSize({ width, height: 800 });
-    const guide = page.getByRole("dialog");
+    const guide = page.locator(".guided-scroll");
     expect(await guide.evaluate((g) => g.scrollWidth - g.clientWidth)).toBeLessThanOrEqual(0);
     if (shots) await page.screenshot({ path: `${shots}/brief-${name}-${width}.png` });
   }
