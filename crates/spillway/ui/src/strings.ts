@@ -1843,6 +1843,7 @@ export const guidedText = {
   state: { todo: "À faire", current: "En cours", checked: "Vérifiée" },
   position: (at: number, count: number) => `Étape ${at} sur ${count}`,
   quit: "Quitter et reprendre plus tard",
+  help: "Aide pour cette étape",
   copy: (what: string) => `Copier : ${what}`,
   next: "Continuer",
   previous: "← Étape précédente",

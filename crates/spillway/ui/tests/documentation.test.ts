@@ -19,7 +19,7 @@ import {
   search,
   translate,
 } from "../src/documentation/pages";
-import { helpFor, helpForError, topicOf } from "../src/documentation/topics";
+import { helpFor, helpForError, repositoryTopic, setupTopic, topicOf } from "../src/documentation/topics";
 import { CommandFailure, explain } from "../src/failure";
 import { followed, places, screens, type Route } from "../src/route";
 import { failureText } from "../src/strings";
@@ -155,6 +155,11 @@ describe("the page that helps", () => {
     const shown = pageOf("en", name);
     expect(shown).not.toBeNull();
     if (part !== null) expect(headingsOf(shown!).map((h) => h.id)).toContain(part);
+  });
+
+  it.each([...Object.values(setupTopic), ...Object.values(repositoryTopic)])("exists for a guided step: %s", (topic) => {
+    const { page: name, part } = place(topic);
+    expect(headingsOf(pageOf("en", name)!).map((h) => h.id)).toContain(part);
   });
 
   it("is that of what the screen is for", () => {

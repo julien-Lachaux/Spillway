@@ -5,6 +5,7 @@ import { computed, nextTick, onUnmounted, ref, useTemplateRef, watch } from "vue
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
 import type { RepositoryPage } from "../data/types";
+import { repositoryTopic } from "../documentation/topics";
 import { explain, type Explained } from "../failure";
 import type { RepositoryReading, RepositoryStep, StepState } from "../repository";
 import { needsFix, severityOf, summary, worstFirst } from "../rulesets";
@@ -244,7 +245,9 @@ const action = computed(() => {
   </section>
   <GuidedSteps
     v-if="guide"
+    :client="client"
     :name="words.name"
+    :topic="step && repositoryTopic[step]"
     :subject="repository"
     :steps="guide.map((id, index) => ({ id, label: words.steps[id].short, state: index === at ? 'current' : stateOf(id) === 'done' ? 'checked' : 'todo' }))"
     @quit="close(!step)"

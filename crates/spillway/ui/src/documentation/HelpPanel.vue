@@ -7,12 +7,14 @@ import { documentationText } from "../strings";
 import DocumentationPage from "./DocumentationPage.vue";
 import { language, type Place } from "./pages";
 
-defineProps<{
+const { prefix = "help" } = defineProps<{
   client: DataClient;
   place: Place;
   version: string | null;
   /** Whether the section can be reached: not during the first launch. */
   full: boolean;
+  /** Of its title, before those of the headings. */
+  prefix?: string;
 }>();
 const emit = defineEmits<{ go: [to: Place]; close: []; section: [] }>();
 const said = computed(() => documentationText[language.value]);
@@ -28,7 +30,7 @@ const said = computed(() => documentationText[language.value]);
       </button>
     </header>
     <div class="help-body">
-      <DocumentationPage prefix="help" :client="client" :place="place" :version="version" @go="(to) => emit('go', to)" />
+      <DocumentationPage :prefix="prefix" :client="client" :place="place" :version="version" @go="(to) => emit('go', to)" />
     </div>
   </aside>
 </template>

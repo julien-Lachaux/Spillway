@@ -5,6 +5,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, useId, useTemplateRef,
 import type { DataClient } from "../data/client";
 import type { GithubAccess, GithubApp, GithubCode, GithubPage } from "../data/types";
 import { explain } from "../failure";
+import { setupTopic } from "../documentation/topics";
 import { judge, pageOf, setupSteps, type InstallProblem, type SetupStep } from "../github-setup";
 import { githubSetupText as words } from "../strings";
 import GuidedEnd from "./GuidedEnd.vue";
@@ -250,7 +251,9 @@ const todo = computed<string[]>(() => {
 
 <template>
   <GuidedSteps
+    :client="client"
     :name="words.name"
+    :topic="step && setupTopic[step]"
     :steps="setupSteps.map((one, index) => ({ id: one, label: words.steps[one].short, state: index === at ? 'current' : checked.has(one) ? 'checked' : 'todo' }))"
     @quit="step ? emit('quit') : emit('finish')"
   >

@@ -2963,11 +2963,31 @@ progress::-webkit-progress-value {
   /* Over the help, under a dialog. */
   z-index: 32;
   display: flex;
+  background: var(--color-bg);
+}
+
+.guided-scroll {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   justify-content: center;
   overflow: auto;
   padding: 26px 24px;
-  background: var(--color-bg);
   container-type: inline-size;
+}
+
+/* Beside the step, or over it without the room for both. */
+.guided > .help-panel {
+  position: static;
+  flex: none;
+}
+
+@media (max-width: 1000px) {
+  .guided > .help-panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
 }
 
 .guided-inner {
