@@ -1,7 +1,7 @@
 {
   "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
   "$description": "The tokens of the Spillway design system, in the Design Tokens format 2025.10 (DTCG). One dark theme. The source of src/tokens.css.",
-  "$extensions": { "spillway": { "version": "1.7.2" } },
+  "$extensions": { "spillway": { "version": "1.8.0" } },
   "color": {
     "$type": "color",
     "well": {
