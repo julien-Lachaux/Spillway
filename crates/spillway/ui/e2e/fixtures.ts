@@ -74,6 +74,36 @@ export async function holdWithPointer(page: Page, button: Locator): Promise<void
   await page.mouse.up();
 }
 
+/** Drags from the middle of `handle` by `dx` and `dy` pixels, in steps, as a hand does. */
+export async function dragBy(page: Page, handle: Locator, dx: number, dy = 0): Promise<void> {
+  const box = await handle.boundingBox();
+  if (!box) throw new Error("nothing to drag: the handle is not on the screen");
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 8 });
+  await page.mouse.up();
+}
+
+/**
+ * Leaves the pointer at a point of the window while `ms` pass on the clock of the page, so that a
+ * delay is tested to the millisecond without waiting for it. `page.clock.install()` comes first,
+ * before the page opens.
+ */
+export async function restAt(page: Page, x: number, y: number, ms: number): Promise<void> {
+  await page.mouse.move(x, y);
+  await page.clock.runFor(ms);
+}
+
+/** The CSS animations running in `target` and what it holds, by name. */
+export function animationsOf(target: Locator): Promise<string[]> {
+  return target.evaluate((e) =>
+    e
+      .getAnimations({ subtree: true })
+      .flatMap((a) => (a instanceof CSSAnimation && a.playState === "running" ? [a.animationName] : [])),
+  );
+}
+
 /** Opens a drop-down and clicks the option of that name. */
 export async function choose(page: Page, field: Locator, name: string | RegExp): Promise<void> {
   await field.click();

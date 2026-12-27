@@ -175,7 +175,8 @@ In jsdom, each screen is also checked with the axe rules that need no browser.
 screen (with every axe rule, contrast included), navigation, the `g` shortcuts, a silent
 environment, the confirm dialog, the command palette, the new task, the move of a project, the
 rebinding of a key, adding an environment, linking GitHub, creating a project and the
-keyboard, the actions on workspaces, leftovers and environments, and the hover and focus state of
+keyboard, the actions on workspaces, leftovers and environments, the pointer gestures of `fixtures.ts`
+(drag, rest, animations: `helpers.spec.ts`), and the hover and focus state of
 each kind of clickable element on every screen (`hover.spec.ts`), and the grids at several content widths, a 200 %
 zoom included, with no text out of its block (`layout.spec.ts`). A test also fails on a page error or a request
 to anywhere but the view. They run without network, after `npm ci` and the build above:
