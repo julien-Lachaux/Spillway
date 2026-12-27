@@ -82,6 +82,7 @@ export const role: Record<Role, string> = {
 export const environmentStatus: Record<EnvironmentStatus, string> = {
   ok: "Joignable",
   stale: "Injoignable",
+  absent: "Non installé",
   incompatible: "Incompatible",
   error: "Erreur",
   unconfirmed: "Non confirmé",
@@ -239,7 +240,7 @@ export const text = {
   attention: "À traiter",
   nothingToDo: "Rien à traiter.",
   critical: (count: number) => (count === 0 ? "aucune critique" : `${count} critique${count > 1 ? "s" : ""}`),
-  severity: { danger: "Critique", warning: "Attention" },
+  tones: { failure: "Critique", grant: "Attention", review: "Relecture", command: "Commandes à approuver" },
   workspacesTile: "Ateliers · agents en parallèle",
   devEnvironments: (count: number) => `${count} environnement${count > 1 ? "s" : ""} dev`,
   runs: "Runs",
@@ -695,6 +696,7 @@ export const text = {
       `${plural(count, "règle GitHub", "règles GitHub")} à corriger : ${project}`,
     keyRevokedDetail: (environment: string) => `Sur ${environment}, les échanges avec GitHub échoueront.`,
     stale: (name: string) => `Environnement ${name} injoignable`,
+    absent: (name: string) => `spillway-env absent de ${name}`,
     incompatible: (name: string) => `Version incompatible sur ${name}`,
     error: (name: string) => `Erreur sur ${name}`,
     unconfirmed: (name: string) => `Clé d'hôte à confirmer : ${name}`,
@@ -1682,7 +1684,17 @@ export const levelText = {
 
 /** The list of environments and the settings changed from the page of one. */
 export const envSettingsText = {
-  columns: ["Environnement", "Rôles", "Accès", "État", "spillway-env", "Compatibilité", "Limite", "Utilisation"],
+  // `spare`: left out when the room is short. The state and the address say it, and so does the page.
+  columns: [
+    "Environnement",
+    "Rôles",
+    { name: "Accès", class: "spare" },
+    "État",
+    "spillway-env",
+    { name: "Compatibilité", class: "spare" },
+    "Limite",
+    "Utilisation",
+  ],
   actions: "Actions",
   check: "Vérifier",
   checkOf: (name: string) => `Vérifier la connexion de ${name}`,
@@ -2406,6 +2418,7 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   server_unknown: () => "Aucune machine ne porte ce nom. Vérifiez l'adresse, ou l'alias dans ~/.ssh/config.",
   spillway_env_missing: () =>
     "La machine répond, mais spillway-env n'y est pas installé pour ce compte. Installez Spillway sur la machine, puis réessayez.",
+  not_installed: () => "spillway-env n'est pas installé sur ce poste.",
   legacy_spillway_env: () =>
     "La machine répond avec l'ancien outil spillway-env, que cette application ne sait pas piloter. Migrez-la vers la version actuelle, puis réessayez.",
   unexpected_answer: () => "La machine répond, mais pas comme spillway-env. Vérifiez ce qui y est installé.",
@@ -2418,9 +2431,13 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   incompatible_contract: () => "L'environnement et cette application n'ont pas de version commune : mettez à jour le plus ancien des deux.",
 };
 
+/** Of this workstation only: elsewhere, it is `spillway_env_missing`. */
+const notInstalled =
+  "spillway-env n'est pas installé sur ce poste : il n'accueille ni projet ni atelier. Utilisez un environnement distant, ou installez-le ici si le poste est sous Linux.";
 /** Why an environment cannot be used, by its state. */
 export const statusReason: Record<Exclude<EnvironmentStatus, "ok">, string> = {
   stale: "Pas de réponse, ou connexion refusée.",
+  absent: notInstalled,
   incompatible: "Sa version et celle de cette application ne se comprennent pas : mettez à jour la plus ancienne.",
   error: "La machine répond, mais refuse de donner son état.",
   unconfirmed: "Sa clé d'hôte n'est pas confirmée. Ajoutez la machine avec « Ajouter un environnement » pour l'utiliser.",
@@ -2429,6 +2446,7 @@ export const statusReason: Record<Exclude<EnvironmentStatus, "ok">, string> = {
 /** Why an environment cannot be used, where the words of a refused action would not do. */
 export const environmentText: Record<string, string> = {
   unreachable: statusReason.stale,
+  not_installed: notInstalled,
   not_configured: "La machine répond, mais Spillway n'y est pas encore configuré.",
 };
 

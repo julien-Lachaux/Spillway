@@ -36,8 +36,8 @@ brouillon. Seuls le titre, les notes et les marques « pre-release » et « late
 
 L'identifiant de l'application de bureau est `dev.spillway.desktop` (`identifier` dans
 `crates/spillway/src-tauri/tauri.conf.json`), arrêté le 2026-12-26. Ne le changez pas une fois une release
-publiée : Windows garde sous ce nom les données de la vue web. La vue n'y stocke rien aujourd'hui, donc un
-changement ne laisserait qu'un dossier derrière lui, mais il perdrait ce qui y serait stocké plus tard.
+publiée : Windows garde sous ce nom les données de la vue web. La vue y garde la langue de la
+documentation et la barre latérale repliée : un changement laisserait un dossier derrière lui et les perdrait.
 
 ### 1. La clé
 
@@ -170,4 +170,4 @@ Il y a une seule clé, et aucune rotation automatique.
 
 Une clé **perdue** ne change rien aux releases déjà publiées. Une clé **exposée** : faites d'abord l'étape 2,
 partout, puis vérifiez les releases publiées et leurs fichiers, et retirez ceux que vous n'avez pas signés.
-<!-- translates: 56c020b7ecea18daaa7e77a6ef52ebdd0ed34176 -->
+<!-- translates: f301329f330a04eff3b5e615f4411720c28e56ae -->

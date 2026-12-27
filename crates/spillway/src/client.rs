@@ -13,6 +13,7 @@ use spillway_common::workspace::Workspace;
 use spillway_routing::plain;
 
 use crate::environments::{self, Named};
+use crate::programs;
 use crate::transport::{self, Ended, Pin, Program, Target, Verb};
 
 pub const VERSION_LIMIT: Duration = Duration::from_secs(30);
@@ -33,6 +34,8 @@ pub struct Environment {
 
 /// The code of an environment that gave no answer, without a more precise cause.
 pub const UNREACHABLE: &str = "unreachable";
+/// The code of this workstation without its own `spillway-env`.
+pub const NOT_INSTALLED: &str = "not_installed";
 
 /// Why no answer came back.
 #[derive(Debug)]
@@ -44,10 +47,14 @@ pub struct Silence {
 
 impl<T: Into<String>> From<T> for Silence {
     fn from(why: T) -> Self {
-        Self {
-            code: UNREACHABLE,
-            why: why.into(),
-        }
+        let why = why.into();
+        // Said of a local call only: nothing is searched on another machine.
+        let code = if programs::is_missing(&why, Program::Env.name()) {
+            NOT_INSTALLED
+        } else {
+            UNREACHABLE
+        };
+        Self { code, why }
     }
 }
 

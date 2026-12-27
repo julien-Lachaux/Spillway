@@ -5,12 +5,30 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.7.2
+
+The sidebar can be hidden. No token changes.
+
+- NavItem 1.3.0: hidden, the sidebar slides back over the screen from the left edge, then the neon of the current entry and its picture light up, with that of unread notifications.
+
+## 1.7.1
+
+The head of the sidebar. No token changes.
+
+- NavItem 1.2.0: a bar with back, forward and refresh heads the sidebar; the search sits under it on one line and lights up like the current entry, without its tube.
+
 ## 1.7.0
 
 The sidebar is sized by its edge.
 
 - SplitHandle 1.0.0: the edge of a panel, dragged or moved with the keys.
 - NavItem 1.1.0: the sections scroll under the search; the sidebar is as wide as its edge was left, down to a notch at its pictures; no shortcut keys under 216px.
+
+## 1.6.2
+
+A workstation that is not an environment is not a broken one.
+
+- Pill 1.1.1: `StatusBadge` shows `absent`, « Non installé », with the empty circle.
 
 ## 1.6.1
 

@@ -82,6 +82,8 @@ environment: a silent one raises nothing but its status.
 
 An issue is `{id, severity, environment, since, read, type, ...}`, `severity` being `danger` or
 `warning` and `since` the time of the first observation; the view writes the text from `type` and the values.
+What failed is `danger`: a task, a workspace, a check, an environment that does not answer or speaks another
+contract. A host key to confirm is a `warning`.
 
 `id` is the notification identifier: `<environment>/<kind>/<object>/<occurrence>`.
 
@@ -656,6 +658,7 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | it answered without `spillway-env` (status 127), with the Bash one, or with something else | `spillway_env_missing`, `legacy_spillway_env`, `unexpected_answer` |
 | `environment_add` | the machine presents another key than the confirmed one | `fingerprint_changed` |
 | any command to an environment | as above when it gives no answer, and: the machine presents another key than the pinned one | `server_unknown`, `unreachable`, `ssh_key_refused`, `spillway_env_missing`, `legacy_spillway_env`, `unexpected_answer`, `host_key_changed` |
+| | this workstation has no `spillway-env`. If it never answered, its `status` is `absent`, not `stale`: shown as "Non installé", it is not an issue | `not_installed` |
 | `environment_roles` | no role, or one a remote environment cannot have | `invalid_request` |
 | `github_app_check` | malformed client id | `invalid_request` |
 | | GitHub does not know it | `unknown_client_id` |

@@ -5,6 +5,12 @@
   /* 1rem is the base size of the text. */
   font-size: 13px;
   line-height: 1.45;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+/* Windows draws wide, light scrollbars with arrows, and they take their width from what scrolls. */
+* {
+  scrollbar-width: thin;
 }
 
 body {
@@ -1956,6 +1962,10 @@ td .badge.work {
   background: var(--color-ok);
 }
 
+.dot[data-status="absent"] {
+  background: var(--color-muted);
+}
+
 .dot[data-status="stale"],
 .dot[data-status="error"] {
   background: var(--color-danger);
@@ -2432,8 +2442,16 @@ td.worktree {
   background: var(--color-warning);
 }
 
-.rail[data-severity="danger"] {
+.rail[data-tone="failure"] {
   background: var(--color-danger);
+}
+
+.rail[data-tone="review"] {
+  background: var(--color-info);
+}
+
+.rail[data-tone="command"] {
+  background: var(--color-accent);
 }
 
 @media (forced-colors: active) {
@@ -2517,6 +2535,15 @@ a.btn.ghost:is(:hover, :focus-visible) {
   color: var(--color-danger);
 }
 
+/* What waits, by what it asks for: a failure and a grant have the colours above. */
+.glyph[data-tone="review"] {
+  color: var(--color-info);
+}
+
+.glyph[data-tone="command"] {
+  color: var(--color-accent);
+}
+
 /* Configuration. */
 .card.narrow {
   max-width: 560px;
@@ -2561,6 +2588,11 @@ a.btn.ghost:is(:hover, :focus-visible) {
 .inline-form input[type="number"] {
   width: 72px;
   margin-right: 6px;
+}
+
+/* Room for the value that applies when the field is empty, beside the arrows. */
+.pane td input[type="number"][placeholder] {
+  width: 104px;
 }
 
 td kbd + .detail {
@@ -2660,8 +2692,6 @@ td kbd + .detail {
   align-self: stretch;
   min-width: 0;
   overflow: auto hidden;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border) transparent;
 }
 
 /* Inside its own frame: the bar cuts what would go past it. */
@@ -3873,6 +3903,13 @@ main > .actions {
 
 .bare-table thead th {
   white-space: normal;
+}
+
+/* Little room: the columns that repeat another one leave it to the actions. */
+@container content (max-width: 860px) {
+  .spare {
+    display: none;
+  }
 }
 
 /* Little room: a label goes above its value, and a button below its text. */

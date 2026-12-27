@@ -76,6 +76,35 @@ function nothing(closed: boolean): Partial<FakeData> {
   };
 }
 
+/** A workstation without its own `spillway-env`, as on Windows, beside a server. */
+export function withoutLocal(): Partial<FakeData> {
+  const found = only(["local", "dev-server-1"]);
+  const elsewhere = <T extends { environment: string }>(list?: T[]) => list?.filter((one) => one.environment !== "local");
+  return {
+    ...found,
+    environments: found.environments!.map((e) =>
+      e.name === "local"
+        ? {
+            ...e,
+            status: "absent",
+            reason: "spillway-env is not on this workstation",
+            code: "not_installed",
+            version: null,
+            last_contact: null,
+            info: null,
+            stats: null,
+            checks: null,
+            repositories: null,
+            groups: null,
+            workspaces: null,
+            approvals: null,
+          }
+        : e,
+    ),
+    attention: elsewhere(found.attention),
+  };
+}
+
 export function scenario(name: Scenario): Partial<FakeData> {
   if (name === "empty") return nothing(true);
   if (name === "first") return nothing(false);

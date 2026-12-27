@@ -49,10 +49,10 @@ async function mark(one: News, event: MouseEvent): Promise<void> {
     <li v-for="one in news" :key="one.id">
       <span class="unread-dot" :data-unread="!one.read" aria-hidden="true"></span>
       <time v-if="!compact" :datetime="one.at" :title="dateTime(one.at)">{{ shortTime(one.at) }}</time>
-      <span class="glyph" :data-level="one.level" aria-hidden="true">{{ levelGlyph[one.level] }}</span>
+      <span class="glyph" :data-level="one.level" :data-tone="one.tone" aria-hidden="true">{{ levelGlyph[one.level] }}</span>
       <div>
         <span v-if="!one.read" class="visually-hidden">{{ notificationText.unread }}</span>
-        <span class="visually-hidden">{{ text.journalLevels[one.level] }} : </span>
+        <span class="visually-hidden">{{ one.tone ? text.tones[one.tone] : text.journalLevels[one.level] }} : </span>
         <strong>{{ one.title }}</strong>
         <span class="detail">
           {{ (compact ? [one.detail] : [one.kind, one.detail]).filter(Boolean).join(" · ") }}<template v-if="one.open && !compact"> · <a class="inline" :href="href('overview')">{{ notificationText.stillOpen }}</a></template>

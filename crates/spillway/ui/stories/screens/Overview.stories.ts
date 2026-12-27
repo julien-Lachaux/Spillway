@@ -6,6 +6,7 @@ const meta: Meta = { id: "screens-overview", title: "Écrans/Aperçu", tags: ["!
 export default meta;
 
 export const Normal = screen("Normal", "#/overview");
+export const Waiting = screen("À traiter", "#/overview", { at: /^À traiter/ });
 export const Unreachable = screen("Environnement injoignable", "#/overview", { scenario: "unreachable" });
 export const Incompatible = screen("Version incompatible", "#/overview", { scenario: "incompatible" });
 export const Empty = screen("Aucune donnée", "#/overview", { scenario: "empty" });

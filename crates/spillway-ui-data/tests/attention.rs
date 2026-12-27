@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 use spillway_ui_data::{
-    attention, projects, set_read, Onsets, Snapshot, Store, Thresholds, Tracked,
+    attention, projects, set_read, Onsets, Severity, Snapshot, Store, Thresholds, Tracked,
 };
 
 fn info(workspaces_limit: u32) -> Value {
@@ -97,6 +97,27 @@ fn the_most_severe_comes_first_and_old_data_raises_only_the_status() {
             r#""b" "status" "danger""#,
             r#""a" "limit" "warning""#,
             r#""a" "memory" "warning""#,
+        ]
+    );
+}
+
+#[test]
+fn a_failed_check_comes_with_the_failures_before_the_warnings() {
+    let mut one = environment("a", "ok", "running");
+    one.info = serde_json::from_value(info(1)).unwrap();
+    one.stats = None;
+    one.checks = serde_json::from_value(json!([
+        {"id": "engine", "ok": true, "message": "m"},
+        {"id": "identity", "ok": false, "message": "m"},
+    ]))
+    .unwrap();
+    let found = attention(&[one], &[], Thresholds::default(), &mut Onsets::new(), "t");
+    let raised: Vec<_> = found.iter().map(|i| (i.id.as_str(), i.severity)).collect();
+    assert_eq!(
+        raised,
+        [
+            ("a/check/identity/t", Severity::Danger),
+            ("a/limit/-/t", Severity::Warning),
         ]
     );
 }

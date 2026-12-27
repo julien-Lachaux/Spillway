@@ -70,10 +70,11 @@ export interface Workspace {
 
 /**
  * `stale`: unreachable, what is shown is the last known data, if any.
+ * `absent`: this workstation, without a `spillway-env`, that never answered; not a failure.
  * `incompatible`: no contract in common; blocking.
  * `unconfirmed`: listed by address only, without a confirmed host key.
  */
-export type EnvironmentStatus = "ok" | "stale" | "incompatible" | "error" | "unconfirmed";
+export type EnvironmentStatus = "ok" | "stale" | "absent" | "incompatible" | "error" | "unconfirmed";
 
 /** `environment.stats`: one sample. */
 export interface EnvironmentStats {

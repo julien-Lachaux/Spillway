@@ -240,6 +240,9 @@ fn found(kind: &'static str, object: &str, severity: Severity, what: What) -> Fo
 
 fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
     use Severity::{Danger, Warning};
+    if environment.status == Status::Absent {
+        return Vec::new();
+    }
     if environment.status != Status::Ok {
         let severity = if environment.status == Status::Unconfirmed {
             Warning
@@ -327,7 +330,7 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
             check: check.id,
             message: check.message.clone(),
         };
-        all.push(found("check", id.as_str().unwrap_or("-"), Warning, what));
+        all.push(found("check", id.as_str().unwrap_or("-"), Danger, what));
     }
     for warning in info.iter().flat_map(|i| &i.warnings) {
         let what = What::Warning {
