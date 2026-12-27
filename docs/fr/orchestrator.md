@@ -342,7 +342,7 @@ Ses règles sont désactivées sur le nouveau, quoi que dise l'ancien : `task mo
 `provider.list` interroge chaque environnement de développement des projets gérés (`test: true` lance les commandes
 d'essai des fournisseurs, `provider` seulement celle de ce fournisseur). `event.list` donne au plus 1000 événements après le numéro `after` : `task.done`,
 `task.failed`, `task.review_waiting` (une tâche attend maintenant sa publication) et `environment.unreachable`. Ils sont
-gardés dans `events.jsonl`, dans le dossier d'état, sans limite.
+gardés dans `events.jsonl`, dans le dossier d'état, sans limite : une fois qu'il y en a 10 000, la moitié la plus ancienne passe dans `events.old.jsonl`, que `event.list` ne lit pas.
 
 ## État
 
@@ -351,4 +351,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 6e83a3b827041912a4587a136d0acd165393a3eb -->
+<!-- translates: f19f3b3e0b56e003ecdda0798a3a60c3c21a5e9b -->
