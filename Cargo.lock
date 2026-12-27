@@ -1074,7 +1074,7 @@ checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "spillway"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jiff",
  "rustix",
@@ -1095,7 +1095,7 @@ dependencies = [
 
 [[package]]
 name = "spillway-common"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "minisign",
  "minisign-verify",
@@ -1106,7 +1106,7 @@ dependencies = [
 
 [[package]]
 name = "spillway-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "serde",
@@ -1117,7 +1117,7 @@ dependencies = [
 
 [[package]]
 name = "spillway-env"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jiff",
  "minisign",
@@ -1138,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "spillway-log"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "getrandom 0.3.4",
  "jiff",
@@ -1152,7 +1152,7 @@ dependencies = [
 
 [[package]]
 name = "spillway-orchestrator"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jiff",
  "rustix",
@@ -1169,7 +1169,7 @@ dependencies = [
 
 [[package]]
 name = "spillway-project"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jsonschema",
  "minisign",
@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "spillway-routing"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "proptest",
  "serde",
@@ -1196,7 +1196,7 @@ dependencies = [
 
 [[package]]
 name = "spillway-ui-commands"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jiff",
  "serde",
@@ -1214,7 +1214,7 @@ dependencies = [
 
 [[package]]
 name = "spillway-ui-data"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jiff",
  "rusqlite",

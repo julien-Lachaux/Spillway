@@ -333,6 +333,8 @@ export const text = {
   baseBranch: "Branche de départ (facultatif)",
   baseHint: "La branche par défaut du dépôt si rien n'est saisi.",
   noWorkspaceTarget: "Aucun environnement joignable n'a de dépôt cloné : un atelier part d'un dépôt.",
+  workspaceProjectGone: "Aucun environnement joignable n'a plus le projet choisi. Choisissez-en un autre, ou attendez.",
+  workspaceEnvironmentGone: "L'environnement choisi ne répond plus, ou n'a plus ce projet. Choisissez-en un autre, ou attendez.",
   full: (used: number, limit: number) => `Limite atteinte sur cet environnement : ${used}/${limit} ateliers.`,
   probe: "Tester",
   probeName: (address: string) => `Tester ${address}`,
@@ -601,6 +603,7 @@ export const text = {
   ungrouped: "Hors groupe",
   newTask: "Nouvelle tâche",
   noTaskTarget: "Aucun orchestrateur en marche ne gère de projet.",
+  taskTargetGone: "Le projet choisi ne peut plus recevoir de tâche : son orchestrateur ne le gère plus ou ne répond pas. Choisissez-en un autre, ou attendez.",
   targetName: (project: string, orchestrator: string) => `${project} (orchestrateur ${orchestrator})`,
   taskTitle: "Titre",
   keyColumn: "Clé de déploiement",
@@ -1199,6 +1202,7 @@ export const rulesText = {
   placeReason: {
     unreachable: "Environnement injoignable.",
     not_cloned: "Le projet n'est pas cloné ici.",
+    ambiguous: "Plusieurs projets portent ce nom ici : l'orchestrateur ne peut pas les distinguer.",
     incompatible: "spillway-env trop ancien pour les règles.",
   } as Record<string, string>,
   orchestratorDown: "L'orchestrateur ne tourne pas.",
@@ -1300,6 +1304,8 @@ export const projectFormText = {
   badName: "Saisissez un nom fait de lettres minuscules, de chiffres et de tirets, qui ne commence pas par un tiret.",
   noRepository: "Choisissez un dépôt dans la liste.",
   noEnvironment: "Aucun environnement ne peut recevoir ce projet pour l'instant.",
+  environmentGone: (name: string) =>
+    `L'environnement choisi, ${name}, ne peut plus recevoir ce projet : il ne répond plus ou sa limite est atteinte. Choisissez-en un autre, ou attendez.`,
   owner: "Propriétaire",
   ownerOption: (account: string, organization: boolean) => `${account} (${organization ? "organisation" : "votre compte"})`,
   visibility: {

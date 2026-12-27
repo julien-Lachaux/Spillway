@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, useId } from "vue";
+import { computed, reactive, ref, useId, watch } from "vue";
 
 import SelectBox from "../components/SelectBox.vue";
 import { usePerform } from "../actions";
@@ -20,10 +20,12 @@ const props = defineProps<{
 const targets = computed(() =>
   props.orchestrators
     .filter((o) => o.state === "running")
-    .flatMap((o) => o.projects.map((project) => ({ orchestrator: o.environment, project }))),
+    .flatMap((o) =>
+      o.projects.map((project) => ({ key: `${o.environment} ${project}`, orchestrator: o.environment, project })),
+    ),
 );
 const form = reactive({
-  target: 0,
+  target: "",
   title: "",
   type: "code",
   instructions: "",
@@ -34,7 +36,10 @@ const form = reactive({
   card: "",
   list: "",
 });
-const target = computed(() => targets.value[form.target]);
+// The first one until another is chosen. The list is read again while the form is filled: what is
+// shown is kept by name, and never replaced by another project.
+watch(targets, (all) => (form.target ||= all[0]?.key ?? ""), { immediate: true });
+const target = computed(() => targets.value.find((one) => one.key === form.target));
 /** Where the project is cloned; the orchestrator checks its own list. */
 const environments = computed(
   () =>
@@ -48,8 +53,13 @@ const busy = ref(false);
 const perform = usePerform();
 
 async function create(): Promise<void> {
-  const to = target.value;
-  if (!to || busy.value) return;
+  if (busy.value) return;
+  if (!target.value) {
+    document.getElementById(`${id}-target`)?.focus();
+    return;
+  }
+  const { orchestrator, project } = target.value;
+  const to = { orchestrator, project };
   const card = form.card.trim();
   const found = card ? cardId(card) : null;
   if (card && !found) {
@@ -93,8 +103,11 @@ async function create(): Promise<void> {
         <SelectBox
           :id="`${id}-target`"
           v-model="form.target"
-          :options="targets.map((one, index) => ({ value: index, label: text.targetName(one.project, one.orchestrator) }))"
+          :aria-invalid="!target"
+          :aria-describedby="target ? undefined : `${id}-target-gone`"
+          :options="targets.map((one) => ({ value: one.key, label: text.targetName(one.project, one.orchestrator) }))"
         />
+        <p v-if="!target" :id="`${id}-target-gone`" role="alert" class="reason">{{ text.taskTargetGone }}</p>
       </div>
       <div class="field">
         <label :for="`${id}-type`">{{ text.taskTypeLabel }}</label>

@@ -7,12 +7,14 @@
 
 use serde_json::{json, Value};
 use spillway_common::envelope::ErrorCode;
+use spillway_common::repository::RepositoryList;
 use spillway_log::fields;
 use spillway_routing::{Lane, PickRequest, Refusal};
 
 use super::{
-    after, ahead, clean, definition, journal, max_attempts, note, progress, session_timeout,
-    Scheduler, COOLDOWN_SECONDS, OPERATOR_SECONDS, RETRY_SECONDS, STOP_GRACE_SECONDS,
+    after, ahead, clean, definition, journal, max_attempts, note, owner_repo, progress,
+    session_timeout, Scheduler, COOLDOWN_SECONDS, OPERATOR_SECONDS, RETRY_SECONDS,
+    STOP_GRACE_SECONDS,
 };
 use crate::environments::CallError;
 use crate::error::Failure;
@@ -60,6 +62,30 @@ fn head(scheduler: &Scheduler<'_>, task: &Task, base: &str) -> Result<String, Ca
     Ok(changes["commit"].as_str().unwrap_or_default().to_string())
 }
 
+/// Whether `commit` is the one that the reviews before this one read, and the tests. Otherwise the
+/// task looks again later.
+fn unchanged(scheduler: &Scheduler<'_>, task: &Task, commit: &str) -> Result<bool, Failure> {
+    if task.tested.as_ref().is_some_and(|tested| tested != commit) {
+        let why = "the branch changed since its tests passed".into();
+        later(scheduler, task, OPERATOR_SECONDS, why)?;
+        return Ok(false);
+    }
+    let read = task.reviewing.as_ref().filter(|r| r.step > 0);
+    if read.is_none_or(|r| r.commit.is_empty() || r.commit == commit) {
+        return Ok(true);
+    }
+    // No tests to compare with: the reviews start again on what is there now.
+    let now = (scheduler.now)();
+    scheduler.commit(task, |t| {
+        t.reviewing = None;
+        t.not_before = Some(after(now, OPERATOR_SECONDS));
+        let why = "the branch changed between its reviews: they start again";
+        note(t, &now.to_string(), why);
+        Ok(())
+    })?;
+    Ok(false)
+}
+
 fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(), Failure> {
     let now = (scheduler.now)();
     let (Some(slug), Some(author)) = (task.workspace.clone(), task.attempts.last().cloned()) else {
@@ -75,7 +101,12 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
         Err(e) => return later(scheduler, &task, RETRY_SECONDS, e.message),
     };
     let configured = scheduler.configured(&task.environment);
-    let Some((repo, base)) = repository(scheduler, &task) else {
+    let Some(Cloned {
+        project: cloned,
+        repo,
+        base,
+    }) = repository(scheduler, &task)
+    else {
         return later(
             scheduler,
             &task,
@@ -83,7 +114,7 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
             "the repository cannot be read".into(),
         );
     };
-    let definition = match definition::read(scheduler, &task.environment, &repo, &base, false) {
+    let definition = match definition::read(scheduler, &task.environment, &cloned, &base, false) {
         Ok(definition) => definition,
         Err(why) => return later(scheduler, &task, RETRY_SECONDS, why),
     };
@@ -96,9 +127,8 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
             Ok(commit) => commit,
             Err(e) => return later(scheduler, &task, RETRY_SECONDS, said(&e)),
         };
-        if task.tested.as_ref().is_some_and(|tested| *tested != commit) {
-            let why = "the branch changed since its tests passed".into();
-            return later(scheduler, &task, OPERATOR_SECONDS, why);
+        if !unchanged(scheduler, &task, &commit)? {
+            return Ok(());
         }
         scheduler.commit(&task, |t| {
             if step + 1 < ROLES.len() {
@@ -164,9 +194,8 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
         Ok(commit) => commit,
         Err(e) => return later(scheduler, &task, RETRY_SECONDS, said(&e)),
     };
-    if task.tested.as_ref().is_some_and(|tested| *tested != commit) {
-        let why = "the branch changed since its tests passed".into();
-        return later(scheduler, &task, OPERATOR_SECONDS, why);
+    if !unchanged(scheduler, &task, &commit)? {
+        return Ok(());
     }
     let code = spillway_log::journal::new_id(now)
         .map_err(Failure::runtime)?
@@ -228,18 +257,26 @@ fn said(error: &CallError) -> String {
     }
 }
 
-/// The task's repository on its environment, asked again: `owner/repo` and the branch the work
-/// is compared with.
-fn repository(scheduler: &Scheduler<'_>, task: &Task) -> Option<(String, String)> {
+/// The task's repository on its environment, asked again.
+struct Cloned {
+    /// `[<group>/]<project>`: how the environment names the clone.
+    project: String,
+    /// `owner/repo`: how an approval names it.
+    repo: String,
+    /// The branch the work is compared with.
+    base: String,
+}
+
+fn repository(scheduler: &Scheduler<'_>, task: &Task) -> Option<Cloned> {
     let list = scheduler
         .call(&task.environment, "repo.list", json!({}))
         .ok()?;
-    list["repositories"].as_array()?.iter().find_map(|r| {
-        let project = r["project"].as_str()?;
-        (project.rsplit('/').next() == Some(task.project.as_str())).then(|| {
-            let base = r["default_branch"].as_str().unwrap_or("main");
-            (project.to_string(), base.to_string())
-        })
+    let list: RepositoryList = serde_json::from_value(list).ok()?;
+    let clone = list.called(&task.project).ok()??;
+    Some(Cloned {
+        repo: owner_repo(&clone.remote).to_string(),
+        project: clone.project,
+        base: clone.default_branch.unwrap_or_else(|| "main".into()),
     })
 }
 
@@ -338,7 +375,7 @@ fn poll(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(), 
         return no_verdict(scheduler, &task, "no verdict line");
     };
     // A verdict is about what was given to read.
-    let Some((_, base)) = repository(scheduler, &task) else {
+    let Some(Cloned { base, .. }) = repository(scheduler, &task) else {
         return Ok(());
     };
     match head(scheduler, &task, &base) {

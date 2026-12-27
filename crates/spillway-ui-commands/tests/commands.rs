@@ -1076,3 +1076,25 @@ fn a_page_of_github_is_opened_by_its_name_only() {
     }
     assert_eq!(s.fleet.world().opened.len(), opened.len());
 }
+
+#[test]
+fn every_page_of_the_events_is_read() {
+    let setup = setup();
+    let events: Vec<Value> = (1..=1000)
+        .map(|seq| {
+            json!({"seq": seq, "at": "2026-12-23T08:00:00Z", "type": "task.done", "task": "t",
+                   "project": "demo", "environment": "dev-1"})
+        })
+        .collect();
+    setup
+        .fleet
+        .answer("dev-1", "event.list", json!({ "events": events }));
+    setup.run("activity", json!({}));
+    let asked = setup.fleet.sent("event.list");
+    let after: Vec<&Value> = asked
+        .iter()
+        .filter(|(e, _)| e == "dev-1")
+        .map(|(_, a)| &a["after"])
+        .collect();
+    assert_eq!(after, [&json!(0), &json!(1000)]);
+}

@@ -66,6 +66,8 @@ struct Machine {
     up_fails: bool,
     /// The clone is in no group.
     ungrouped: bool,
+    /// Another repository is cloned under the same name, in a group that comes first.
+    namesake: bool,
     /// The runner it uses, the rules file, and what the forge has.
     runner: Option<&'static str>,
     rules: Option<String>,
@@ -132,11 +134,25 @@ impl Environments for Fake {
                 "usage": {"workspaces": machine.workspaces.len()},
                 "auto_update": "off", "update": null, "operator_set": true, "warnings": []
             }),
-            "repo.list" => json!({"repositories": [{
-                "project": if machine.ungrouped { "demo" } else { "group/demo" }, "forge": "github.com", "dir": "/r",
-                "remote": "github/acme/demo-site", "default_branch": "main",
-                "key": {"fingerprint": "SHA256:x"}, "has_up_command": false,
-                "min_version": null, "last_fetch": null}]}),
+            "repo.list" => {
+                let clone = |project: &str, remote: &str| {
+                    json!({
+                        "project": project, "forge": "github.com", "dir": "/r",
+                        "remote": remote, "default_branch": "main",
+                        "key": {"fingerprint": "SHA256:x"}, "has_up_command": false,
+                        "min_version": null, "last_fetch": null})
+                };
+                let project = if machine.ungrouped {
+                    "demo"
+                } else {
+                    "group/demo"
+                };
+                let mut all = vec![clone(project, "github/acme/demo-site")];
+                if machine.namesake {
+                    all.insert(0, clone("a-group/demo", "github/other/demo"));
+                }
+                json!({ "repositories": all })
+            }
             "provider.check" => {
                 let providers: Vec<_> = machine
                     .providers
@@ -230,6 +246,8 @@ struct World {
     writer: Mutex<()>,
     fake: Fake,
     clock: Cell<Timestamp>,
+    /// After [`MATRIX`].
+    more_models: &'static str,
 }
 
 impl World {
@@ -257,6 +275,7 @@ impl World {
             writer: Mutex::new(()),
             fake,
             clock: Cell::new("2026-12-23T10:00:00Z".parse().unwrap()),
+            more_models: "",
         };
         world.project(None, None);
         world
@@ -298,7 +317,8 @@ impl World {
 
     fn tick(&self) {
         let now = || self.clock.get();
-        let matrix = || Matrix::parse(MATRIX).map_err(|_| Failure::runtime("matrix"));
+        let text = format!("{MATRIX}{}", self.more_models);
+        let matrix = || Matrix::parse(&text).map_err(|_| Failure::runtime("matrix"));
         Scheduler {
             store: &self.store,
             writer: &self.writer,
@@ -728,6 +748,30 @@ fn an_approval_names_the_repository_the_attempt_names() {
 }
 
 #[test]
+fn two_projects_of_the_same_name_are_never_guessed() {
+    let w = World::new();
+    w.fake.change("one", |m| m.namesake = true);
+    w.fake.change("two", |m| m.down = true);
+    let id = w.add(1, 1);
+    w.tick();
+    let task = w.task(&id);
+    assert_eq!(
+        (task.state, task.waiting_reason),
+        (State::Waiting, Some(WaitingReason::Operator))
+    );
+    assert!(w.fake.called("workspace.up").is_empty());
+    let said = &task.log.last().unwrap().message;
+    assert!(said.contains("a-group/demo, group/demo"), "{said}");
+
+    // Another environment that has only one of them takes it.
+    w.fake.change("two", |m| m.down = false);
+    w.later(OPERATOR_SECONDS + 1);
+    w.tick();
+    assert_eq!(w.task(&id).state, State::Running);
+    assert_eq!(w.fake.called("workspace.up")[0].0, "two");
+}
+
+#[test]
 fn a_task_file_that_cannot_be_read_does_not_stop_the_others() {
     let w = World::new();
     let id = w.add(2, 1);
@@ -870,6 +914,29 @@ fn an_accepted_work_is_read_by_each_reviewer_then_waits_for_publication() {
     assert_eq!(reviews, 2);
 }
 
+/// The environment calls the clone `group/demo`, the approval names `acme/demo-site`.
+#[test]
+fn the_approval_of_the_top_level_serves_its_reviews_too() {
+    let mut w = World::new();
+    w.more_models = "[[models]]\nid = \"other/top@1\"\nprovider = \"other\"\naccess = \"free\"\n\
+                     level = 2\nvalidation = true\nprivate_code = true\n";
+    let id = w.add(1, 2);
+    let approve = json!({"task": id, "level": 2, "by": "Jane Doe"});
+    w.request("task.approve", approve).unwrap();
+    w.tick();
+    let slug = w.task(&id).workspace.unwrap();
+    w.fake.end("one", &slug, "done", Some(0));
+    w.tick();
+    w.tick();
+    let log = w.task(&id).log;
+    let starts = w.fake.called("agent.start");
+    assert_eq!(starts.len(), 2, "{log:?}");
+    assert_eq!(starts[1].1["role"], "review-code");
+    w.review(&id, "accepted");
+    w.tick();
+    assert_eq!(w.fake.called("agent.start")[2].1["role"], "review-security");
+}
+
 #[test]
 fn a_refused_review_gives_a_fixer_the_remarks_and_counts_as_a_failure() {
     let w = World::new();
@@ -926,6 +993,40 @@ fn a_review_without_verdict_or_of_a_changed_branch_is_done_again() {
     w.tick();
     assert_eq!(w.fake.called("agent.start").len(), starts);
     assert!(w.events().iter().all(|e| !matches!(e, Event::Review(_))));
+}
+
+#[test]
+fn what_is_accepted_is_one_commit_that_every_review_read() {
+    // The second reviewer is at work, or the project turned it off.
+    for security in [true, false] {
+        let w = World::new();
+        w.fake.change("one", |m| {
+            m.commit = "first".into();
+            m.definition = Some(format!(
+                "languages = [\"rust\"]\n[agents]\nreview-security = {{ enabled = {security} }}\n"
+            ));
+        });
+        let id = w.reviewed();
+        w.review(&id, "accepted");
+        w.fake.change("one", |m| m.commit = "second".into());
+        w.tick();
+        let task = w.task(&id);
+        assert_eq!(state(&task), (State::Review, Some(WaitingReason::Reviewer)));
+        assert_eq!((task.reviewing, task.accepted), (None, None));
+        assert_eq!(w.fake.called("agent.start").len(), 2);
+
+        // From the first reviewer again, on what is there now.
+        w.later(OPERATOR_SECONDS + 1);
+        w.tick();
+        let again = w.task(&id).reviewing.unwrap();
+        assert_eq!((again.step, again.commit.as_str()), (0, "second"));
+        w.review(&id, "accepted");
+        w.tick();
+        if security {
+            w.review(&id, "accepted");
+        }
+        assert_eq!(w.task(&id).accepted.as_deref(), Some("second"));
+    }
 }
 
 #[test]
@@ -1102,6 +1203,101 @@ fn a_project_is_exported_imported_and_released_with_events() {
     assert!(crate::events::list(&other.store.root, 1)
         .unwrap()
         .is_empty());
+}
+
+#[test]
+fn an_event_written_after_a_cut_line_is_not_lost() {
+    use std::io::Write;
+    let w = World::new();
+    let first = w.add(1, 1);
+    let second = w.add(2, 1);
+    w.request("task.stop", json!({ "task": first })).unwrap();
+    // The orchestrator was killed in the middle of a write.
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(w.store.root.join("events.jsonl"))
+        .unwrap()
+        .write_all(br#"{"seq":2,"at":"2026-"#)
+        .unwrap();
+    w.request("task.stop", json!({ "task": second })).unwrap();
+    let events = crate::events::list(&w.store.root, 0).unwrap();
+    let told: Vec<_> = events.iter().map(|e| (e.seq, e.task.as_str())).collect();
+    assert_eq!(told, [(1, first.as_str()), (2, second.as_str())]);
+}
+
+/// The lines of `events.jsonl` with these numbers.
+fn event_lines(numbers: std::ops::RangeInclusive<u64>) -> String {
+    numbers
+        .map(|seq| {
+            json!({"seq": seq, "at": "2026-12-23T10:00:00Z", "type": "task.done", "task": "t",
+                   "project": "demo", "environment": "one"})
+            .to_string()
+                + "\n"
+        })
+        .collect()
+}
+
+/// The numbers of the whole lines of a file.
+fn numbers(file: &std::path::Path) -> Vec<u64> {
+    let text = std::fs::read_to_string(file).unwrap();
+    let whole = text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok());
+    whole.map(|e| e["seq"].as_u64().unwrap()).collect()
+}
+
+#[test]
+fn the_oldest_events_leave_room_for_the_new_ones() {
+    let w = World::new();
+    let id = w.add(1, 1);
+    let file = w.store.root.join("events.jsonl");
+    std::fs::write(&file, event_lines(1..=20_000)).unwrap();
+    w.request("task.stop", json!({ "task": id })).unwrap();
+    // What a client reads: page after page, twenty at most.
+    let mut after = 0;
+    let mut read = Vec::new();
+    for _ in 0..20 {
+        let page = crate::events::list(&w.store.root, after).unwrap();
+        after = page.last().map_or(after, |e| e.seq);
+        read.extend(page);
+    }
+    let last = read.last().unwrap();
+    assert_eq!((last.seq, last.task.as_str()), (20_001, id.as_str()));
+    assert_eq!(read[0].seq, 15_001);
+    // The older ones are kept aside.
+    let old = w.store.root.join("events.old.jsonl");
+    assert!(numbers(&old).into_iter().eq(1..=15_000));
+
+    // Once more, much later.
+    std::fs::write(&file, event_lines(15_001..=30_000)).unwrap();
+    let id = w.add(2, 1);
+    w.request("task.stop", json!({ "task": id })).unwrap();
+    assert!(numbers(&old).into_iter().eq(1..=25_000));
+    assert!(numbers(&file).into_iter().eq(25_001..=30_001));
+
+    // The numbers go on without the file.
+    std::fs::remove_file(&file).unwrap();
+    let id = w.add(3, 1);
+    w.request("task.stop", json!({ "task": id })).unwrap();
+    assert_eq!(numbers(&file), [25_001]);
+}
+
+#[test]
+fn an_interrupted_archive_goes_on_without_losing_or_repeating_an_event() {
+    let whole = event_lines(1..=15_000);
+    let middle = event_lines(1..=7_000).len() + 20;
+    // Stopped in the middle of a line, then between the copy and the replacement of the file.
+    for copied in [&whole[..middle], &whole] {
+        let w = World::new();
+        let id = w.add(1, 1);
+        let file = w.store.root.join("events.jsonl");
+        let old = w.store.root.join("events.old.jsonl");
+        std::fs::write(&file, event_lines(1..=20_000)).unwrap();
+        std::fs::write(&old, copied).unwrap();
+        w.request("task.stop", json!({ "task": id })).unwrap();
+        assert!(numbers(&old).into_iter().eq(1..=15_000));
+        assert!(numbers(&file).into_iter().eq(15_001..=20_001));
+    }
 }
 
 #[test]

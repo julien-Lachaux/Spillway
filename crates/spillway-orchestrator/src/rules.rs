@@ -77,7 +77,7 @@ pub struct Place {
     pub via: String,
     /// The project as `via` names it, once it is known to have it.
     pub repository: Option<String>,
-    /// Why nothing can start there: `unreachable`, `not_cloned` or `incompatible`.
+    /// Why nothing can start there: `unreachable`, `not_cloned`, `ambiguous` or `incompatible`.
     pub reason: Option<String>,
 }
 

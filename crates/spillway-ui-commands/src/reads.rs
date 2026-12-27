@@ -19,6 +19,9 @@ use crate::{settings, CommandError, Fleet};
 
 /// Tasks of one orchestrator read one by one; beyond, it is named as not fully read.
 const MAX_TASKS: usize = 500;
+/// An answer of `event.list`, and how many are read.
+const EVENT_PAGE: usize = 1000;
+const MAX_EVENT_PAGES: usize = 20;
 
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct TrackedTask {
@@ -313,6 +316,33 @@ impl<F: Fleet> App<F> {
         Ok(all.collect())
     }
 
+    /// Every event of an orchestrator. It gives the oldest first, a bounded number at a time.
+    fn events_of(&self, name: &str) -> Option<Vec<Activity>> {
+        self.fleet.version(name, Program::Orchestrator).ok()?;
+        let mut all = Vec::new();
+        let mut after = 0;
+        for _ in 0..MAX_EVENT_PAGES {
+            let args = argument("after", after);
+            let data = self
+                .fleet
+                .call(name, Program::Orchestrator, "event.list", args)
+                .ok()?;
+            let page = list(data, "events")?;
+            let full = page.len() >= EVENT_PAGE;
+            let last = page.last().and_then(|e| e.get("seq")?.as_u64());
+            // A kind added by a newer orchestrator is left out.
+            all.extend(
+                page.into_iter()
+                    .filter_map(|e| serde_json::from_value::<Activity>(e).ok()),
+            );
+            match last {
+                Some(last) if full && last > after => after = last,
+                _ => break,
+            }
+        }
+        Some(all)
+    }
+
     pub(crate) fn activity(&self) -> Result<Collected<Activity>, CommandError> {
         let environments = self.environments()?;
         let mut all = Collected {
@@ -321,22 +351,10 @@ impl<F: Fleet> App<F> {
         };
         for (name, snapshot) in hosts(&environments) {
             let events = (snapshot.status == Status::Ok)
-                .then(|| {
-                    self.fleet.version(name, Program::Orchestrator).ok()?;
-                    let data = self
-                        .fleet
-                        .call(name, Program::Orchestrator, "event.list", Map::new())
-                        .ok()?;
-                    list(data, "events")
-                })
+                .then(|| self.events_of(name))
                 .flatten();
             match events {
-                // A kind added by a newer orchestrator is left out.
-                Some(events) => all.items.extend(
-                    events
-                        .into_iter()
-                        .filter_map(|e| serde_json::from_value::<Activity>(e).ok()),
-                ),
+                Some(events) => all.items.extend(events),
                 None => all.missing.push(name.into()),
             }
         }

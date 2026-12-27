@@ -6,7 +6,7 @@ members = ["crates/*"]
 exclude = ["crates/spillway/src-tauri"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 
 # One version for the whole workspace: every crate inherits it, so `--version`
