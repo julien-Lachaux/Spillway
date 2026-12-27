@@ -132,9 +132,22 @@ watch(peeking, async (now) => {
   document.getElementById("show-sidebar")?.focus();
 });
 /** What was opened from the sidebar keeps it there: the focus goes back to it on closing. */
+let pointerGone = false;
+function enterSidebar(): void {
+  pointerGone = false;
+  sidebar.enter();
+}
 function leaveSidebar(): void {
+  pointerGone = true;
   if (!palette.value) sidebar.leave();
 }
+// No other leave comes once the palette is closed: without this the menu would stay.
+watch(
+  () => Boolean(palette.value),
+  (open) => {
+    if (!open && pointerGone) sidebar.leave();
+  },
+);
 const goBack = () => depth.value > 0 && history.back();
 const goForward = () => depth.value < furthest.value && history.forward();
 const environment = computed(() =>
@@ -684,7 +697,7 @@ watch(route, async () => {
       :class="{ folded, tight: sidebarWidth < 216, peeking: sidebarHidden, away: sidebarHidden && !peeking, dragging }"
       :style="{ '--sidebar-now': `${sidebarWidth}px` }"
       :aria-label="text.sectionsLabel"
-      @pointerenter="sidebar.enter"
+      @pointerenter="enterSidebar"
       @pointerleave="leaveSidebar"
     >
       <SidebarBar

@@ -484,6 +484,10 @@ describe("a sidebar come from the edge", () => {
     nav().dispatchEvent(new PointerEvent("pointerleave"));
     await new Promise((done) => setTimeout(done, 500));
     expect(nav().classList.contains("away")).toBe(false);
+    // Closed with the pointer elsewhere, nothing keeps it any more.
+    await user.keyboard("{Escape}");
+    await expect.poll(() => nav().classList.contains("away")).toBe(true);
+    await expect.poll(focused).toBe(shows());
   });
 });
 

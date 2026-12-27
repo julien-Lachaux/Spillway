@@ -283,3 +283,33 @@ test("a sidebar come from the edge and gone again leaves the focus on what shows
   await expect(menu).toBeHidden();
   await expect(show).toBeFocused();
 });
+
+test("a peeked sidebar kept by the palette leaves once it closes, unless the pointer is back", async ({ page }) => {
+  await open(page, "#/overview");
+  await page.keyboard.press("Control+b");
+  const menu = page.locator("nav#sidebar");
+  const search = menu.getByRole("button", { name: /^Chercher ou agir/ });
+  const palette = page.getByRole("dialog");
+  const size = page.viewportSize()!;
+  const openFromEdge = async () => {
+    await expect(menu).toBeHidden();
+    await page.mouse.move(2, size.height / 2);
+    await expect(menu).toBeVisible();
+    await expect.poll(async () => (await menu.boundingBox())?.x).toBe(0);
+    await search.click();
+    await expect(palette).toBeVisible();
+    await page.mouse.move(size.width - 20, size.height - 20);
+  };
+  await openFromEdge();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole("button", { name: "Afficher le menu" })).toBeFocused();
+
+  await openFromEdge();
+  await page.mouse.move(40, size.height / 2);
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+  await page.mouse.move(41, size.height / 2);
+  await page.waitForTimeout(600);
+  await expect(menu).toBeVisible();
+});
