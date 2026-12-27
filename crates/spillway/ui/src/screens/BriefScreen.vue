@@ -8,6 +8,7 @@ import BriefOutcome from "../components/BriefOutcome.vue";
 import BriefPoints from "../components/BriefPoints.vue";
 import FailureNote from "../components/FailureNote.vue";
 import GuidedSteps from "../components/GuidedSteps.vue";
+import LockedKey from "../components/LockedKey.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
 import type { DataClient } from "../data/client";
 import type { BriefContent, BriefReading } from "../data/types";
@@ -341,6 +342,8 @@ onMounted(() =>
 
           <p v-if="busy" role="status" class="detail">{{ busy }}</p>
           <p v-if="failure"><FailureNote :failure="failure" /></p>
+          <!-- Only the pull request pushes: a creation asks for it on the screen of its deployment. -->
+          <LockedKey :client="client" :failure="failure" @opened="propose" />
           <p v-if="reading" class="guided-foot">
             <button v-if="at > 0" type="button" class="ghost" :aria-disabled="busy !== ''" @click="previous">{{ guidedText.previous }}</button>
             <span class="detail" aria-hidden="true">{{ position }}</span>

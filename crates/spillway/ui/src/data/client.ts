@@ -479,6 +479,11 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
   const read = new Set<string>();
   let account = all.github ?? null;
   let hasKey = false;
+  /** To see the passphrase asked at a push: the key is locked for this repository, until it is opened. */
+  let locked: string | null = "acme/demo-lib";
+  function pushTo(repository: string): void {
+    if (repository === locked) throw new CommandFailure("git_key_locked", "", "/home/me/.ssh/id_ed25519");
+  }
   const app = all.githubApp;
   /** Polls left before the code is taken as typed; `null`: no link started. */
   let polls: number | null = null;
@@ -920,6 +925,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         if (isolation === current.isolation && image === null) return null;
         if (current.pending) throw new CommandFailure("change_pending", "", `#${current.pending.number}`);
         if (isolation === "container" && current.needs_image && image === null) throw new CommandFailure("definition_refused");
+        pushTo(repository);
         const change = {
           number: 40 + requested.size,
           title: `chore: run the agents (${isolation})`,
@@ -939,6 +945,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         if (found.pending) throw new CommandFailure("change_pending", "", `#${found.pending.number}`);
         const eligible = (name: string) => found.jobs.some((job) => job.name === name && job.reason === null);
         if (!eligible(code) || !eligible(security)) throw new CommandFailure("review_job_refused");
+        pushTo(repository);
         found.pending = { number: 43, title: "chore: choose the two required reviews", url: `https://github.com/${repository}/pull/43` };
         askedReviews[repository] = { code, security };
         return found.pending;
@@ -1336,6 +1343,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       answer(() => {
         if (passphrase === "wrong") throw new CommandFailure("key_passphrase");
         delete all.refused.git;
+        locked = null;
       }),
     recoverWorkstationKey: (passphrase) =>
       answer(() => {
@@ -1370,7 +1378,11 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     openBrief: (repository) => answer(() => briefs.open(repository)),
     saveBrief: (repository, content) => answer(() => briefs.save(repository, content)),
     dropBrief: (repository) => answer(() => briefs.drop(repository)),
-    proposeBrief: (repository) => answer(() => briefs.propose(repository)),
+    proposeBrief: (repository) =>
+      answer(() => {
+        pushTo(repository);
+        return briefs.propose(repository);
+      }),
     projectDefinition: (repository) => answer(() => briefs.status(repository)),
     deployProject: (environment, repository) => answer(() => begin(environment, repository)),
     stepDeployment: (environment, repository) => answer(() => step(environment, repository)),
