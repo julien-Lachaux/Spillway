@@ -84,7 +84,7 @@ spillway project ls
 ```
 
 `create` vérifie d'abord, sans rien changer : `git`, `ssh` et `spillway-project` à la version du client, une
-release publiée à épingler, votre accès Git à GitHub, l'app installée chez le propriétaire avec un nom libre, et
+release publiée à épingler, votre accès Git à GitHub, votre nom et votre adresse e-mail dans Git, l'app installée chez le propriétaire avec un nom libre, et
 un environnement qui répond et a la place d'un workspace de plus. Le dépôt n'est créé que si tout est réuni.
 
 `create` a besoin de la permission `Repository creation` de l'app. Quand GitHub refuse la création, créez
@@ -151,4 +151,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: de8e9a18f7a88bb10d997173e7e3f03976372e5f -->
+<!-- translates: 4eb03891b634e1bc55da831ada8bc18771687c27 -->

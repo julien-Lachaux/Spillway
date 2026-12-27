@@ -15,6 +15,7 @@ use spillway_routing::plain;
 use crate::deploy::{private_folder, remote_git, state_folder, tool};
 use crate::failure::{coded, failed, Failure};
 use crate::github::{self, Token};
+use crate::identity;
 
 const MAX_LISTED: usize = 3;
 
@@ -124,9 +125,15 @@ fn commit(folder: &Path, branch: &str, change: &Change<'_>) -> Result<(), Failur
     let git = |args: &[&str]| tool("git", args, Some(folder));
     let mut add = vec!["add", "--"];
     add.extend(change.paths.iter().filter(|p| folder.join(p).is_file()));
+    let signed = identity::options(folder)?;
     git(&["switch", "--quiet", "--create", branch])
         .and_then(|()| git(&add))
-        .and_then(|()| git(&["commit", "--quiet", "-m", change.title]))
+        .and_then(|()| {
+            git(&identity::with(
+                &signed,
+                &["commit", "--quiet", "-m", change.title],
+            ))
+        })
         .map_err(|why| coded("git_commit_failed", format!("cannot commit: {why}")))
 }
 
@@ -317,7 +324,10 @@ mod tests {
     #[test]
     fn a_commit_that_fails_is_not_a_failure_to_reach_github() {
         let clone = tempfile::tempdir().unwrap();
-        tool("git", &["init", "--quiet"], Some(clone.path())).unwrap();
+        let git = |args: &[&str]| tool("git", args, Some(clone.path())).unwrap();
+        git(&["init", "--quiet"]);
+        git(&["config", "user.name", "t"]);
+        git(&["config", "user.email", "t@example.com"]);
         let change = Change {
             kind: "test",
             branch: BRANCH,
@@ -325,7 +335,7 @@ mod tests {
             body: "",
             paths: &[DEFINITION_PATH],
         };
-        // Nothing to commit: refused whatever the identity of whoever runs the tests.
+        // Nothing to commit.
         let refused = commit(clone.path(), "spillway/agents-test", &change).unwrap_err();
         assert_eq!(refused.code, "git_commit_failed");
     }

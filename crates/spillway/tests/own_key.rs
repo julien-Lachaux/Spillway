@@ -195,6 +195,13 @@ mod github {
         // GitHub does not know it yet: nothing is asked.
         assert_eq!(code(check()), "git_key_refused");
         fs::write(home.join("authorized"), format!("{line}\n")).unwrap();
+        // GitHub answers, but Git does not know who commits.
+        assert_eq!(code(check()), "git_identity_missing");
+        fs::write(
+            home.join(".gitconfig"),
+            "[user]\n\tname = Operator\n\temail = operator@example.com\n",
+        )
+        .unwrap();
         // The passphrase was given when the key was created.
         let log = || fs::read_to_string(home.join("sshd.log")).unwrap();
         assert_eq!(

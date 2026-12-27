@@ -21,7 +21,7 @@ use crate::client::{self, Environment, Problem};
 use crate::environments;
 use crate::failure::{coded, failed, of, usage, Failure};
 use crate::github::{self, Token};
-use crate::{brief, own_key, programs, release};
+use crate::{brief, identity, own_key, programs, release};
 
 const FIRST_BRANCH: &str = "first-workspace";
 
@@ -425,8 +425,10 @@ fn adopt(full: &str, version: &str) -> Result<(), Failure> {
     .map_err(|why| failed(format!("spillway-project init failed: {why}")))?;
     brief::place(full, &folder)?;
     let message = format!("chore: adopt Spillway {version}");
+    let signed = identity::options(&folder)?;
+    let commit = identity::with(&signed, &["commit", "--quiet", "-m", &message]);
     tool("git", &["add", "--all"], Some(&folder))
-        .and_then(|()| tool("git", &["commit", "--quiet", "-m", &message], Some(&folder)))
+        .and_then(|()| tool("git", &commit, Some(&folder)))
         .map_err(|why| failed(format!("cannot commit: {why}")))?;
     remote_git(
         &["push", "--quiet", "origin", "HEAD"],

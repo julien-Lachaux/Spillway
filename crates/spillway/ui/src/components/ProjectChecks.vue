@@ -81,6 +81,8 @@ const repair = computed<Repair | null>(() => {
       return { label: checksText.versions, to: href("configuration", "versions") };
     case "git_host_unknown":
       return { label: checksText.trust, act: async () => (await props.client.trustGithub(), await again()) };
+    case "git_identity_missing":
+      return { label: checksText.identity, to: href("environments", "local") };
     case "git_key_missing":
       return { label: checksText.createKey, act: async () => emit("key", "create", null) };
     case "git_key_locked":

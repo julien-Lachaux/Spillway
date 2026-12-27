@@ -24,6 +24,7 @@ export const Checks = screen("1. Vérifications", start, { then: named("demo-new
 export const NoKey = screen("1. Clé SSH du poste manquante", start, {
   then: [...named("demo-no-key"), "Créer une clé SSH"],
 });
+export const NoIdentity = screen("1. Identité Git manquante", start, { then: named("demo-no-identity") });
 export const Idea = screen("2. Texte de départ", start, { then: [...described, idea] });
 export const Prompt = screen("2. Prompt à copier", start, { then: prompt });
 export const Refused = screen("2. Réponse refusée", start, {

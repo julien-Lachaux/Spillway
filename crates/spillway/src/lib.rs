@@ -15,6 +15,7 @@ pub mod environments;
 pub mod failure;
 pub mod github;
 pub mod github_app;
+mod identity;
 pub mod mode;
 pub mod moving;
 pub mod operator;

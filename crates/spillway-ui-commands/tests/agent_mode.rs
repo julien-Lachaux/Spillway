@@ -45,7 +45,7 @@ fn fakes(home: &Home) {
          case \"$*\" in\n\
          *\" clone \"*) for last; do :; done\n\
          mkdir -p \"$last/.spillway\" && cp \"$HOME/definition\" \"$last/.spillway/project.toml\" ;;\n\
-         *\" commit \"*) [ ! -e \"$HOME/no.identity\" ] || { echo 'empty ident name' >&2; exit 128; } ;;\n\
+         *\" var \"*) [ ! -e \"$HOME/no.identity\" ] || { echo 'empty ident name' >&2; exit 128; } ;;\n\
          *\" push \"*) cp .spillway/project.toml \"$HOME/pushed\" ;;\n\
          esac",
     );
@@ -102,7 +102,7 @@ fn the_mode_is_read_and_changed_by_a_pull_request() {
     home.write("no.identity", "");
     assert_eq!(
         refused(&app, "agent_mode_change", to("sandbox", None)).0,
-        "git_commit_failed"
+        "git_identity_missing"
     );
     assert_eq!(home.read("pushed"), "");
     std::fs::remove_file(home.path("no.identity")).unwrap();

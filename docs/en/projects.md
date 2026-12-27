@@ -84,7 +84,7 @@ spillway project ls
 ```
 
 `create` first checks, without changing anything: `git`, `ssh` and `spillway-project` at the version of
-the client, a published release to pin, your Git access to GitHub, the app installed on the owner
+the client, a published release to pin, your Git access to GitHub and your name and e-mail address in Git, the app installed on the owner
 with a free name, and an environment that answers with room for one more workspace. The repository is
 created only if all of it holds.
 

@@ -404,8 +404,9 @@ itself is used.
 
 - `agent_mode` and `agent_mode_change` are [`spillway project mode`](../docs/en/projects.md#agent-mode):
   `github_not_linked`, `definition_missing`, `definition_refused`, `change_pending` (one at a time),
-  `git_failed` (clone or push with the operator's Git access), `git_commit_failed` (the commit on
-  this workstation, such as when Git has no identity), and `pull_request_failed`
+  `git_failed` (clone or push with the operator's Git access), `git_identity_missing` (neither Git
+  nor the local environment says who commits), `git_commit_failed` (the commit on this
+  workstation), and `pull_request_failed`
   (the branch is pushed, the request is not opened).
 - `definition` is `read`, `missing` or `invalid`; `rulesets` is `read`, `not-in-plan` (a private
   repository on a plan without rulesets) or `refused`. Unless both are `read`, `rules` proves
@@ -435,7 +436,7 @@ itself is used.
   the `branches` filters and the `if` of a job. A CI outside GitHub Actions is not listed.
 - `github_reviews_change` reads the CI again and refuses a job that cannot be required
   (`review_job_refused`), then opens a pull request on the definition, with the Git access of the
-  workstation (`git_failed`, `git_commit_failed`, `pull_request_failed` and `definition_refused`,
+  workstation (`git_failed`, `git_identity_missing`, `git_commit_failed`, `pull_request_failed` and `definition_refused`,
   as for `agent_mode_change`). One waits at a time (`change_pending`, whose subject is `#<number>`). `pending` is
   the one that waits, and `asked` what it asks for. The names of the jobs, which come from the
   repository, are left out of the title and the body.
@@ -584,7 +585,7 @@ fails. `project_create` runs them all again before it creates the repository. `p
 | --- | --- | --- |
 | `tools` | `git` and `ssh` run; `spillway-project` is found at this version | `program_missing`, `program_version`, `program_unsafe` |
 | `release` | the release of this version is published, and signed when this workstation has the release key (else `unsure`) | `release_missing`, `release_unreachable`, `release_signature` |
-| `git` | `git ls-remote` reaches GitHub with the operator's key; a repository not found is an accepted key | `git_key_missing`, `git_key_locked`, `git_key_no_public`, `git_key_refused`, `git_host_unknown`, `git_host_changed`, `git_failed` |
+| `git` | `git ls-remote` reaches GitHub with the operator's key; a repository not found is an accepted key. Then Git can sign a commit for this repository, with its own name or the one of `identity.show` for the operator | `git_key_missing`, `git_key_locked`, `git_key_no_public`, `git_key_refused`, `git_host_unknown`, `git_host_changed`, `git_failed`, `git_identity_missing` |
 | `permission`, new | the app is installed on the owner and may create a repository (`unsure` when GitHub does not list the permission), and the name is free | `app_not_installed`, `app_cannot_create`, `repository_exists` |
 | `permission`, existing | the app sees the repository and the account administers it | `repository_hidden`, `repository_not_administered` |
 | `environment` | it answers, shares a contract and has room for a workspace | `unreachable`, `incompatible_contract`, `environment_full` |

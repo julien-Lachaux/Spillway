@@ -172,7 +172,9 @@ eval "$(spillway-env identity export mistral/devstral-2@25.12)"   # or --human (
 
 `setup` makes Git refuse a commit without a declared name (`user.useConfigOnly`) and take the
 e-mail address from the forge of the remote. Addresses are never printed back. The operator's
-name is `SPILLWAY_OPERATOR` in the settings file.
+name is `SPILLWAY_OPERATOR` in the settings file. The commits that `spillway` and the application make
+on the workstation (adoption, change of the definition) keep the name Git has; when it has none, they
+take the operator's, as `--human` gives it.
 
 RPC arguments: `model` or `human` (`identity.show`), `emails.github` and `emails.gitlab`
 (`identity.setup`). `identity export` exists on the command line only.

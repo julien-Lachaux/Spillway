@@ -27,6 +27,7 @@ that a command shows in brackets at the end of its message.
 | `cannot clone with your Git access` | The adoption uses your own SSH access to github.com: check `ssh -T git@github.com`. |
 | `spillway-project init failed` | Read the end of the message. The release to pin must be published, and `spillway-project` on the `PATH`. |
 | `git_key_refused` | GitHub does not know [the SSH key of this computer](github.md#the-ssh-key-of-this-computer): add it to your account. |
+| `Git has no name or no e-mail address`, `git_identity_missing` | The name: set `SPILLWAY_OPERATOR` in `environment.conf` of the local environment, or `git config --global user.name`. The address: save it on the page of the local environment, or run [`spillway-env identity setup`](../spillway-env.md#git-identity), which removes `user.name` from Git: set that one after. |
 | `release_missing`, `release_unreachable` | The release to pin is not published, or cannot be reached: check the connection, or update Spillway. |
 | `the default branch is protected`, `branch_protected` | The message gives the folder of the commit: push it to a branch, merge its pull request, then retry. |
 | `the deploy key cannot write`, `key_read_only` | Delete the key on GitHub and add it again with **Allow write access**. |
