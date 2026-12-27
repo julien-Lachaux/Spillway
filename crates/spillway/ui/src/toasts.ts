@@ -8,7 +8,7 @@ export interface Toast {
 }
 
 /** How long each stays: an error is longer to read and act on. */
-export const TOAST_MS: Record<Toast["kind"], number> = { ok: 4500, error: 9000 };
+export const TOAST_MS: Record<Toast["kind"], number> = { ok: 5000, error: 9000 };
 
 export function useToasts() {
   const toasts = shallowRef<Toast[]>([]);

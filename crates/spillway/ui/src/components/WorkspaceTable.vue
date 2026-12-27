@@ -136,7 +136,7 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
 
 /* The tint of the hovered row, kept opaque: what scrolls under must not show through. */
 tbody tr:hover > .row-actions {
-  background: color-mix(in oklab, var(--color-row-hover) 2.5%, var(--color-surface));
+  background: color-mix(in srgb, var(--color-paper) 2.5%, var(--color-surface));
 }
 
 /* A pinned cell is a layer of its own: the one whose menu is open goes over the next ones. */

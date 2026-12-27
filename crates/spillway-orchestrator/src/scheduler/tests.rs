@@ -12,6 +12,9 @@ use super::*;
 use crate::api;
 use crate::task::sample;
 
+mod again;
+#[cfg(unix)]
+mod approving;
 mod rules;
 mod stopping;
 

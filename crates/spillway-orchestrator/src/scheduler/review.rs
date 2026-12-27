@@ -15,6 +15,7 @@ use super::{
     after, ahead, clean, definition, journal, max_attempts, note, progress, session_timeout,
     Scheduler, COOLDOWN_SECONDS, OPERATOR_SECONDS, RETRY_SECONDS, STOP_GRACE_SECONDS,
 };
+use crate::approval;
 use crate::environments::CallError;
 use crate::error::Failure;
 use crate::store::Project;
@@ -126,11 +127,11 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
     if let Some(why) = definition.exposed(&task.project, required, top_level) {
         return later(scheduler, &task, OPERATOR_SECONDS, why);
     }
-    let approved_level = match &task.approval {
-        Some(id) => journal::approved_level(scheduler.journal, id, &task.id, &repo)
-            .map_err(|why| Failure::new("journal_unavailable", why))?,
-        None => None,
-    };
+    let (approval, unknown) =
+        match approval::of_task(scheduler.store, scheduler.journal, &task, &repo)? {
+            Ok(approval) => (approval, None),
+            Err(why) => (None, Some(why)),
+        };
     // Never the author's model, nor one in trouble.
     let mut exclude = vec![author.model.clone()];
     exclude.extend(
@@ -147,7 +148,7 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
             lane: Lane::Agent,
             project: &task.project,
             agent: Some(role),
-            approved_level,
+            approved_level: approval.as_ref().map(|a| a.level),
             failures: 0,
             exclude: &exclude,
         });
@@ -160,10 +161,13 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
         Ok(pick) => pick,
         Err(refusal) => {
             let why = match refusal {
-                Refusal::ApprovalRequired { .. } => "the review needs `task.approve`",
-                _ => "no model other than the author's can review",
+                Refusal::ApprovalRequired { .. } => match unknown {
+                    Some(why) => format!("the review needs `task.approve`: {why}"),
+                    None => "the review needs `task.approve`".into(),
+                },
+                _ => "no model other than the author's can review".into(),
             };
-            return later(scheduler, &task, RETRY_SECONDS, why.into());
+            return later(scheduler, &task, RETRY_SECONDS, why);
         }
     };
     let commit = match head(scheduler, &task, &base) {

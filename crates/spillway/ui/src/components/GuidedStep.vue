@@ -18,6 +18,7 @@ import { onMounted, useTemplateRef } from "vue";
 import { guidedText } from "../strings";
 import CopyButton from "./CopyButton.vue";
 import TechnicalDetail from "./TechnicalDetail.vue";
+import StateSign from "./StateSign.vue";
 
 const props = defineProps<{
   title: string;
@@ -118,7 +119,7 @@ function lookAgain(): void {
         <div v-if="status" class="guided-status" :data-state="state">
           <span v-if="state === 'waiting'" class="spinner" aria-hidden="true"></span>
           <span v-else-if="state === 'checked'" class="ok" aria-hidden="true">✓</span>
-          <span v-else-if="state === 'failed'" class="reason" aria-hidden="true">✕</span>
+          <StateSign v-else-if="state === 'failed'" level="danger" />
           <div>
             {{ status }}
             <div v-if="state === 'waiting' && external" class="detail">{{ guidedText.comeBack }}</div>

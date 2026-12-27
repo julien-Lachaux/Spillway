@@ -17,6 +17,7 @@ It needs `git`, and `curl` for the commands that download.
 | `check [--rev <commit>]` | Verify the project. Read-only. | Never |
 | `agents [--rev <commit>]` | List the [agents and conventions](#agents) of the project. Read-only. | Never |
 | `upgrade --to <x.y.z\|latest>` | Move to a newer version. | Yes |
+| `fetch [--rev <commit>]` | Put the pinned version in your cache, so that `check` can run. The project does not change. | Only if that version is not cached |
 | `prune` | Remove old versions from your cache. | Never |
 | `brief prompt` | Print the prompt that has a model describe the project. | Never |
 | `brief import <file>` | Check the model's answer and write `.spillway/project.toml`; an agent or convention key the catalogue does not have is refused. | Never |
@@ -212,7 +213,7 @@ only root writes there, and root is who gives the key.
 | Cache | Used on | Filled by |
 | --- | --- | --- |
 | `/var/cache/spillway/project/` | Runners (Unix). Looked up first. | Root. Not by this command yet. |
-| `$XDG_CACHE_HOME/spillway/project/` or `~/.cache/...`; `%LOCALAPPDATA%` on Windows | Workstation | `init`, `sync`, `upgrade` |
+| `$XDG_CACHE_HOME/spillway/project/` or `~/.cache/...`; `%LOCALAPPDATA%` on Windows | Workstation | `init`, `sync`, `upgrade`, `fetch` |
 
 The system cache must belong to root and be writable by root only, or it is refused.
 

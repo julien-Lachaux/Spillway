@@ -1,11 +1,15 @@
 // Every text of the interface, in French (the language decided for the interface).
 import type {
+  BriefPoint,
+  BriefReading,
   Check,
   EnvironmentInfo,
   EnvironmentStatus,
+  JobReason,
   KeyState,
   Passed,
   Preflight,
+  PublicationStep,
   Day,
   Role,
   RulePass,
@@ -142,7 +146,7 @@ export const activityType: Record<Activity["type"], string> = {
 };
 
 export const text = {
-  sections: { overview: "Aperçu", environments: "Environnements", groups: "Groupes", projects: "Projets", workspaces: "Ateliers", runners: "Runners", orchestrator: "Orchestrateur", tasks: "Tâches", activity: "Activité", notifications: "Notifications", journal: "Journal", rules: "Règles", configuration: "Configuration" },
+  sections: { overview: "Aperçu", environments: "Environnements", groups: "Groupes", projects: "Projets", workspaces: "Ateliers", runners: "Runners", orchestrator: "Orchestrateur", tasks: "Tâches", activity: "Activité", notifications: "Notifications", journal: "Journal", rules: "Règles", configuration: "Configuration", docs: "Documentation" },
   sectionsLabel: "Sections",
   skip: "Aller au contenu",
   loading: "Chargement…",
@@ -481,16 +485,23 @@ export const text = {
     "workspace-new": "Nouvel atelier",
     "task-new": "Nouvelle tâche",
     help: "Aide sur les raccourcis",
+    "context-help": "Ouvrir ou fermer l'aide de cet écran",
   },
   back: "Retour",
   backName: "Retour à l'écran précédent",
   breadcrumb: "Fil d'Ariane",
+  help: "Aide",
+  helpName: "Aide de cet écran",
+  whatToDo: "Que faire ?",
+  documentationEntry: (title: string) => `Documentation : ${title}`,
   bell: (count: number) =>
     count === 0 ? "Notifications, aucune non lue" : `Notifications, ${count} non lue${count > 1 ? "s" : ""}`,
   bellTitle: "Notifications",
   bellUnread: (count: number) => (count === 0 ? "Tout est lu" : `${count} non lue${count > 1 ? "s" : ""}`),
   allOfThem: "Voir toutes les notifications",
   closeToast: "Fermer",
+  foldSidebar: "Replier le menu",
+  unfoldSidebar: "Déplier le menu",
   clientVersion: (version: string) => `spillway ${version}`,
   clientName: "spillway (ce poste)",
   keyFor: (action: string) => `Touche pour ${action}`,
@@ -707,7 +718,7 @@ export const overviewText = {
   unanswered: (count: number) => `${count} environnement${count > 1 ? "s" : ""} sans réponse`,
   staleAt: (when: string) => `périmé · ${when}`,
   waitingRuns: (count: number) => `+${count} en attente`,
-  projectTasks: { running: "en cours", waiting: "en attente", review: "en revue", failed: "en échec" },
+  projectTasks: { running: "en cours", waiting: "en attente", review: "en revue", publish: "à publier", failed: "en échec" },
   attentionCount: (count: number) => `(${count})`,
   see: {
     environment: "Voir l'environnement",
@@ -1456,7 +1467,13 @@ export const approvalText = {
   ruleTitle: (rule: string, environment: string) => `Activer « ${rule} » sur ${environment} ?`,
   ruleLead: "Sur un environnement distant, seul le compte opérateur active une règle : elle lancera du travail sans vous.",
   ruleEnable: "Activer",
-  settingsAbout: "Approuver une commande ou activer une règle utilise votre clé opérateur, distincte du compte des agents.",
+  levelTitle: (title: string, level: number) => `Valider le niveau ${level} pour « ${title} » ?`,
+  levelLead: (repository: string) =>
+    `Sur un environnement distant, seul le compte opérateur valide un niveau. Votre accord vaut pour cette tâche seulement, dans le dépôt ${repository}.`,
+  levelApprove: "Valider",
+  helpLevel: "Demandée pour cette validation, puis oubliée.",
+  settingsAbout:
+    "Approuver une commande, activer une règle ou valider un niveau à distance utilise votre clé opérateur, distincte du compte des agents.",
   agent: "Utiliser ssh-agent",
   agentOn: "La clé chargée avec ssh-add sert directement.",
   agentOff: "Désactivé : la phrase secrète est demandée une fois par lot d'approbations.",
@@ -1542,6 +1559,46 @@ export const rulesText = {
   count: (active: number, total: number) => (total === 0 ? "Aucune" : `${active} active${active > 1 ? "s" : ""} sur ${total}`),
 };
 
+/** What surrounds a page of the documentation, in the language of the page. */
+export const documentationText = {
+  fr: {
+    name: "Français",
+    language: "Langue de la documentation",
+    pages: "Pages de la documentation",
+    table: (heading: string) => `Tableau : ${heading}`,
+    search: "Rechercher dans la documentation",
+    found: (count: number) =>
+      count === 0 ? "Aucune page ne correspond." : `${count} page${count > 1 ? "s" : ""} trouvée${count > 1 ? "s" : ""}.`,
+    online: "En ligne",
+    offline: "Disponible hors ligne",
+    version: (version: string) => `Version ${version}`,
+    open: "Ouvrir en ligne",
+    openFailed: (reason: string) => `La page ne s'ouvre pas : ${reason}`,
+    isOnline: "Cette page se lit sur le site de documentation.",
+    noNetwork: "Pas de connexion : cette page n'est pas incluse dans l'application.",
+    help: "Aide de cet écran",
+    full: "Ouvrir dans Documentation",
+    close: "Fermer l'aide",
+  },
+  en: {
+    name: "English",
+    language: "Language of the documentation",
+    pages: "Documentation pages",
+    table: (heading: string) => `Table: ${heading}`,
+    search: "Search the documentation",
+    found: (count: number) => (count === 0 ? "No page matches." : `${count} page${count > 1 ? "s" : ""} found.`),
+    online: "Online",
+    offline: "Available offline",
+    version: (version: string) => `Version ${version}`,
+    open: "Open online",
+    openFailed: (reason: string) => `The page does not open: ${reason}`,
+    isOnline: "This page is on the documentation site.",
+    noNetwork: "No connection: this page is not included in the application.",
+    help: "Help for this screen",
+    full: "Open in Documentation",
+    close: "Close help",
+  },
+};
 /** The models of a level, and the two answers to a task that waits for the highest one. */
 export const levelText = {
   reading: "Lecture de la matrice…",
@@ -1561,6 +1618,12 @@ export const levelText = {
     `Je valide maintenant les modèles du niveau ${top} ci-dessous pour cette tâche seulement, tentatives et relectures comprises. Sinon, elle attend ma validation.`,
   approvalRefused: "La tâche est créée, mais la validation a été refusée. La tâche attend toujours votre validation.",
   openCreated: "Voir la tâche",
+  createdWaits: "La tâche est créée ; sans votre validation, elle attend.",
+  remote: (repository: string) =>
+    `L'orchestrateur est distant : seul le compte opérateur valide, pour le dépôt ${repository}.`,
+  noRepository:
+    "Validation impossible d'ici : le dépôt de ce projet est inconnu, ou diffère d'un environnement à l'autre.",
+  recorded: "Validation enregistrée. L'orchestrateur la prend en compte en moins d'une minute.",
   byDefault: {
     project: (top: number) => `Ce projet utilise le niveau ${top} par défaut : il remplace le niveau choisi.`,
     role: (top: number) => `Ce rôle d'agent utilise le niveau ${top} par défaut : il remplace le niveau choisi.`,
@@ -1689,6 +1752,57 @@ export const alertsText = {
   settingsAbout: "Réglages des notifications",
 };
 
+/** The SSH key of this workstation, which Git shows to GitHub. */
+export const ownKeyText = {
+  title: {
+    create: "Créer la clé SSH de ce poste",
+    open: "Ouvrir la clé SSH de ce poste",
+    recover: "Retrouver la clé publique",
+  },
+  createLead: "GitHub reconnaît ce poste grâce à elle. Sa partie privée ne quitte jamais ce poste.",
+  openLead: ["Clé", ". Spillway garde la phrase en mémoire jusqu'à sa fermeture, jamais sur le disque."],
+  recoverLead: [
+    "Spillway la recalcule depuis",
+    ", sans modifier ce fichier. Si la clé n'a pas de phrase secrète, laissez le champ vide.",
+  ],
+  passphrase: "Phrase secrète",
+  passphraseOf: "Phrase secrète de la clé",
+  hint: (min: number) =>
+    `${min} caractères au moins. Gardez-la dans votre gestionnaire de mots de passe : Spillway ne l'enregistre pas et ne peut pas la retrouver.`,
+  hintOf: "La phrase de cette clé, pas votre mot de passe GitHub.",
+  repeat: "Répétez la phrase secrète",
+  show: "Afficher",
+  showWhat: "la phrase secrète",
+  without: "Créer la clé sans phrase secrète",
+  withoutTitle: "Clé utilisable par tout programme de votre session.",
+  withoutDetail: "Avec elle, tout programme lancé sous votre compte, agents compris, pourra envoyer du code sur vos dépôts sans rien vous demander.",
+  place: "La clé est créée dans le dossier .ssh de votre compte.",
+  asked: "Spillway demandera la phrase une fois à chaque ouverture de l'application, au premier accès à GitHub.",
+  tooShort: (min: number) => `Il faut ${min} caractères au moins.`,
+  different: "Les deux phrases sont différentes.",
+  missing: "Saisissez la phrase secrète.",
+  submit: { create: "Créer la clé", open: "Ouvrir la clé", recover: "Retrouver la clé" },
+  working: "En cours…",
+  back: "Retour",
+  addTitle: "Ajoutez la clé à votre compte GitHub",
+  addSay: "Elle donne accès aux dépôts de votre compte : ajoutez-la à votre compte, pas à un dépôt.",
+  created: "Clé créée sur ce poste.",
+  recovered: "Clé publique retrouvée.",
+  name: "Titre",
+  value: "Clé",
+  todo: [
+    "Collez la clé dans **Key**.",
+    "Laissez **Key type** sur **Authentication Key**.",
+    "Cliquez sur **Add SSH key**.",
+    "Revenez ici et lancez la vérification.",
+  ],
+  caption: "Settings, puis SSH and GPG keys.",
+  copyAndOpen: "Copier la clé et ouvrir GitHub",
+  openAgain: "Rouvrir GitHub",
+  verify: "J'ai ajouté la clé, vérifier",
+  copied: "Clé copiée. Une fois ajoutée sur GitHub, lancez la vérification.",
+  notCopied: "La clé n'a pas pu être copiée : copiez-la avec le bouton à côté d'elle.",
+};
 /** The start-up of a workspace and the runs launched from it. */
 export const startText = {
   title: "Démarrage en cours",
@@ -1779,6 +1893,51 @@ const pointName: Record<string, string> = {
   others: "Autres conditions, inconnues de la définition",
 };
 const targetName: Record<string, string> = { branch: "Branches", tag: "Tags" };
+const jobReason: Record<JobReason, string> = {
+  variable: "nom variable",
+  "not-on-pull-requests": "pas lancé sur les pull requests",
+  "some-pull-requests": "pas lancé sur toutes les pull requests",
+  twice: "nom présent deux fois",
+  elsewhere: "défini dans un autre dépôt",
+  name: "nom non accepté",
+};
+
+export const reviewsText = {
+  title: "Revues exigées",
+  kind: { code: "Pull request", security: "Sécurité" },
+  reason: jobReason,
+  absent: "introuvable dans la CI",
+  unsure: "non vérifié : un fichier de CI n'a pas pu être lu",
+  about: "Ces deux jobs de la CI doivent réussir avant une fusion. Les autres contrôles ne regardent que le projet.",
+  choose: "Choisir",
+  chooseName: "Choisir les jobs des deux revues",
+  reading: "Lecture de la CI…",
+  waiting: (number: number) => `Changement en attente : PR #${number}`,
+  waitingDetail: (asked: { code: string; security: string } | null) =>
+    `${asked ? `Revue de la pull request : ${asked.code}. Revue de sécurité : ${asked.security}. ` : ""}Le choix s'applique une fois la pull request fusionnée.`,
+  openRequest: "Ouvrir la PR",
+  blocked: (number: number) => `La PR #${number} attend déjà sa relecture.`,
+  unreadTitle: "GitHub est injoignable",
+  unreadDetail: "La CI du projet ne peut pas être lue. Le choix actuel ne change pas.",
+  retry: "Réessayer",
+  retryName: "Réessayer de lire la CI",
+  dialogTitle: "Choisir les deux revues",
+  lead: "Choisissez les jobs de la CI qui font ces revues. GitHub exige des jobs entiers, pas des steps.",
+  field: { code: "Revue de la pull request", security: "Revue de sécurité" },
+  hint: "Un autre job que la revue de la pull request.",
+  placeholder: "Choisir un job",
+  taken: "déjà choisi pour l'autre revue",
+  option: (name: string, files: string[], why: string | null) => `${name} · ${files.join(" et ")}${why ? ` (${why})` : ""}`,
+  note: "Liste lue dans .github/workflows, sur la branche par défaut. Le choix s'écrit dans .spillway/project.toml. Après la fusion, mettez à jour la règle sur GitHub : elle exige encore les anciens noms.",
+  unreadFiles: (files: string[]) => `Fichiers non lus, leurs jobs manquent ici : ${files.join(", ")}.`,
+  noneTitle: "La CI n'a encore aucun job à proposer",
+  noneDetail: "Aucun fichier de .github/workflows ne lance de job sur les pull requests. Ajoutez-y vos deux revues, puis relisez la CI.",
+  readAgain: "Relire la CI",
+  noneAdvice: (code: string, security: string) => `Nommez ces deux jobs ${code} et ${security} : il n'y aura alors rien à choisir.`,
+  submit: "Ouvrir une pull request",
+  opened: (number: number) => `Pull request #${number} ouverte.`,
+};
+
 export const rulesetText = {
   title: "Règles GitHub",
   readAt: (when: string) => `Lues à ${when}`,
@@ -1951,11 +2110,47 @@ export const agentModeText = {
     unknown: "Cette version de Spillway ne connaît pas le mode déclaré.",
   },
   where: "Se règle dans .spillway/project.toml (agents.isolation).",
+  change: "Changer",
+  changeName: "Changer le mode des agents",
+  dialogTitle: (project: string) => `Mode des agents de ${project}`,
+  lead:
+    "Spillway ouvre une pull request sur GitHub : la branche par défaut n'est pas modifiée. Le mode change quand vous la fusionnez, pour les prochaines sessions.",
+  byDefault: "(par défaut)",
+  current: "(actuel)",
+  requirement:
+    "Sandbox ou conteneur est recommandé pour un dépôt non fiable, ou pour une tâche de niveau 5 sur une machine partagée.",
+  imageLabel: "Image des agents",
+  imageHelp: "Épinglée par empreinte : registre/chemin[:étiquette]@sha256:<64 caractères hexadécimaux>.",
+  imageDeclared: "Image déclarée par le projet :",
+  commandsWarning:
+    "Ce projet déclare des commandes d'atelier (workspace.up) : elles ne sont pas lancées dans ce mode. L'environnement ne crée que les conteneurs déclarés dans workspace.containers.",
+  same: "C'est le mode actuel : choisissez-en un autre.",
+  noImage: "Indiquez l'image des agents pour le mode conteneur.",
+  badImage: "Cette image n'est pas épinglée par empreinte.",
+  submit: "Ouvrir la pull request",
+  sending: "Ouverture de la pull request…",
+  done: "Pull request ouverte : fusionnez-la pour changer le mode.",
+  unchanged: "La branche par défaut a déjà ce mode : aucune pull request n'est nécessaire.",
+  reading: "Lecture du mode sur GitHub…",
+  noGithub: "Ce projet n'a pas de dépôt sur GitHub : changez le mode dans le fichier, à la main.",
+  unread: "Le mode ne peut pas être changé tant que GitHub n'est pas lu.",
+  link: "Lier un compte GitHub",
+  waiting: "Un changement attend sa revue : fusionnez ou fermez sa pull request avant d'en demander un autre.",
+  pending: (number: number) => `Pull request n° ${number} en attente de revue`,
+  open: "Ouvrir la pull request sur GitHub",
+  openName: (number: number) => `Ouvrir la pull request sur GitHub, n° ${number}`,
+  again: "Vérifier à nouveau",
+  againName: "Vérifier à nouveau le mode des agents",
 };
 
 /** By code of the core. A code that is not here is shown as it is. */
 export const failureText: Record<string, (subject: string | null) => string> = {
   invalid_request: () => "La demande est mal formée : vérifiez ce qui est saisi.",
+  brief_too_large: () => "Le texte de départ est trop long : raccourcissez-le.",
+  brief_unfinished: () => "La description du projet n'est pas terminée : revenez aux étapes précédentes.",
+  nothing_decided: () => "Aucun point n'est décidé : il n'y a rien à proposer.",
+  definition_changed: () => "La définition a changé sur GitHub depuis l'ouverture de cette page. Quittez, puis reprenez : vos réponses sont gardées.",
+  change_pending: (request) => `Une pull request${request ? ` (${request})` : ""} change déjà la définition : fusionnez-la ou fermez-la d'abord.`,
   session_mismatch: () => "Cette action appartient à une autre session.",
   posture_violation: () => "L'atelier ne respecte pas les règles de sécurité de l'environnement : il n'est pas démarré.",
   unknown_command: () => "L'environnement ne connaît pas cette action : mettez-y Spillway à jour.",
@@ -2013,6 +2208,17 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   release_signature: () =>
     "La version publiée ne peut pas être vérifiée : sa signature ou ses sommes de contrôle ne correspondent pas. Rien n'en est installé.",
   release_no_program: () => "La version publiée ne contient pas ce programme pour ce système.",
+  git_key_missing: () =>
+    "Ce poste n'a pas encore de clé SSH. Spillway peut la créer, puis vous guider pour l'ajouter à GitHub.",
+  git_key_locked: () => "La clé SSH de ce poste est protégée par une phrase secrète. Saisissez-la pour continuer.",
+  git_key_no_public: (file) =>
+    `Le fichier ${file ?? "de la clé"} existe déjà, mais sa clé publique manque. Spillway ne remplace pas ce fichier : il peut en retrouver la clé publique.`,
+  key_exists: (file) => `Le fichier ${file ?? "de la clé"} existe déjà : Spillway ne le remplace pas.`,
+  key_passphrase: () => "Cette phrase n'ouvre pas la clé.",
+  key_not_written: (place) =>
+    `Rien n'a pu être écrit dans ${place ?? "le dossier .ssh"} : vérifiez que votre compte en a le droit. Aucun fichier n'a été modifié.`,
+  key_no_passphrase: () =>
+    "Sur ce poste, Spillway ne peut pas donner de phrase secrète à OpenSSH. Mettez OpenSSH à jour, puis réessayez.",
   no_github_app: () => "Aucune app GitHub n'est enregistrée sur ce poste.",
   unknown_client_id: () => "GitHub ne connaît pas ce Client ID. Copiez la ligne « Client ID », pas « App ID ».",
   device_flow_disabled: () =>
@@ -2023,6 +2229,13 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   git_host_unknown: () => "Ce poste ne connaît pas encore les clés d'identité de GitHub. Spillway peut les lire chez GitHub et les enregistrer.",
   git_host_changed: () =>
     "Le serveur qui répond à la place de GitHub n'a pas la clé que ce poste connaît. Par prudence, Spillway s'arrête : vérifiez le réseau et le fichier known_hosts de ce poste.",
+  definition_missing: () =>
+    "La branche par défaut n'a pas de .spillway/project.toml, ou votre app n'a pas accès à ce dépôt.",
+  definition_refused: () => "La définition du projet (.spillway/project.toml) est refusée.",
+  pull_request_failed: () =>
+    "La branche est poussée, mais sa pull request n'a pas pu être ouverte. Ouvrez-la sur GitHub, ou réessayez.",
+  git_commit_failed: () =>
+    "Git n'a pas pu enregistrer le changement sur ce poste : rien n'est envoyé à GitHub. Vérifiez votre nom et votre adresse dans Git (user.name, user.email), puis réessayez.",
   git_failed: () => "Git ne joint pas GitHub depuis ce poste. Vérifiez la connexion, puis réessayez.",
   app_not_installed: (account) => `Votre app GitHub n'est pas installée sur ${account ?? "ce compte"}.`,
   app_cannot_create: () =>
@@ -2040,6 +2253,7 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   no_access: () => "GitHub ne montre pas ce dépôt à votre app. Ajoutez-le à son installation.",
   project_managed: (environment) =>
     `L'orchestrateur ${environment === "local" ? "de ce poste" : `de ${environment}`} gère ce projet : retirez-le-lui d'abord.`,
+  review_job_refused: () => "Un de ces jobs ne peut plus être exigé : la CI de la branche par défaut a changé. Relisez la CI, puis choisissez à nouveau.",
   /** Several environments are separated by commas. */
   half_moved: (environments) =>
     `Le déplacement s'est arrêté en chemin. Retour en arrière impossible sur : ${environments ?? "un environnement"}. Le projet y a déjà son nouveau groupe.`,
@@ -2139,6 +2353,176 @@ export const projectFormText = {
   starting: "Préparation du déploiement…",
 };
 
+/** « 1 point reste à décider », « 3 points restent à décider ». */
+const pointsLeft = (count: number) => `${count} ${count > 1 ? "points restent" : "point reste"} à décider`;
+
+/** A project described with a brief: its idea, the prompt and the answer of a model, its points. */
+export const briefText = {
+  steps: {
+    idea: "Votre idée",
+    prompt: "Prompt pour le modèle",
+    answer: "Réponse du modèle",
+    points: "Points à décider",
+    agents: "Agents déduits",
+  },
+  titles: {
+    idea: "Décrivez votre projet",
+    prompt: "Donnez ce prompt à un modèle",
+    answer: "Collez la réponse du modèle",
+    points: "Décidez ce qui reste ouvert",
+    agents: "Voici vos agents",
+  },
+  title: (repository: string) => `Description de ${repository}`,
+  unknown: "Cette adresse ne désigne aucun dépôt.",
+  past: "Faite",
+  opening: "Lecture de la définition…",
+  keeping: "Enregistrement sur ce poste…",
+  describe: "Décrire le projet",
+  complete: "Compléter la définition",
+
+  ideaLead:
+    "Décrivez ce que fait le projet, pour qui, et ce que vous avez déjà choisi. Le modèle ne devine pas le reste : il vous posera des questions.",
+  idea: "Texte de départ",
+  ideaHint: (isPublic: boolean) =>
+    `N'y mettez aucun secret : ce texte est gardé dans le dépôt${isPublic ? ", qui est public" : ""}, et vous le donnerez à un modèle.`,
+  noIdea: "Écrivez quelques lignes, ou passez cette étape.",
+  suspicious: (lines: number[]) =>
+    lines.length > 1
+      ? `Les lignes ${lines.join(", ")} ressemblent à un secret. Retirez-le avant de continuer.`
+      : `La ligne ${lines[0]} ressemble à un secret. Retirez-le avant de continuer.`,
+  skip: "Passer, je le ferai plus tard",
+  skipDetail: "Passer crée le dépôt tout de suite, sans définition.",
+
+  promptLead: "Donnez ce prompt au modèle de votre choix, dans son interface habituelle. Spillway n'appelle aucun modèle ici.",
+  copyPrompt: "Copier le prompt et votre texte",
+  copyAgain: "Copier à nouveau",
+  copied: "Copié. Collez-le dans une nouvelle conversation, puis revenez avec la réponse.",
+  haveAnswer: "J'ai la réponse du modèle",
+  copyFailed: "La copie a échoué : ouvrez le texte ci-dessous, sélectionnez-le et copiez-le.",
+  seeCopied: "Voir ce qui est copié",
+  copiedName: "Prompt et texte de départ",
+
+  answerLead: "Collez toute la réponse. Spillway la vérifie et ne lance rien de ce qu'elle contient.",
+  newAnswer: "Nouvelle réponse du modèle",
+  answerHint: "Un objet JSON, avec ou sans bloc de code autour.",
+  noAnswerPasted: "Collez d'abord la réponse du modèle.",
+  check: "Vérifier la réponse",
+  checking: "Vérification de la réponse…",
+  toCorrect: (count: number) =>
+    `${count} ${count > 1 ? "points" : "point"} à corriger. Renvoyez ce message au modèle, puis collez sa nouvelle réponse.`,
+  copyCorrection: "Copier le message de correction",
+  correctionCopied: "Message de correction copié.",
+  seeCorrection: "Voir le message",
+  correctionName: "Message de correction",
+  valid: (count: number) => `Réponse valide. ${count ? `${pointsLeft(count)} par vous.` : "Rien ne reste à décider."}`,
+
+  pointsLead: "Le modèle ne savait pas répondre à ces points. Ce que vous laissez pour plus tard reste signalé sur la fiche du projet.",
+  noPoint: "Aucun point ne reste ouvert.",
+  yourAnswer: "Votre réponse",
+  later: "Décider plus tard",
+  noAnswer: "Répondez, ou cochez « Décider plus tard ».",
+  refused: {
+    unfinished_quote: "Il manque un guillemet fermant.",
+    shell_syntax: "La commande est lancée sans shell : « && », « | » ou « > » n'y marchent pas. Mettez-les dans un script du projet.",
+    not_valid: "Cette valeur n'est pas acceptée ici.",
+    secret_suspected: "Cette réponse ressemble à un secret. Retirez-le.",
+    gone: "Ce point n'est plus ouvert.",
+  } satisfies Record<BriefReading["refused"][number]["why"], string>,
+
+  agentsLead: (active: number, all: number) =>
+    `${active} ${active > 1 ? "agents seront actifs" : "agent sera actif"} sur ${all}. Spillway les déduit de la définition, avec des règles fixes : le modèle ne les choisit pas.`,
+  agentColumns: ["Agent", "État", "Pourquoi"],
+  commands: "Commandes déclarées",
+  commandsDetail: "Aucune n'a été lancée. La première exécution demandera votre accord.",
+  left: pointsLeft,
+  leftDetail: "La définition reste un brouillon. Vous la compléterez depuis la fiche du projet.",
+  leftDetailExisting: "La définition reste un brouillon. Vous pourrez la compléter encore.",
+  nothingYet: "Rien n'est encore créé sur GitHub. Le dépôt recevra la définition et votre texte de départ dans .spillway/.",
+  byPullRequest: "La définition change dans le dépôt : Spillway ouvre une pull request, que vous relisez.",
+  propose: "Ouvrir la pull request",
+  proposing: "Ouverture de la pull request…",
+  proposed: "Pull request ouverte : relisez la définition sur GitHub.",
+
+  kept: "Vos réponses sont gardées sur ce poste.",
+  keptCreation: (repository: string) => `La création de ${repository} est gardée sur ce poste.`,
+  notKept: "Ce qui ressemble à un secret, ou n'a pas pu être enregistré, n'est pas gardé.",
+  paused: (repository: string) => `Création de ${repository} en pause`,
+  pausedDetail: (step: number) => {
+    const names = Object.values(briefText.steps);
+    return `Étape ${step} sur ${names.length} : ${names[step - 1]?.toLowerCase()}. Rien n'est encore créé sur GitHub.`;
+  },
+  resume: "Reprendre",
+  resumeName: (repository: string) => `Reprendre la création de ${repository}`,
+  drop: "Abandonner",
+  dropName: (repository: string) => `Abandonner la création de ${repository}`,
+  dropTitle: (repository: string) => `Abandonner la création de ${repository} ?`,
+  dropDetail: "Votre texte et la réponse du modèle seront effacés de ce poste. Rien n'a été créé sur GitHub.",
+  dropped: "Création abandonnée.",
+
+  toWrite: "Définition à écrire",
+  toWriteDetail: "Le projet n'a pas de définition. Décrivez-le pour activer les bons agents.",
+  draftDetail: "La définition du projet est encore un brouillon.",
+};
+
+const LIST = "Séparez-les par des virgules, le plus important d'abord.";
+const RUN = "Elle ne s'exécutera jamais sans votre accord.";
+/** The fields a model leaves open most often. */
+const pointTexts: Record<string, { label: string; why: string; example?: string }> = {
+  "/languages": { label: "Quels langages le projet utilise-t-il ?", why: LIST, example: "TypeScript, Python" },
+  "/project/surfaces": {
+    label: "Le projet a-t-il une interface, un service, une bibliothèque ou une ligne de commande ?",
+    why: "Spillway en déduit les agents. Valeurs : ui, service, library, cli.",
+    example: "ui, service",
+  },
+  "/workspace/up": { label: "Quelle commande lance l'application ?", why: `Elle démarre chaque atelier. ${RUN}`, example: "pnpm dev" },
+  "/workspace/down": { label: "Quelle commande arrête l'application ?", why: RUN },
+  "/runs/prepare": { label: "Quelle commande prépare le projet avant un run ?", why: RUN, example: "pnpm install" },
+  "/tests/unit/tool": { label: "Quel outil pour les tests unitaires ?", why: "Son nom suffit.", example: "Vitest" },
+  "/tests/unit/command": { label: "Quelle commande lance les tests unitaires ?", why: RUN, example: "pnpm test" },
+  "/tests/e2e/tool": { label: "Quel outil pour les tests de bout en bout ?", why: "Son nom suffit.", example: "Playwright" },
+  "/tests/e2e/command": { label: "Quelle commande lance les tests de bout en bout ?", why: RUN, example: "pnpm test:e2e" },
+};
+/** What a point asks. The words of the model are quoted as its own. */
+export function pointText({ key, kind, question }: BriefPoint): { label: string; why: string; example?: string } {
+  if (kind === "question")
+    return { label: question ?? "", why: "Question posée par le modèle. Votre réponse est ajoutée à la fin de votre texte de départ." };
+  const known = pointTexts[key] ?? {
+    label: `Quelle valeur pour ${key} ?`,
+    why: kind === "list" ? LIST : kind === "command" ? RUN : "Champ de la définition du projet.",
+  };
+  return question ? { ...known, why: `${known.why} Le modèle demande : « ${question} »` } : known;
+}
+
+/** What a declared command is for, by the pointer of its field. */
+export const commandName = (key: string): string =>
+  ({
+    "/workspace/up": "Lancer un atelier",
+    "/workspace/down": "Arrêter un atelier",
+    "/runs/prepare": "Préparer un run",
+    "/tests/unit/command": "Tests unitaires",
+    "/tests/e2e/command": "Tests de bout en bout",
+  })[key] ?? key;
+
+/** What is wrong with the answer of a model, by code, then by field for the most common ones. */
+export function briefProblem(code: string, pointer: string): string {
+  const fields: Record<string, string> = {
+    "/schema_version": "Le numéro de version du format n'est pas le bon.",
+    "/project": "Le projet n'est pas décrit comme attendu.",
+    "/project/name": "Lettres, chiffres et tirets.",
+    "/project/surfaces": "Valeurs possibles : ui, service, library, cli.",
+    "/languages": "Une liste de noms est attendue.",
+  };
+  const codes: Record<string, string> = {
+    definition_parse_error: "La réponse n'est pas un objet JSON seul. Il reste peut-être du texte autour.",
+    definition_too_large: "La réponse est trop longue.",
+    definition_too_deep: "La réponse a trop de niveaux imbriqués.",
+    unknown_agent: "Cet agent n'existe pas dans Spillway.",
+    unknown_convention: "Cette convention n'existe pas dans Spillway.",
+    secret_suspected: "Cette valeur ressemble à un secret. Il n'est pas gardé.",
+  };
+  return codes[code] ?? fields[pointer] ?? "Cette valeur ne respecte pas le format attendu.";
+}
+
 const passedText: Record<Preflight, Record<Passed, string>> = {
   tools: { good: "git, ssh et spillway-project répondent.", unsure: "", not_needed: "Inutiles : le dépôt a déjà le dossier .spillway/." },
   release: {
@@ -2156,7 +2540,7 @@ const passedText: Record<Preflight, Record<Passed, string>> = {
 };
 
 export const checksText = {
-  mark: { good: "✓", failed: "✕", waiting: "○", running: "" },
+  mark: { good: "✓", failed: "", waiting: "○", running: "" },
   state: { good: "correct", failed: "à corriger", waiting: "en attente", running: "en cours" },
   name: (check: Preflight, wanted: Wanted, environment: string) =>
     ({
@@ -2174,7 +2558,10 @@ export const checksText = {
   ready: "Tout est prêt.",
   repairing: "En cours…",
   thenCheck: "Une fois fait sur GitHub, vérifiez à nouveau.",
-  noKey: "Aucune clé SSH publique trouvée dans le dossier .ssh de ce poste : il faut d'abord en créer une.",
+  noKey: "La clé que Git montre à GitHub n'est pas dans le dossier .ssh de ce poste : copiez-la depuis l'outil qui la garde.",
+  createKey: "Créer une clé SSH",
+  openKey: "Saisir la phrase secrète",
+  recoverKey: "Retrouver la clé publique",
   install: (program: string) => `Installer ${program}`,
   versions: "Voir les versions",
   trust: "Enregistrer les clés de GitHub",
@@ -2182,4 +2569,92 @@ export const checksText = {
   installations: "Ouvrir la page de l'app",
   permissions: "Ouvrir les permissions de l'app",
   link: "Lier ce dépôt",
+};
+
+export const pullRequestState: Record<string, string> = {
+  open: "Ouverte",
+  merged: "Fusionnée",
+  closed: "Fermée sans fusion",
+};
+
+/** Publishing the reviewed work of a task. */
+export const publishText = {
+  badge: { ready: "À publier", open: "PR ouverte", closed: "PR fermée sans fusion" },
+  issue: (title: string) => `À publier : ${title}`,
+  issueDetail: (project: string) => `${project} · travail relu et accepté, pas encore sur GitHub.`,
+  decide: (title: string) => `À décider : ${title}`,
+  decideDetail: (project: string, number: number) => `${project} · PR #${number} fermée sans fusion.`,
+  place: (environment: string | null) =>
+    environment === "local" ? "ce poste" : (environment ?? "son environnement"),
+  readyTitle: "Travail relu et accepté",
+  ready: (place: string) => `Il n'existe encore que sur ${place}. Publiez-le pour ouvrir une pull request.`,
+  open: "Publier…",
+  dialogTitle: "Publier cette tâche ?",
+  dialogLead: "Spillway envoie la branche sur GitHub et ouvre une pull request.",
+  title: "Titre de la pull request",
+  titleMissing: "Donnez un titre à la pull request.",
+  submit: "Publier",
+  loading: "Lecture de ce qui sera envoyé…",
+  repository: "Dépôt",
+  branch: "Branche",
+  into: "vers",
+  content: "Contenu",
+  contentOf: (commits: number, files: number, added: number, removed: number) =>
+    `${plural(commits, "commit", "commits")}, ${plural(files, "fichier", "fichiers")} (+${added} −${removed})`,
+  contentUnknown: "Inconnu : l'environnement ne donne pas le détail du commit relu.",
+  commit: "Commit relu",
+  reviews: "Relectures",
+  accepted: "Code et sécurité acceptées",
+  from: "Envoyé depuis ce poste, avec votre compte GitHub. Spillway ne fusionne jamais.",
+  public: "Ce dépôt est public : tout le monde verra ce code.",
+  visibilityUnknown: "GitHub n'a pas dit si ce dépôt est public : vérifiez-le avant d'envoyer.",
+  unsigned:
+    "Ce poste n'a pas la clé de publication de Spillway : si le projet épingle une autre version, elle fera le contrôle avant envoi sans que sa signature soit vérifiée.",
+  running: "Publication en cours",
+  stopped: "La publication s'est arrêtée",
+  step: (step: PublicationStep, place: string) =>
+    ({
+      fetch: `Récupérer la branche depuis ${place}`,
+      verify: "Vérifier que c'est bien le travail relu",
+      push: "Envoyer la branche sur GitHub",
+      pull_request: "Ouvrir la pull request",
+    })[step],
+  mark: { good: "✓", failed: "", waiting: "○", running: "" },
+  state: { good: "fait", failed: "échec", waiting: "à faire", running: "en cours" },
+  nothingSent: "Rien n'a été envoyé.",
+  branchSent: "La branche est sur GitHub, mais la pull request n'est pas ouverte.",
+  moved: "La branche a changé depuis la relecture. Rien n'a été envoyé.",
+  checkFailed:
+    "Le contrôle avant envoi du dépôt a échoué. Rien n'a été envoyé. Corrigez ce point dans l'atelier, puis faites relire le nouveau travail.",
+  outdated: "Un autre commit a été relu depuis l'ouverture du récapitulatif. Rien n'a été envoyé.",
+  checkUnavailable:
+    "Le contrôle avant envoi n'a pas pu tourner : ce poste n'a pas pu installer ou lancer la version de Spillway que le projet épingle.",
+  notRecorded: (number: string | null) =>
+    `La pull request${number ? ` #${number}` : ""} est ouverte, mais l'orchestrateur n'a pas pu le noter.`,
+  unreachable: "GitHub est injoignable.",
+  forbidden: "Votre app n'a pas la permission « Pull requests » en écriture, ou pas d'accès à ce dépôt.",
+  pushRefused: "GitHub a refusé la branche.",
+  fetchFailed: "La branche n'a pas pu être récupérée sur son environnement.",
+  pullRequestRefused: "GitHub a refusé la pull request.",
+  unknown: "Une erreur inattendue est survenue.",
+  checkOutput: "Sortie du contrôle",
+  output: "Détail technique",
+  reviewAgain: "Demander une nouvelle relecture",
+  reviewAsked: "Nouvelle relecture demandée. La tâche redeviendra publiable si elle est acceptée.",
+  retry: "Réessayer",
+  recapAgain: "Relire le récapitulatif",
+  opened: (number: number) => `Pull request #${number} ouverte.`,
+  openTitle: (number: number) => `Pull request #${number} ouverte`,
+  openDetail:
+    "Relisez-la et fusionnez-la sur GitHub. Une fois fusionnée, la tâche se termine et son atelier est supprimé, sauf s'il contient du travail non commité.",
+  link: "Ouvrir la pull request",
+  check: "Vérifier maintenant",
+  checking: "Vérification sur GitHub…",
+  stillOpen: (time: string) => `Vérifiée à ${time} : toujours ouverte.`,
+  merged: (number: number) => `Pull request #${number} fusionnée : la tâche est terminée.`,
+  closedTitle: (number: number) => `Pull request #${number} fermée sans fusion`,
+  closedDetail: "Spillway ne sait pas ce que cela veut dire pour ce travail. C'est à vous de décider.",
+  finish: "Marquer comme terminée",
+  finished: "Tâche terminée.",
+  reopen: "Vous pouvez aussi rouvrir la pull request sur GitHub.",
 };

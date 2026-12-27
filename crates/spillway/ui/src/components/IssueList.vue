@@ -57,7 +57,7 @@ async function mark(one: News, event: MouseEvent): Promise<void> {
           {{ (compact ? [one.detail] : [one.kind, one.detail]).filter(Boolean).join(" · ") }}<template v-if="one.open && !compact"> · <a class="inline" :href="href('overview')">{{ notificationText.stillOpen }}</a></template>
         </span>
       </div>
-      <a v-if="one.href" :href="one.href" :aria-label="notificationText.openAbout(one.title)">{{ notificationText.open }}</a>
+      <a v-if="one.href" class="btn ghost" :href="one.href" :aria-label="notificationText.openAbout(one.title)">{{ notificationText.open }}</a>
       <button
         type="button"
         class="ghost"

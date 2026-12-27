@@ -25,7 +25,8 @@ sa version.
 ## Se repérer
 
 - La barre latérale liste les sections, chacune avec ses touches ; elle ne garde que les icônes dans une
-  fenêtre étroite. Les tâches sont un onglet d'« Orchestrateur » ; « Activité » s'atteint par la palette.
+  fenêtre étroite, ou quand vous la repliez avec le bouton à gauche de la barre du haut, jusqu'à la fin de
+  l'application. Les tâches sont un onglet d'« Orchestrateur » ; « Activité » s'atteint par la palette.
 - « ← Retour » revient d'un écran ; les écrans de détail indiquent la section à laquelle ils appartiennent.
 - Un nouvel atelier, une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
   « Annuler » ou Échap revient en arrière.
@@ -36,13 +37,17 @@ sa version.
   et marque chacune comme lue ou non lue. La barre d'état résume chaque environnement et les tâches, et finit
   par la version du client.
 - Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
-  `t` pour une nouvelle tâche, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
+  `t` pour une nouvelle tâche, `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
   Les flèches se déplacent dans le « ⋯ » d'une ligne.
 - « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
   tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
+- Une tâche relue a un bouton « Publier… ». Une fenêtre récapitule ce qui sera envoyé (dépôt, branche, commits,
+  commit relu) et prévient quand le dépôt est public. La page suit ensuite la
+  [publication](orchestrator.md#publication) étape par étape, et dit quoi faire quand elle s'arrête.
 - Une nouvelle tâche rappelle les modèles de son niveau, lus dans le `routing.toml` de ce poste ; la
   matrice en choisit un, il n'y a pas de choix manuel. Une tâche de niveau 5 peut être validée dès sa
   création. Une tâche qui attend le niveau le plus haut peut être validée, ou passée au niveau du dessous.
+  Sur un orchestrateur distant, valider demande la [clé opérateur](#approuver-des-commandes).
 - « Aperçu » mène à un nouvel atelier ou une nouvelle tâche et montre l'orchestrateur de chaque projet.
   « Journal » filtre par environnement, projet, agent, type et gravité. Il montre les tentatives des agents,
   les passages des règles, et ce qui a changé dans les ateliers, les environnements et les projets. Ces
@@ -59,8 +64,12 @@ sa version.
   prend à la fois ; « Seuils d'alerte » peut donner à un environnement ses propres seuils.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
   une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
-- « Versions » montre aussi la licence des polices incluses (IBM Plex, SIL OFL 1.1), que l'exécutable
-  embarque.
+- « Documentation » contient le guide et le glossaire, en anglais et en français : ils font partie de
+  l'application et se lisent sans réseau. Les autres pages s'ouvrent dans le navigateur, sur le site de
+  documentation. « Aide » ouvre à côté de l'écran la page qui en parle, et Échap la ferme ; « Que faire ? »
+  après une erreur ouvre la page qui l'explique.
+- « Versions » montre aussi la licence des polices incluses (IBM Plex et Rubik, SIL OFL 1.1), que
+  l'exécutable embarque.
 - Le premier lancement est un assistant en trois étapes sur toute la fenêtre (environnement, GitHub, projet).
   Il s'ouvre tant que rien n'est en place, jusqu'à « Terminer ». Chaque étape peut être passée et reprise.
 
@@ -115,6 +124,22 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
   accès Git à GitHub, les permissions de votre app et la place sur l'environnement. Ce qui manque est accompagné
   de ce qui le répare. La liste des dépôts contient ceux auxquels la GitHub App a accès, et dit si chacun a
   `.spillway/`. La page d'un projet sur GitHub y mène aussi.
+- **La clé SSH de ce poste**, que Git montre à GitHub, est créée par ces vérifications quand il n'y en a pas
+  (`~/.ssh/id_ed25519`), puis la fenêtre vous guide pour l'ajouter à votre compte GitHub. Un fichier existant
+  n'est jamais remplacé. S'il ne reste que la clé privée, sa partie publique est réécrite à côté.
+  - La phrase secrète est à votre choix. **Sans elle, tout programme lancé sous votre compte, agents compris, peut
+    pousser sur vos dépôts avec la clé.**
+  - Avec elle, la phrase est demandée une fois à chaque ouverture de l'application, au premier accès à GitHub.
+    Elle reste dans la mémoire de l'application. La clé peut aussi être dans `ssh-agent` : rien n'est alors
+    demandé. Les connexions aux environnements n'utilisent pas cette phrase : pour elles, chargez la clé dans
+    `ssh-agent`.
+  - Dans l'application, `ssh` s'adresse à l'application, et non plus à une autre fenêtre de votre système. Sous
+    Windows, il faut l'OpenSSH du système, 8.4 ou plus récent ; sous macOS, chargez la clé dans `ssh-agent`.
+- Un nouveau projet est ensuite [décrit](guide/start.md#décrire-le-projet) : votre idée, la réponse d'un modèle
+  que vous interrogez vous-même, les points qui vous reviennent, les agents qui en découlent. Le dépôt est
+  créé à la fin. Ce que vous saisissez reste jusque-là sur ce poste, dans `briefs.json` du dossier d'état du
+  client ; un texte qui semble contenir un secret n'est pas gardé. La définition d'un projet existant s'écrit
+  ou se complète de la même façon, par une pull request.
 - Un déploiement montre l'état de chaque étape. La clé de déploiement est la seule faite à la main :
   l'application la copie, ouvre la page de GitHub et voit quand elle est ajoutée. Une étape en échec se relance seule. Un déploiement interrompu
   est listé pour être repris ou abandonné ; l'abandonner le retire seulement de la liste, et ne défait rien sur
@@ -129,9 +154,20 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
   contourner une ruleset. **Terminer les réglages** parcourt ce qui reste, une étape à la fois : l'accès de
   l'app, la clé de déploiement, les rulesets et la branche par défaut. Spillway écrit les fichiers à importer et
   ouvre la bonne page ; il ne change jamais ces réglages lui-même.
+- **Revues exigées**, sur la page d'un projet, nomme les deux jobs de la CI qui relisent ses pull requests et sa
+  sécurité, et dit quand la CI n'a pas un tel job. **Choisir** liste les jobs lus dans `.github/workflows`, sur la
+  branche par défaut ; ceux qui ne peuvent pas être exigés sont listés avec la raison (un nom connu seulement
+  quand le job tourne, un workflow qui n'est pas lancé sur toutes les pull requests, un nom utilisé deux fois). Le
+  choix ouvre une pull request sur `.spillway/project.toml`, avec l'accès Git de ce poste, et s'applique une fois
+  fusionnée. La ruleset sur GitHub exige encore les anciens noms à ce moment : mettez-la à jour aussi. Spillway ne
+  juge ni les filtres `branches` ni le `if` d'un job, et ne liste pas une CI autre que GitHub Actions : écrivez
+  alors ses deux contrôles dans `[github.reviews]` à la main.
 - **Changer**, à côté du groupe d'un projet, déplace son clone sur tous les environnements, ou sur aucun. C'est
   refusé tant que le projet a des ateliers ou qu'un orchestrateur le gère, et les commandes déjà approuvées sont
   à approuver de nouveau.
+- **Changer**, à côté du mode des agents, demande un autre mode par une pull request : la branche par défaut
+  n'est jamais écrite, et aucun autre choix n'est proposé tant qu'une demande attend sa revue
+  ([mode des agents](projects.md#mode-des-agents)).
 
 Elle lance `ssh` et `ssh-keygen` pour un environnement, `curl` et le trousseau du système pour GitHub, `git` et
 `spillway-project` pour adopter Spillway. Les programmes du système doivent être dans le `PATH` de l'application.
@@ -167,10 +203,15 @@ Sur un environnement distant, cela utilise la clé de votre
 - sa phrase secrète est demandée une fois par lot, puis oubliée. Elle n'est jamais écrite, ni journalisée, ni
   donnée à un autre programme que `ssh` ;
 - activer une [règle](orchestrator.md) d'un orchestrateur distant la demande aussi. En désactiver une ne la
-  demande jamais.
+  demande jamais ;
+- valider le [niveau le plus haut](orchestrator.md#approuver-le-niveau-le-plus-haut) d'une tâche d'un
+  orchestrateur distant la demande de même. La fenêtre nomme le dépôt : l'accord vaut pour cette tâche dans ce
+  dépôt, et l'orchestrateur le prend en compte en moins d'une minute.
 
 **Donnez une phrase secrète à cette clé, et ne la mettez jamais sur un environnement.** Sous Windows,
-l'application ne sait pas encore demander la phrase secrète : utilisez `ssh-agent`.
+l'application ne peut demander la phrase secrète qu'avec l'OpenSSH du système, 8.4 ou plus récent (`ssh -V`
+répond `OpenSSH_for_Windows`) : s'il est plus ancien, ou si le `ssh` de Git passe avant dans le `PATH`,
+mettez-le à jour ou changez l'ordre, ou utilisez `ssh-agent`. Sous macOS, utilisez `ssh-agent`.
 
 **Configuration > Approbations** permet d'utiliser `ssh-agent` à la place, désactivé par défaut. Tant que la clé
 est chargée, tout programme de votre compte peut l'utiliser, y compris un agent qui y tourne. Chargez-la avec
@@ -285,4 +326,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 7fac76ee1bf3eaeb1895c062f2dea910dd9ec750 -->
+<!-- translates: a399a3caa4f952fc10357333be3bf010bd215cfb -->

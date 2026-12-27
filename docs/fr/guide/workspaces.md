@@ -16,18 +16,18 @@ Un projet qui ne déclare aucune commande de démarrage n'a qu'un dossier de tra
 ## Commandes à approuver
 
 Les commandes de démarrage et d'arrêt viennent du dépôt : un environnement ne les lance donc qu'une fois
-que vous les y avez approuvées. Sur cet environnement, la première commande les affiche, la seconde les
-approuve :
+que vous les y avez approuvées. **Commandes à approuver** liste ce qui attend ; ouvrez cette page depuis
+**À traiter** ou depuis la fiche d'un atelier. Elle montre chaque commande, les fichiers qu'elle couvre et ce
+qui a changé depuis votre dernier accord.
 
-```bash
-spillway-env project approve <project> --actor operator
-spillway-env project approve <project> --actor operator --fingerprint <fingerprint>
-```
-
-Lisez les commandes et les fichiers avant d'approuver. Votre accord couvre la commande exacte et le
-contenu des fichiers qu'elle nomme. Si l'un d'eux change, la commande ne se lance plus avant un nouvel
-accord. Un fichier qu'une commande lit sans le nommer doit être déclaré par le projet :
+Lisez les commandes et les fichiers, puis approuvez une commande ou toutes. Votre accord couvre la commande
+exacte et le contenu des fichiers qu'elle nomme. Si l'un d'eux change, la commande ne se lance plus avant un
+nouvel accord. Un fichier qu'une commande lit sans le nommer doit être déclaré par le projet :
 [ce que couvre une approbation](../spillway-env.md#approbation-des-commandes-du-projet).
+
+Sur un environnement distant, l'application demande la phrase secrète de votre clé opérateur, une fois par
+lot : [la clé opérateur](../desktop.md#approuver-des-commandes). Sur ce poste, aucune clé n'est demandée : un accord
+n'arrête donc pas un agent qui tourne sous votre compte.
 
 ## Quand le démarrage échoue
 
@@ -43,4 +43,4 @@ Spillway refuse s'il reste du travail non commité, ou si un agent est à l'œuv
 l'atelier, ou arrêtez la tâche de l'agent, puis recommencez.
 
 **Restes sans application** liste ce qui n'a plus d'atelier : un dossier de travail, une adresse.
-<!-- translates: b9aa731d9091adedaf099a49b615a34b15b48256 -->
+<!-- translates: 635157b3ffa33e4e4ff24ac33541513f130557f9 -->

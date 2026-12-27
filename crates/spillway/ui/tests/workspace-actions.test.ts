@@ -84,7 +84,7 @@ describe("the actions of a workspace", () => {
   it("shows why a removal from the row menu is refused", async () => {
     const screen = await open("#/workspaces");
     await holdAndConfirm(screen.getByRole("button", { name: "Supprimer demo-site-fix-login" }));
-    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toContain("worktree_dirty");
+    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toContain("Le worktree contient des changements non enregistrés");
   });
 
   it("probes the URL from the workspace screen", async () => {
@@ -137,7 +137,7 @@ describe("what is left without an application", () => {
     );
     const dirty = "Supprimer le worktree /w/dirty";
     await holdAndConfirm(await screen.findByRole("button", { name: dirty }, SLOW));
-    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toContain("worktree_dirty");
+    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toContain("Le worktree contient des changements non enregistrés");
     await holdAndConfirm(screen.getByRole("button", { name: "Supprimer le worktree /w/clean" }));
     expect(await screen.findByText("Worktree supprimé.", {}, SLOW)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Supprimer le worktree /w/clean" })).toBeNull();

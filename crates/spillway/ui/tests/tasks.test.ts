@@ -45,7 +45,7 @@ describe("the list of tasks", () => {
     await choose(user, state, "Terminée");
     await choose(user, screen.getByRole("combobox", { name: "Projet" }), "demo-api");
     await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
-    expect(screen.getByText("5 tâches")).toBeTruthy();
+    expect(screen.getByText("6 tâches")).toBeTruthy();
     expect(document.activeElement).toBe(state);
   });
 });
@@ -79,7 +79,7 @@ describe("the orchestrator", () => {
   it("has its tasks, projects and processes in tabs", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/orchestrator");
-    expect((await screen.findByRole("tab", { name: "Tâches (5)" })).getAttribute("aria-selected")).toBe("true");
+    expect((await screen.findByRole("tab", { name: "Tâches (6)" })).getAttribute("aria-selected")).toBe("true");
     await user.click(screen.getByRole("tab", { name: "Projets (3)" }));
     expect(screen.getByRole("link", { name: "demo-site" })).toBeTruthy();
     await user.click(screen.getByRole("tab", { name: "Processus (3)" }));

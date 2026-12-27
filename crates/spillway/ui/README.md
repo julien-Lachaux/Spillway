@@ -3,14 +3,15 @@
 View of the future desktop application of `spillway`: Vue 3 + TypeScript (no
 JavaScript sources), Vite, Vitest, Reka UI for the accessible primitives. The interface is in
 French, with **fake data** in a browser. Screens: overview, environments, groups, projects,
-workspaces, runners, orchestrator, notifications, journal, rules and configuration, plus tasks and activity
+workspaces, runners, orchestrator, notifications, journal, rules, configuration and documentation, plus tasks and activity
 (outside the sidebar),
 the form of a new task and the first launch (`#/welcome`). A command palette (Ctrl K), a status
 bar and a top bar (back, breadcrumb, notification bell) are on every screen. `g` then a letter goes
-to a section; `/` opens the palette, `n` a new workspace, `t` a new task and `?` the list of keys.
+to a section; `/` opens the palette, `n` a new workspace, `t` a new task, `?` the list of keys and
+`h` the help of the screen.
 The configuration screen changes these keys or turns them off. Actions (create, open,
 restart or remove a workspace, remove a leftover worktree or URL and test a URL, add, check or
-remove an environment, unlink GitHub, create, deploy or abandon a project, create, approve, retry or stop a task, move a
+remove an environment, change the mode of the agents of a project, unlink GitHub, create, deploy or abandon a project, create, approve, retry or stop a task, move a
 project to another orchestrator, stop or start the orchestrator of one project, turn a rule on or off, test the providers, mark notifications as read) run against the
 fake client only in a browser, and none but removing it is offered on an environment that does not
 answer. A deletion needs a long press, then a confirmation; a workspace's other actions are under
@@ -30,32 +31,47 @@ alert thresholds of the configuration (85 % by default). `src/keys.ts` holds the
 `src/data/task-values.json` the task types and agents, which a Rust test keeps equal to the
 journal's. Navigation uses the URL fragment (`src/route.ts`).
 
+The documentation (`src/documentation/`) comes from [docs/](../../../docs/): the guide and the
+glossary are built into the view, in English and French, and read without a network; the reference is
+opened in the browser by the core, which alone holds the address of the site. `markdown.ts` reads
+only the Markdown these pages use, and never as HTML: a test refuses a page that uses more. The help
+panel opens beside the screen on the page `topics.ts` gives it; "Que faire ?" after an error looks it
+up in the tables of `docs/en/guide/troubleshooting.md`.
+
 Grids follow the room of the content area (`main`, the CSS container `content`), never the width of
 the window: a grid short of room takes fewer columns (`repeat(auto-fit, minmax(min(100%, …), 1fr))`
 and `@container content` queries), and no text leaves its block. Window media queries are for the
 shell only (sidebar, height of the page).
 
-Colours and sizes are those of the validated prototype; colours are tokens of `src/theme.css`. The
-text is 13 px IBM Plex Sans and Mono (SIL Open Font License 1.1), bundled from the `@fontsource`
-packages: nothing is loaded from elsewhere. The licence of each is part of the built application,
+Colours and sizes are those of the validated prototype and of its design system. Colours, halos and
+fonts are the tokens of `src/tokens.css`, the only place where a colour is written; the rules of the
+elements are in `src/theme.css`. A change of the design system is made in the first file alone. The
+pink that is drawn (`--color-brand`: borders, focus, halos) is not the one that is read
+(`--color-accent`). The logos of `src/assets` are the final files of the brand: use them as they are. The
+text is 13 px IBM Plex Sans and Mono; Rubik, the brand's own, is only for the title of the first launch.
+All three (SIL Open Font License 1.1) are bundled from the `@fontsource` packages: nothing is loaded
+from elsewhere. The licence of each is part of the built application,
 which shows it under Configuration, Versions (`src/components/FontLicences.vue`).
 
 Hover and focus effects are the prototype's, set by element in `src/theme.css`: a framed control has
-a halo, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its
-rail, an entry of a screen's sub-menu turns pink. A state is a glyph and a label in its colour, without
-a frame. A new control takes one of these; `primary` and `danger` mark the two other frames. Drop-downs
+a halo of its own colour (`--glow`: red for a deletion), a button that is a picture alone (class `picture`)
+has no frame and its picture lights up, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its
+rail, an entry of a screen's sub-menu turns pink. A state is a sign and a label in its colour, without
+a frame; a warning and an error are two drawings (`src/assets/sign-*.svg`, `StateSign.vue` outside a badge). A new control takes one of these; `primary` and `danger` mark the two other frames. Drop-downs
 keep their former style until the prototype's are settled.
 
 ## Run it
 
 Everything runs in the official Node image, so nothing of the machine but this folder is visible to
-the packages. From this folder, with rootless Podman:
+the packages, with `docs/` read-only: the guide is part of the view. From this folder, with rootless
+Podman:
 
 ```bash
+work=/repo/crates/spillway/ui
 image=docker.io/library/node@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
 run() {
   podman run --rm --userns=keep-id --cap-drop=all --security-opt=no-new-privileges \
-    -v "$PWD:/work" -w /work -e HOME=/tmp "$image" "$@"
+    -v "$PWD:$work" -v "$PWD/../../../docs:/repo/docs:ro" -w "$work" -e HOME=/tmp "$image" "$@"
 }
 run npm ci
 run npm run typecheck
@@ -67,7 +83,7 @@ To look at it in a browser, publish the development server on this machine only:
 
 ```bash
 podman run --rm -it --userns=keep-id --cap-drop=all --security-opt=no-new-privileges \
-  -v "$PWD:/work" -w /work -e HOME=/tmp -p 127.0.0.1:5173:5173 "$image" \
+  -v "$PWD:$work" -v "$PWD/../../../docs:/repo/docs:ro" -w "$work" -e HOME=/tmp -p 127.0.0.1:5173:5173 "$image" \
   npm run dev -- --host 0.0.0.0
 ```
 
@@ -84,7 +100,8 @@ published less than 7 days ago is not picked.
 | `tests/<screen>.test.ts` | each screen: what it shows for reachable, old, unknown and missing data |
 | `tests/tauri.test.ts` | the commands the Tauri client invokes, and their failures |
 | `tests/accessibility.test.ts` | keyboard order of every screen |
-| `tests/contrast.test.ts` | WCAG AA ratios of the colour tokens of `src/theme.css` |
+| `tests/documentation.test.ts` | the pages of the guide, their links, the search, the section and the help panel |
+| `tests/contrast.test.ts` | WCAG AA ratios of the colour tokens of `src/tokens.css`, and no colour written elsewhere |
 
 In jsdom, each screen is also checked with the axe rules that need no browser.
 
@@ -103,9 +120,10 @@ zoom included, with no text out of its block (`layout.spec.ts`). A test also fai
 to anywhere but the view. They run without network, after `npm ci` and the build above:
 
 ```bash
+work=/repo/crates/spillway/ui
 e2e=mcr.microsoft.com/playwright@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
 podman run --rm --network=none --userns=keep-id --cap-drop=all --security-opt=no-new-privileges \
-  -v "$PWD:/work" -w /work -e HOME=/tmp -e E2E_SHOTS=e2e-shots "$e2e" npm run e2e
+  -v "$PWD:$work" -v "$PWD/../../../docs:/repo/docs:ro" -w "$work" -e HOME=/tmp -e E2E_SHOTS=e2e-shots "$e2e" npm run e2e
 ```
 
 `E2E_SHOTS` is optional: a folder for a screenshot of every screen. The image's tag

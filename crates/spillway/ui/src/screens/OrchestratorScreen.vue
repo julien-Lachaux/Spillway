@@ -55,9 +55,9 @@ const opened = computed(() =>
   </PageHeader>
   <TabsRoot :model-value="opened" activation-mode="automatic" @update:model-value="$emit('turn', String($event))">
     <TabsList class="tabs" :aria-label="text.orchestratorTabs">
-      <TabsTrigger value="tasks">{{ text.tabTasks }} ({{ tasks.items.length }})</TabsTrigger>
-      <TabsTrigger value="projects">{{ text.tabProjects }} ({{ projects.length }})</TabsTrigger>
-      <TabsTrigger value="processes">{{ text.tabProcesses }} ({{ orchestrators?.length ?? 0 }})</TabsTrigger>
+      <TabsTrigger value="tasks">{{ text.tabTasks }} <span class="tab-count">({{ tasks.items.length }})</span></TabsTrigger>
+      <TabsTrigger value="projects">{{ text.tabProjects }} <span class="tab-count">({{ projects.length }})</span></TabsTrigger>
+      <TabsTrigger value="processes">{{ text.tabProcesses }} <span class="tab-count">({{ orchestrators?.length ?? 0 }})</span></TabsTrigger>
     </TabsList>
 
     <TabsContent value="tasks">

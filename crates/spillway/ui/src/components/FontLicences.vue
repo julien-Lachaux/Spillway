@@ -3,12 +3,14 @@
 // application, where it can be read.
 import mono from "@fontsource/ibm-plex-mono/LICENSE?raw";
 import sans from "@fontsource/ibm-plex-sans/LICENSE?raw";
+import display from "@fontsource/rubik/LICENSE?raw";
 
 import { settingsText } from "../strings";
 
 const licences = [
   { font: "IBM Plex Sans", licence: sans },
   { font: "IBM Plex Mono", licence: mono },
+  { font: "Rubik", licence: display },
 ];
 </script>
 

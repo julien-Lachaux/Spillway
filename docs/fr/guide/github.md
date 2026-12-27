@@ -46,6 +46,20 @@ d'[ajouter son dépôt](repository.md#donner-accès-à-lapp).
 L'application voit l'installation toute seule, et dit quelle permission manque s'il en manque une. Elle
 arrête de regarder au bout de 15 minutes : **Vérifier à nouveau** relance l'attente.
 
+## La clé SSH de ce poste
+
+Git montre cette clé à GitHub quand Spillway envoie des commits depuis ce poste. Les vérifications faites avant
+la création d'un projet la cherchent, et vous guident s'il manque quelque chose :
+
+1. **Créer la clé** la fabrique, avec une phrase secrète de votre choix. Gardez cette phrase dans votre
+   gestionnaire de mots de passe : Spillway ne l'enregistre pas.
+2. **Copier la clé et ouvrir GitHub** ouvre la page où la coller, comme **Authentication Key** de votre compte.
+3. **J'ai ajouté la clé, vérifier** la teste.
+
+Une clé existante n'est jamais remplacée. Avec une phrase secrète, l'application la demande une fois, au
+premier accès à GitHub, et l'oublie à sa fermeture. **Sans phrase secrète, tout programme lancé sous votre
+compte, agents compris, peut envoyer du code sur vos dépôts.**
+
 ## Permissions demandées
 
 | Permission | Accès | Sert à |
@@ -62,4 +76,4 @@ GitHub Apps > Configure**.
 
 Les mêmes étapes en ligne de commande sont dans
 [créer et déployer un projet](../projects.md#votre-github-app-une-fois).
-<!-- translates: aa19c3d7895b6f36d54c641189db52d85d253566 -->
+<!-- translates: 3fda9057dde804bad8a8319ce5ff3b30f6ebfaf2 -->

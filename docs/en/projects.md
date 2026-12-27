@@ -27,9 +27,9 @@ so yours must belong to you. It needs no private key, no client secret and no we
    | Permission | Access | Used for |
    |---|---|---|
    | Metadata | Read-only (set by GitHub) | listing and reading repositories |
-   | Contents | Read-only | whether a repository has `.spillway/` |
+   | Contents | Read-only | whether a repository has `.spillway/`, and its definition |
    | Repository creation | Read and write | creating a repository (`project create`) |
-   | Pull requests | Read and write | opening the pull request of a reviewed task, reading its state |
+   | Pull requests | Read and write | opening the pull request of a reviewed task or of a change of the definition, reading its state |
 
 7. **Where can this GitHub App be installed?**: **Only on this account**. To create or deploy in an
    organisation, create the app there, in the organisation's settings.
@@ -138,6 +138,9 @@ In `sandbox` mode, agents run the programs of the environment, confined
 In `sandbox` and `container` modes, the environment does not run the project's `workspace.up` and `down`
 commands. The command needs a version of `spillway-env` that provides this mode on every
 environment of the project.
+
+The desktop application does the same from the page of a project (**Mode des agents**, **Changer**),
+with the linked GitHub account and your own Git access.
 
 ## Deploy keys
 

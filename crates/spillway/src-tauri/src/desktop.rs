@@ -161,9 +161,11 @@ impl Desktop {
         let last = PredefinedMenuItem::separator(app)?;
         let menu = Menu::with_items(app, &[&name, &state, &line, &show, &pause, &last, &quit])?;
         let this = self.clone();
-        let mut builder = TrayIconBuilder::with_id("main")
+        let builder = TrayIconBuilder::with_id("main")
             .menu(&menu)
             .tooltip("Spillway")
+            // Drawn at 16 to 32 pixels: the symbol of the brand made for that, without the eyes.
+            .icon(tauri::include_image!("icons/tray.png"))
             // On Windows, a click opens the window and the other button the menu.
             .show_menu_on_left_click(false)
             .on_menu_event(move |app, event| match event.id().as_ref() {
@@ -182,9 +184,6 @@ impl Desktop {
                     open(tray.app_handle());
                 }
             });
-        if let Some(icon) = app.default_window_icon() {
-            builder = builder.icon(icon.clone());
-        }
         Ok(Icon {
             tray: builder.build(app)?,
             shown: true,

@@ -3,9 +3,16 @@ import type { Locator, Page } from "@playwright/test";
 import { axeViolations, expect, open, test } from "./fixtures";
 import { dialogs, screens } from "./screens";
 
-/** The accent and the text colour of src/theme.css. */
+/** Colours of src/tokens.css: the pink that is read, the one that is drawn, the text. */
 const PINK = "rgb(244, 114, 182)";
+const BRAND = "rgb(227, 25, 126)";
+/** The brand pink laid over what is behind. */
+const tint = (share: number) => new RegExp(`[/,] ${share}\\)$`);
 const TEXT = "rgb(217, 223, 232)";
+const NEON = "rgb(255, 208, 232)";
+const GREEN = "rgb(25, 227, 145)";
+const AMBER = "rgb(227, 160, 25)";
+const RED = "rgb(242, 81, 49)";
 const CLEAR = "rgba(0, 0, 0, 0)";
 /** The widest layer of the halo of a framed control. */
 const HALO = /0px 0px 20px/;
@@ -36,7 +43,7 @@ for (const [state, reach] of states) {
       const target = page.getByRole("main").getByRole(role, { name: label, exact: true });
       await reach(page, target);
       await expect(target).toHaveCSS("box-shadow", HALO);
-      await expect(target).toHaveCSS("border-top-color", PINK);
+      await expect(target).toHaveCSS("border-top-color", BRAND);
     }
   });
 
@@ -85,7 +92,7 @@ for (const [state, reach] of states) {
     const tile = page.locator(".tile").filter({ has: page.locator("a") }).first();
     await reach(page, link);
     await expect(tile).toHaveCSS("box-shadow", HALO);
-    await expect(tile).toHaveCSS("border-top-color", PINK);
+    await expect(tile).toHaveCSS("border-top-color", BRAND);
     await expect(link).toHaveCSS("background-image", "none");
   });
 }
@@ -93,14 +100,48 @@ for (const [state, reach] of states) {
 test("a primary button is tinted and glows before it is reached", async ({ page }) => {
   await open(page, "#/workspaces");
   const primary = page.getByRole("link", { name: "Nouvel atelier" });
-  await expect(primary).toHaveCSS("background-color", "rgb(29, 18, 25)");
+  await expect(primary).toHaveCSS("background-color", tint(0.16));
   await expect(primary).toHaveCSS("color", PINK);
-  await expect(primary).toHaveCSS("border-top-color", PINK);
+  await expect(primary).toHaveCSS("border-top-color", BRAND);
   await expect(primary).toHaveCSS("box-shadow", /0px 0px 6px/);
   await primary.hover();
-  await expect(primary).toHaveCSS("background-color", "rgb(37, 20, 31)");
+  await expect(primary).toHaveCSS("background-color", tint(0.26));
   await expect(primary).toHaveCSS("box-shadow", HALO);
 });
+
+for (const [state, reach] of states) {
+  test(`a deletion ${state} glows red, not pink`, async ({ page }) => {
+    await open(page, "#/workspaces/local%2Fdemo-site-fix-login");
+    const danger = page.locator("main button.danger").first();
+    await reach(page, danger);
+    await expect(danger).toHaveCSS("border-top-color", RED);
+    await expect(danger).toHaveCSS("box-shadow", HALO);
+    const red = await danger.evaluate((e) => getComputedStyle(e).boxShadow);
+    expect(red).toMatch(/0\.949\d* 0\.317\d* 0\.192\d*|242, 81, 49/);
+  });
+
+  test(`a picture alone ${state} lights up in its own colour, without a frame`, async ({ page }) => {
+    await open(page, "#/environments/local");
+    await page.getByRole("button", { name: "Vérifier la connexion" }).press("Enter");
+    const close = page.locator(".toast").getByRole("button", { name: "Fermer" });
+    for (const [picture, colour] of [
+      [page.getByRole("button", { name: "Replier le menu" }), NEON],
+      [close, GREEN],
+    ] as const) {
+      await reach(page, picture);
+      await expect(picture).toHaveCSS("box-shadow", "none");
+      await expect(picture).toHaveCSS("border-top-width", "0px");
+      await expect(picture).toHaveCSS("background-color", CLEAR);
+      await expect(picture.locator(".icon")).toHaveCSS("color", colour);
+      await expect(picture.locator(".icon")).toHaveCSS("filter", /drop-shadow/);
+    }
+    await page.getByRole("button", { name: "Aide de cet écran", exact: true }).click();
+    const shut = page.getByRole("complementary", { name: "Aide de cet écran" }).locator("header .picture");
+    await reach(page, shut);
+    await expect(shut).toHaveCSS("box-shadow", "none");
+    await expect(shut.locator(".icon")).toHaveCSS("color", NEON);
+  });
+}
 
 test("the bell has no frame, and hovering it lights nothing more", async ({ page }) => {
   await open(page, "#/overview");
@@ -110,6 +151,33 @@ test("the bell has no frame, and hovering it lights nothing more", async ({ page
   await bell.hover();
   await expect(bell).toHaveCSS("box-shadow", "none");
   await expect(bell).toHaveCSS("border-top-width", "0px");
+});
+
+test("a warning and an error are drawn, each with its own shape, forced colours included", async ({ page, request }) => {
+  await open(page, "#/environments");
+  const drawn = (selector: string, pseudo?: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((e, p) => {
+        const { maskImage, backgroundColor, width } = getComputedStyle(e, p);
+        return { picture: maskImage.slice(5, -2), backgroundColor, width };
+      }, pseudo);
+  const warning = await drawn('.badge[data-status="incompatible"]', "::before");
+  const danger = await drawn('.badge[data-status="stale"]', "::before");
+  expect([warning.width, danger.width]).toEqual(["14px", "14px"]);
+  expect([warning.backgroundColor, danger.backgroundColor]).toEqual([AMBER, RED]);
+  expect(warning.picture).not.toBe(danger.picture);
+  for (const { picture } of [warning, danger]) expect((await request.get(picture)).headers()["content-type"]).toContain("svg");
+
+  await open(page, "#/notifications");
+  expect((await drawn('.glyph[data-level="danger"]')).picture).toBe(danger.picture);
+  expect((await drawn('.glyph[data-level="warning"]')).picture).toBe(warning.picture);
+
+  // A background loses its colour there, and the sign would go with it.
+  await page.emulateMedia({ forcedColors: "active" });
+  const [sign, ground] = await page.locator('.glyph[data-level="danger"]').first().evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(document.body).backgroundColor]);
+  expect(sign).not.toBe(ground);
 });
 
 test("a row under the pointer is tinted", async ({ page }) => {
@@ -159,13 +227,14 @@ test("forced colours get the system's outline", async ({ page, browserName }) =>
 /** What the pointer changes on a control: nothing when the answer is the one of its kind. */
 function missing(element: Element): string | null {
   const style = getComputedStyle(element);
-  const pink = "rgb(244, 114, 182)";
+  const [pink, brand, red] = ["rgb(244, 114, 182)", "rgb(227, 25, 126)", "rgb(242, 81, 49)"];
   const halo = (of: CSSStyleDeclaration) => of.boxShadow.includes("0px 0px 20px");
   if (element.matches(".sidebar *")) {
     return style.backgroundImage.includes("gradient") ? null : "no rail";
   }
-  if (element.matches(".bell")) {
-    return style.boxShadow === "none" ? null : "framed";
+  if (element.matches(".picture")) {
+    const lit = getComputedStyle(element.querySelector(".icon")!).filter.includes("drop-shadow");
+    return lit && style.boxShadow === "none" && style.borderTopWidth === "0px" ? null : "not lit, or framed";
   }
   if (element.matches(".tile a")) {
     return halo(getComputedStyle(element.closest(".tile")!)) ? null : "tile without halo";
@@ -180,7 +249,7 @@ function missing(element: Element): string | null {
     const lined = element.matches(".inline") ? style.textDecorationLine.includes("underline") : style.backgroundSize === "100% 2px";
     return lined && style.boxShadow === "none" ? null : "not underlined, or framed";
   }
-  return halo(style) && style.borderTopColor === pink ? null : "no halo";
+  return halo(style) && style.borderTopColor === (element.matches(".danger") ? red : brand) ? null : "no halo";
 }
 
 // One test per screen: a single one over all of them fills its time limit in WebKit.

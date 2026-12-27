@@ -29,6 +29,56 @@ test("under 1000 px the sidebar keeps its icons, and their names", async ({ page
   expect((await menu.boundingBox())!.width).toBeGreaterThan(120);
 });
 
+test("the button of the top bar folds the sidebar, and a narrow window does without it", async ({ page }) => {
+  await open(page, "#/overview");
+  const menu = page.getByRole("navigation", { name: "Sections" });
+  await page.getByRole("button", { name: "Replier le menu" }).press("Enter");
+  const unfold = page.getByRole("button", { name: "Déplier le menu" });
+  await expect(unfold).toBeFocused();
+  await expect(menu).toHaveCSS("width", "60px");
+  expect(await menu.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  expect(await axeViolations(page)).toEqual([]);
+  await menu.getByRole("link", { name: "Projets" }).click();
+  await expect(title(page)).toHaveText("Projets");
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect(unfold).toBeHidden();
+  await expect(menu).toHaveCSS("width", "52px");
+});
+
+test("the logotype is above every screen, and leaves the first launch alone", async ({ page }) => {
+  await open(page, "#/overview");
+  const logo = page.getByRole("region", { name: "Spillway" }).locator("img");
+  await expect(logo).toBeVisible();
+  // Drawn, not only asked for: the picture is served by the view itself.
+  expect(await logo.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  await open(page, "#/welcome");
+  await expect(logo).toHaveCount(0);
+});
+
+test("the first launch opens with the symbol and the font of the brand", async ({ page }) => {
+  await open(page, "#/welcome");
+  const symbol = page.locator(".wizard .symbol");
+  await expect(symbol).toBeVisible();
+  expect(await symbol.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  // Decorative: the title beside it says the name.
+  await expect(symbol).toHaveAttribute("alt", "");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-family", /^"?Rubik/);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => [...document.fonts].some((f) => /Rubik/.test(f.family) && f.status === "loaded"))).toBe(true);
+});
+
+test("a dialog covers the cells of a table that stay in place", async ({ page }) => {
+  await open(page, "#/workspaces");
+  const cell = page.getByRole("row", { name: /fix\/login/ }).getByRole("button").last();
+  const { x, y, width, height } = (await cell.boundingBox())!;
+  const onTop = () =>
+    page.evaluate(([left, top]) => !!document.elementFromPoint(left, top)?.closest("table"), [x + width / 2, y + height / 2] as const);
+  expect(await onTop()).toBe(true);
+  await page.getByRole("link", { name: "Nouvel atelier" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(await onTop()).toBe(false);
+});
+
 test("the rail lights up, unless reduced motion is asked", async ({ page }) => {
   const animation = () =>
     page

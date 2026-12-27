@@ -12,6 +12,7 @@
 
 - [Environments](guide/environments.md)
 - [Workspaces](guide/workspaces.md)
+- [Groups](guide/groups.md)
 - [Tasks](guide/tasks.md)
 - [Rules](guide/rules.md)
 - [Troubleshooting](guide/troubleshooting.md)

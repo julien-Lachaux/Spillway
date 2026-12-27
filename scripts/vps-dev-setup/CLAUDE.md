@@ -108,7 +108,5 @@ Recorded exceptions from the rotation period, where Claude did the work itself:
 ## Reference docs (claude.ai Project "Spillway", ask the operator if you cannot read them)
 
 - `contexte.md`: decisions taken and open questions. Do not contradict them.
-- `claude/plan-setup-vps-dev.md`: phases, what each script does, lessons learned, security
-  summary. Keep the README consistent with it.
 - `claude/politique-rotation-modeles.md`: former model rotation policy (history).
 - `claude/spec-spillway-log.md`: `spillway-log` journal and its tasks.

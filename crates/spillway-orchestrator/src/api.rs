@@ -11,6 +11,7 @@ use spillway_common::request::{Actor, Request};
 use spillway_log::fields;
 use spillway_routing::{is_project_id, Matrix};
 
+use crate::approval::Asked;
 use crate::configuration;
 use crate::environments::Environments;
 use crate::error::Failure;
@@ -34,7 +35,7 @@ const READS: [&str; 9] = [
     "task.show",
     "task.log",
 ];
-const MUTATIONS: [&str; 16] = [
+const MUTATIONS: [&str; 17] = [
     "configuration.import",
     "rule.enable",
     "project.stop",
@@ -48,6 +49,7 @@ const MUTATIONS: [&str; 16] = [
     "task.lower-level",
     "task.stop",
     "task.retry",
+    "task.review",
     "task.publication",
     "task.pull-request",
     "task.link",
@@ -93,7 +95,10 @@ pub fn version() -> Version {
     }
 }
 
-fn optional<'a>(args: &'a Map<String, Value>, name: &str) -> Result<Option<&'a str>, Failure> {
+pub(crate) fn optional<'a>(
+    args: &'a Map<String, Value>,
+    name: &str,
+) -> Result<Option<&'a str>, Failure> {
     match args.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s)),
@@ -375,6 +380,7 @@ pub fn mutate(store: &Store, cx: &Context, request: &Request) -> Result<Value, F
         "project.export" => moving::export(store, cx, request),
         "project.import" => moving::import(store, request),
         "project.release" => moving::release(store, request),
+        "task.review" => publication::review_again(store, cx, request),
         "task.publication" => publication::publication(store, cx.now, request),
         "task.pull-request" => publication::pull_request(store, cx.now, request),
         "task.link" => publication::link(store, cx.now, request),
@@ -610,6 +616,13 @@ fn create(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
 }
 
 fn approve(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
+    if store.switches.by_operator_account() {
+        return Err(Failure::new(
+            "not_permitted",
+            "on this environment, only the operator account approves a level: send this request, \
+             with `repo` (owner/repo), to `spillway-orchestrator rpc` under that account",
+        ));
+    }
     request.allow_args(&["task", "level", "by", "reason"])?;
     if request.actor != Actor::Operator {
         return Err(Failure::new(
@@ -617,32 +630,18 @@ fn approve(store: &Store, cx: &Context, request: &Request) -> Result<Value, Fail
             "task.approve is for the operator",
         ));
     }
-    let args = &request.args;
-    let mut task = store.task(required(args, "task")?)?;
+    let mut task = store.task(required(&request.args, "task")?)?;
     if matches!(task.state, State::Done | State::Failed) {
         return Err(Failure::new("invalid_state", "the task is over"));
     }
     let top = (cx.matrix)()?.top_level();
-    let level = args
-        .get("level")
-        .and_then(Value::as_u64)
-        .and_then(|l| u32::try_from(l).ok())
-        .ok_or_else(|| Failure::invalid("`level` must be a whole number"))?;
+    let Asked { level, by, reason } = Asked::of(request)?;
     if !(1..=top).contains(&level) {
         return Err(Failure::new(
             "unknown_level",
             format!("the matrix has levels 1 to {top}"),
         ));
     }
-    let by = required(args, "by")?;
-    fields::approver(by).map_err(Failure::invalid)?;
-    let reason = optional(args, "reason")?;
-    if let Some(reason) = reason {
-        fields::reason(reason)
-            .and_then(|()| fields::secret_free("`reason`", reason))
-            .map_err(Failure::invalid)?;
-    }
-    fields::secret_free("`by`", by).map_err(Failure::invalid)?;
     let on = store
         .projects()?
         .remove(&task.project)

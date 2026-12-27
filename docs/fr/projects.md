@@ -27,9 +27,9 @@ de webhook.
    | Permission | Accès | Sert à |
    |---|---|---|
    | Metadata | Lecture (imposée par GitHub) | lister et lire les dépôts |
-   | Contents | Lecture | savoir si un dépôt a `.spillway/` |
+   | Contents | Lecture | savoir si un dépôt a `.spillway/`, et lire sa définition |
    | Repository creation | Lecture et écriture | créer un dépôt (`project create`) |
-   | Pull requests | Lecture et écriture | ouvrir la pull request d'une tâche relue, lire son état |
+   | Pull requests | Lecture et écriture | ouvrir la pull request d'une tâche relue ou d'un changement de la définition, lire son état |
 
 7. **Where can this GitHub App be installed?** : **Only on this account**. Pour créer ou déployer dans une
    organisation, créez l'app là-bas, dans les réglages de l'organisation.
@@ -137,6 +137,9 @@ En mode `sandbox`, les agents utilisent les programmes de l'environnement, confi
 Dans les modes `sandbox` et `container`, l'environnement ne lance pas les commandes `workspace.up` et `down` du projet. La
 commande demande une version de `spillway-env` qui fournit ce mode sur chaque environnement du projet.
 
+L'application de bureau fait de même depuis la page d'un projet (**Mode des agents**, **Changer**), avec le
+compte GitHub lié et votre propre accès Git.
+
 ## Clés de déploiement
 
 ```bash
@@ -145,4 +148,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: d56424ce4e2fb498d61aba063746ffdb1d8ff26a -->
+<!-- translates: 6012272483d8f198e989bd9865b901076d94630c -->

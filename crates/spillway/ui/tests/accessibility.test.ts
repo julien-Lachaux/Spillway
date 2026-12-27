@@ -71,4 +71,10 @@ describe("structure", () => {
     expect(css).toContain(":focus-visible");
     expect(css).not.toMatch(/outline:\s*(none|0)\b/);
   });
+
+  // A rule left open swallows all that follow it, and neither the build nor the browser says so.
+  it("closes every rule of the style sheet", () => {
+    const css = readFileSync("src/theme.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css.split("{").length).toBe(css.split("}").length);
+  });
 });

@@ -111,3 +111,14 @@ fn version_and_help_answer_for_themselves_whatever_the_pin() {
     assert_eq!(json(&o)["version"], VERSION);
     assert_eq!(p.run(&["check", "--help"]).status.code(), Some(0));
 }
+
+#[test]
+fn fetch_answers_from_the_cache_and_starts_nothing() {
+    let (p, cached) = pinned();
+    p.write_executable(&cached, FAKE);
+    let o = p.run(&["fetch"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(stdout(&o), format!("ok: Spillway {PINNED} is ready.\n"));
+    let v = json(&p.run(&["fetch", "--json", "--rev", "HEAD"]));
+    assert_eq!(v["data"]["version"], VERSION);
+}

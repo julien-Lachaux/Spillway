@@ -1,22 +1,26 @@
 <script setup lang="ts">
 import PageHeader from "../components/PageHeader.vue";
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
 import ActionButton from "../components/ActionButton.vue";
+import { useSshAgent } from "../approvals";
 import CopyButton from "../components/CopyButton.vue";
+import LevelApproval from "../components/LevelApproval.vue";
 import LevelModels from "../components/LevelModels.vue";
 import OpenButton from "../components/OpenButton.vue";
+import PublishTask from "../components/PublishTask.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
 import { topByDefault, topOf, useMatrix } from "../matrix";
-import { cardUrl, executionEnvironment, taskWorkspace } from "../model";
+import { cardUrl, executionEnvironment, phaseOf, repositoryOf, taskWorkspace } from "../model";
+import { pullRequestUrl, taskBadge } from "../publication";
 import { href } from "../route";
 import {
   levelName,
   levelText,
+  pullRequestState,
   reviewState,
-  taskState,
   taskText,
   taskType,
   testResult,
@@ -52,14 +56,22 @@ const top = computed(() => matrix.value ? topOf(matrix.value) : 5);
 const byDefault = computed(() =>
   matrix.value ? topByDefault(matrix.value, task.value.project, task.value.agent) : null,
 );
+const remote = computed(() => props.tracked.orchestrator !== "local");
+const repository = computed(() =>
+  repositoryOf(task.value.project, props.environments.flatMap((e) => e.repositories ?? [])),
+);
+const sshAgent = useSshAgent();
+const asking = ref(false);
 const card = computed(() => (task.value.card ? cardUrl(task.value.card.id) : null));
+const phase = computed(() => phaseOf(task.value));
+const pullRequest = computed(() => pullRequestUrl(props.tracked, props.environments));
 const files = computed(() => task.value.result?.files ?? []);
 const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total + f[key], 0);
 </script>
 
 <template>
   <PageHeader>
-    <template #state><span class="badge" :data-task="task.state">{{ taskState[task.state] }}</span></template>
+    <template #state><span class="badge" :data-task="taskBadge(task).look">{{ taskBadge(task).label }}</span></template>
     <template #subtitle>{{ task.project }} · <span class="mono">{{ task.branch ?? "—" }}</span></template>
     <template v-if="reachable" #actions>
       <ActionButton
@@ -81,6 +93,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
     </template>
   </PageHeader>
 
+  <PublishTask v-if="phase" :client="client" :tracked="tracked" :environments="environments" :reachable="reachable" />
   <div v-if="task.state === 'failed'" class="banner">
     <p><strong>{{ text.taskFailedTitle }}</strong></p>
     <p v-if="task.error">{{ task.error }}</p>
@@ -91,18 +104,25 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
     <p>{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
     <p v-if="task.level < top">{{ levelText.movedUp(task.level, top) }}</p>
     <p>{{ levelText.approveAllows(top) }}</p>
+    <p v-if="remote && repository">{{ levelText.remote(repository) }}</p>
     <LevelModels :matrix="matrix" :level="top" :project="task.project" />
     <p v-if="byDefault">{{ levelText.noLower }}</p>
     <p v-else-if="task.level >= top">{{ levelText.lowerDoes(top - 1, top) }}</p>
     <p v-if="matrix === null && task.level < top">{{ levelText.approveNeedsMatrix }}</p>
     <div v-if="reachable" class="level-actions">
-      <ActionButton
-        v-if="matrix || task.level >= top"
-        :label="text.approveLevel5"
-        tone="primary"
-        :done="text.approved"
-        :action="() => client.approveTask(tracked.orchestrator, task.id)"
-      />
+      <template v-if="matrix || task.level >= top">
+        <button v-if="remote && repository && !sshAgent" type="button" class="primary" @click="asking = true">
+          {{ text.approveLevel5 }}
+        </button>
+        <ActionButton
+          v-else
+          :label="text.approveLevel5"
+          tone="primary"
+          :blocked="remote && !repository ? levelText.noRepository : undefined"
+          :done="remote ? levelText.recorded : text.approved"
+          :action="() => client.approveTask(tracked.orchestrator, task.id, remote ? { repository: repository! } : undefined)"
+        />
+      </template>
       <ActionButton
         v-if="task.level >= top && !byDefault"
         :label="levelText.lower(top - 1)"
@@ -112,20 +132,30 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
       />
     </div>
   </div>
-  <div v-else-if="task.waiting_reason" class="banner" data-severity="warning">
+  <div v-else-if="task.waiting_reason && !phase" class="banner" data-severity="warning">
     <p><strong>{{ taskText.waitingTitle }}</strong></p>
     <p>{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
   </div>
-  <div v-if="task.state === 'review' && task.review" class="banner" data-severity="warning">
+  <div v-if="task.state === 'review' && task.review && !phase" class="banner" data-severity="warning">
     <p><strong>{{ text.reviewWaitingTitle }}</strong></p>
     <p>{{ text.reviewWaiting(task.review.reviewer) }}</p>
   </div>
+
+  <LevelApproval
+    v-if="asking && repository"
+    :client="client"
+    :orchestrator="tracked.orchestrator"
+    :task="task"
+    :level="top"
+    :repository="repository"
+    @close="asking = false"
+  />
 
   <div class="columns">
     <div>
       <section class="card" aria-labelledby="task-instructions">
         <h2 id="task-instructions">{{ text.instructions }}</h2>
-        <pre class="log" tabindex="0" role="group" aria-labelledby="task-instructions">{{ task.instructions }}</pre>
+        <pre class="prose" tabindex="0" role="group" aria-labelledby="task-instructions">{{ task.instructions }}</pre>
       </section>
 
       <section class="card" aria-labelledby="task-progress">
@@ -196,8 +226,10 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
           <dt>{{ text.pullRequest }}</dt>
           <dd>
             <template v-if="task.pull_request">
-              #{{ task.pull_request.number }} {{ task.pull_request.title }}
-              <span class="detail">{{ task.pull_request.state }}</span>
+              <a v-if="pullRequest" :href="pullRequest" target="_blank" rel="noreferrer">#{{ task.pull_request.number }} {{ task.pull_request.title }}</a>
+              <template v-else>#{{ task.pull_request.number }} {{ task.pull_request.title }}</template>
+              {{ " " }}
+              <span class="detail">{{ pullRequestState[task.pull_request.state] ?? task.pull_request.state }}</span>
             </template>
             <span v-else class="detail">{{ text.noPullRequest }}</span>
           </dd>
@@ -309,18 +341,16 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
 }
 
 progress {
-  width: 100%;
-  height: 6px;
-  accent-color: var(--color-ok);
+  --fill: var(--color-ok);
 }
 
 progress[data-task="running"],
 progress[data-task="waiting"] {
-  accent-color: var(--color-accent);
+  --fill: var(--color-accent);
 }
 
 progress[data-task="failed"] {
-  accent-color: var(--color-danger);
+  --fill: var(--color-danger);
 }
 
 .columns > div {

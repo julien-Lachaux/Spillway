@@ -9,6 +9,8 @@ use serde_json::Value;
 use spillway_common::request::{Request, MAX_LONG_REQUEST_BYTES};
 use spillway_orchestrator::activation::{self, Switches};
 use spillway_orchestrator::api;
+#[cfg(unix)]
+use spillway_orchestrator::approval;
 use spillway_orchestrator::environments::Remote;
 use spillway_orchestrator::error::{self, Failure};
 use spillway_orchestrator::store::{default_root, Store};
@@ -28,14 +30,18 @@ fn store() -> Result<Store, Failure> {
     Ok(Store { root, switches })
 }
 
-/// `rule.enable` under the operator account goes to its own folder: `serve` runs under another
-/// account and only reads it.
+/// What the operator account decides goes to its own folder: `serve` runs under another account
+/// and only reads it.
 #[cfg(unix)]
 fn as_operator(store: &Store, request: &Request) -> Option<Result<Value, Failure>> {
     let uid = rustix::process::geteuid().as_raw();
     let own = store.switches.owned_by(uid)?;
-    (request.command == "rule.enable")
-        .then(|| activation::set(own, request, jiff::Timestamp::now()))
+    let now = jiff::Timestamp::now();
+    match request.command.as_str() {
+        "rule.enable" => Some(activation::set(own, request, now)),
+        "task.approve" => Some(approval::give(own, request, now)),
+        _ => None,
+    }
 }
 
 #[cfg(not(unix))]
@@ -196,7 +202,7 @@ mod unix {
         if store.switches.owned_by(uid).is_some() {
             return Err(Failure::new(
                 "not_permitted",
-                "it never runs under the operator account: what it starts could enable rules",
+                "it never runs under the operator account: what it starts could decide for them",
             ));
         }
         store.prepare()?;

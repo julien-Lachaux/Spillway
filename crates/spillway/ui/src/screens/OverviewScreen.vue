@@ -40,7 +40,7 @@ const props = defineProps<{
 const projects = computed(() =>
   orchestratorProjects(props.orchestrators ?? [], props.tasks.items),
 );
-const states = ["running", "waiting", "review", "failed"] as const;
+const states = ["running", "waiting", "review", "publish", "failed"] as const;
 /** What a project has, leaving out what it has none of. */
 const tally = (project: (typeof projects.value)[number]) =>
   states
@@ -95,11 +95,11 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
     <li class="tile">
       <span class="detail">{{ text.attention }}</span>
       <span class="tile-value">{{ waiting.length }}</span>
-      <span class="detail">{{ waiting.length ? text.critical(critical) : overviewText.nothingWaiting }}</span>
+      <span class="detail" :class="{ critical }">{{ waiting.length ? text.critical(critical) : overviewText.nothingWaiting }}</span>
     </li>
     <li class="tile">
       <a class="detail" :href="href('workspaces')">{{ text.workspacesTile }}</a>
-      <span class="tile-value">{{ load.used }} / {{ load.limit }}</span>
+      <span class="tile-value">{{ load.used }} <small>/ {{ load.limit }}</small></span>
       <span class="detail">{{ text.devEnvironments(load.count) }}</span>
       <svg class="gauge wide" :data-full="load.used >= load.limit" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" :aria-label="text.workspacesGauge(load.used, load.limit)">
         <rect class="gauge-track" width="100" height="6" />

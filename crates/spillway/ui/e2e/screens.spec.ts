@@ -8,7 +8,7 @@ for (const [name, hash, heading, content] of screens) {
   test(`${name} is shown and accessible`, async ({ page }, info) => {
     await open(page, hash);
     await expect(title(page)).toHaveText(heading);
-    await expect(page).toHaveTitle(`${heading} · Spillway`);
+    await expect(page).toHaveTitle(new RegExp(`${name.startsWith("docs") ? ".+ · " : "^"}${heading} · Spillway$`));
     const shown = page.getByRole(dialogs.includes(name) ? "dialog" : "main");
     await expect(shown.getByText(content).first()).toBeVisible();
     if (shots) await page.screenshot({ path: `${shots}/${info.project.name}/${name}.png`, fullPage: true });

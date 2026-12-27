@@ -15,8 +15,8 @@ workspace per branch), adapted to Spillway's decisions:
 | Ingress that discovers apps | Traefik file provider (one route file per workspace) | No Podman socket exposed to Traefik |
 | Cloudflare Tunnel + Cloudflare DNS | OVH DNS + Tailscale | No DNS migration; a free Cloudflare cert does not cover `*.dev.<domain>` |
 
-The full plan, decisions and lessons learned live in the Spillway project docs
-(`claude/plan-setup-vps-dev.md`, `contexte.md`). This README is the practical summary.
+This README is the reference for the setup. The decisions behind it live in the Spillway project docs
+(`contexte.md`).
 
 **Vocabulary.** The machine is the *environment*; each branch of a project runs in a *workspace*
 (worktree, running app, URL). See [docs/en/glossary.md](../../docs/en/glossary.md). `spillway-env` is

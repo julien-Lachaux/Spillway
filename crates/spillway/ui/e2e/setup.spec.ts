@@ -69,7 +69,8 @@ test("GitHub is linked, then a project is created, with the keyboard", async ({ 
   await expect(page.getByRole("heading", { name: "Vérifications avant de commencer" })).toBeFocused();
   await expect(page.getByText("Tout est prêt.")).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
-  await page.getByRole("button", { name: "Créer le dépôt" }).press("Enter");
+  await page.getByRole("button", { name: "Décrire le projet" }).press("Enter");
+  await page.getByRole("button", { name: "Passer, je le ferai plus tard" }).press("Enter");
   await expect(page.getByRole("heading", { name: /Ajoutez la clé de déploiement/ })).toBeFocused();
   expect(await axeViolations(page)).toEqual([]);
   // Nothing of the text or of the picture leaves its place, however narrow the window.
@@ -90,7 +91,8 @@ test("a deployment is left, resumed, and a failed step retried alone; then GitHu
   await page.getByLabel("Nom du projet").fill("demo-flaky");
   await page.getByLabel("Nom du projet").press("Enter");
   await page.getByRole("button", { name: "Continuer" }).press("Enter");
-  await page.getByRole("button", { name: "Créer le dépôt" }).press("Enter");
+  await page.getByRole("button", { name: "Décrire le projet" }).press("Enter");
+  await page.getByRole("button", { name: "Passer, je le ferai plus tard" }).press("Enter");
   await page.getByRole("button", { name: "Quitter et reprendre plus tard" }).press("Enter");
   await expect(page.getByText("Il manque une action de votre part.")).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
@@ -117,4 +119,27 @@ test("the checks of an environment keep their state beside their name", async ({
   const state = (await line.locator(".badge").boundingBox())!;
   const name = (await line.locator("strong").boundingBox())!;
   expect(state.x + state.width).toBeLessThanOrEqual(name.x);
+});
+
+test("a workstation without a key gets one with the keyboard, before anything is created", async ({ page }) => {
+  await linkGithub(page);
+  await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
+  await page.getByLabel("Nom du projet").fill("demo-no-key");
+  await page.getByLabel("Nom du projet").press("Enter");
+  await page.getByRole("button", { name: "Continuer" }).press("Enter");
+  await page.getByRole("button", { name: "Créer une clé SSH" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Créer la clé SSH de ce poste" })).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole("checkbox", { name: "Créer la clé sans phrase secrète" }).press("Space");
+  await expect(page.getByText("Clé utilisable par tout programme de votre session.")).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole("checkbox", { name: "Créer la clé sans phrase secrète" }).press("Space");
+  await page.getByLabel("Phrase secrète", { exact: true }).fill("correct horse battery");
+  await page.getByLabel("Répétez la phrase secrète").fill("correct horse battery");
+  await page.getByLabel("Répétez la phrase secrète").press("Enter");
+  await expect(page.getByRole("heading", { name: "Ajoutez la clé à votre compte GitHub" })).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: /^Copier la clé et ouvrir GitHub/ }).press("Enter");
+  await page.getByRole("button", { name: "J'ai ajouté la clé, vérifier" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Décrire le projet" })).toBeVisible();
 });

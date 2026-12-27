@@ -593,7 +593,8 @@ fn unlinking_waits_for_a_renewal_in_progress() {
 #[test]
 fn nothing_is_created_unless_every_check_passes() {
     type Break = fn(&Home);
-    let cases: [(Break, &str); 12] = [
+    const REFUSED: &str = "git@github.com: Permission denied (publickey).\n";
+    let cases: [(Break, &str); 13] = [
         (
             |h| fs::remove_file(h.path("bin/spillway-project")).unwrap(),
             "spillway-project is not on this workstation",
@@ -614,11 +615,13 @@ fn nothing_is_created_unless_every_check_passes() {
             "is not published",
         ),
         (
+            |h| h.write("git.refused", REFUSED),
+            "this account has no SSH key",
+        ),
+        (
             |h| {
-                h.write(
-                    "git.refused",
-                    "git@github.com: Permission denied (publickey).\n",
-                )
+                h.write("git.refused", REFUSED);
+                h.write(".ssh/id_ed25519.pub", "ssh-ed25519 AAAA test\n");
             },
             "Permission denied (publickey)",
         ),

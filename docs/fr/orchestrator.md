@@ -38,9 +38,10 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `task.show`, `task.log` | `task` | Non |
 | `configuration.import` (opérateur) | `matrix` (le texte de `routing.toml`), `environments[]?` (`name`, `address`, `fingerprint`, `host_key`), `shared_agents?` | Oui |
 | `project.assign` (opérateur) | `project`, `environments[]`, `max_attempts?` (1 à 100, 6 par défaut), `session_timeout_seconds?` (60 à 86400, 7200 par défaut) | Oui |
-| `task.approve` (opérateur) | `task`, `level`, `by`, `reason?` | Oui |
+| `task.approve` (opérateur) | `task`, `level`, `by`, `reason?` ; et `repo` [sur un environnement distant](#approuver-le-niveau-le-plus-haut) | Oui |
 | `task.lower-level` (opérateur) | `task`, `level` | Oui |
 | `task.stop`, `task.retry` | `task` | Oui |
+| `task.review` (opérateur) | `task` | Oui |
 | `task.publication` (opérateur) | `task`, `number`, `title` | Oui |
 | `task.pull-request` (opérateur) | `task`, `state` (`open`, `merged`, `closed`), `done?` (avec `closed` : la tâche est faite) | Oui |
 | `task.link` (opérateur) | `task`, `card` (`id`, `title`, `list`) | Oui |
@@ -183,7 +184,7 @@ Toutes les 5 secondes, la tâche la plus ancienne d'abord :
 
 | Attend | Sens |
 | --- | --- |
-| `approval` | le niveau le plus haut : `task.approve`, ou `task.lower-level` |
+| `approval` | le niveau le plus haut : [`task.approve`](#approuver-le-niveau-le-plus-haut), ou `task.lower-level` |
 | `no_environment`, `limit`, `no_model` | regardé de nouveau après 30 secondes |
 | `operator` | quelque chose a été refusé (voir le journal de la tâche), réessayé après 5 minutes |
 | `environment_unreachable` | tourne toujours là-bas ; jamais relancée ailleurs |
@@ -210,6 +211,31 @@ attend aussi.
 
 Les requêtes qui changent quelque chose sont traitées une à la fois, et `task.stop` appelle l'environnement. Un seul
 `workspace.up` à la fois : s'il est long, il retarde les autres tâches.
+
+## Approuver le niveau le plus haut
+
+Une approbation vaut pour une tâche d'un dépôt, et sert à toutes les tentatives suivantes de cette tâche.
+
+**Sur un environnement distant, seul le compte opérateur approuve** : envoyez la requête à la machine de l'orchestrateur
+sous ce compte, avec le dépôt de la tâche (`owner/repo`). Le compte des agents reçoit `not_permitted`.
+
+```bash
+echo '{"contract":1,"command":"task.approve","actor":"operator","args":{"task":"<task-id>",
+  "repo":"acme/demo-site","level":5,"by":"operator"}}' | ssh dev-operator spillway-orchestrator rpc
+```
+
+- L'approbation est dans `/var/lib/spillway/operator/levels.json`, admis aux mêmes conditions que les
+  [approbations de commandes](spillway-env.md#approbation-des-commandes-du-projet). S'il ne peut pas l'être, rien n'est
+  approuvé et le journal de la tâche dit pourquoi. `serve` la recopie dans le journal des tentatives quand une tentative
+  s'en sert ; celle qui n'est que dans ce journal, ou enregistrée avec `spillway-log approve`, n'y compte pas.
+- Le compte opérateur ne peut pas lire les tâches, donc ni la tâche, ni le dépôt, ni le niveau ne sont vérifiés, et la
+  réponse le dit (`note`). `serve` regarde de nouveau en moins d'une minute : une tâche qui attend encore n'est pas celle
+  qui a été approuvée.
+- La dernière approbation d'une tâche remplace la précédente. Les 300 plus récentes sont gardées.
+- Les tâches approuvées avant cette version sont à approuver de nouveau.
+
+Sur un environnement local il n'y a qu'un compte et l'acteur est déclaré : l'approbation est dans le journal des
+tentatives, et `repo` ne se donne pas.
 
 ## Règles
 
@@ -256,24 +282,51 @@ tournent sans que personne ne regarde.
 
 ## Publication
 
-Seul le poste pousse. Pour une tâche qui attend en `publication` :
+Seul le poste pousse. Pour une tâche qui attend en `publication`, utilisez sa page dans l'application, ou :
 
 ```bash
-spillway task publish <task-id> --clone <your clone> [--orchestrator <env>]
+spillway task publish <task-id> [--title <title>] [--clone <your clone>] [--orchestrator <env>]
+spillway task review <task-id> [--orchestrator <env>]
 spillway task sync <task-id> [--orchestrator <env>]
+spillway task done <task-id> [--orchestrator <env>]
 ```
 
-`publish` récupère dans votre clone la branche depuis l'environnement de la tâche, vérifie que c'est toujours le commit
-qu'ont accepté les relecteurs, pousse ce commit (le hook `pre-push` de votre clone tourne ; la branche n'est jamais
-extraite, donc aucun hook de la branche ne tourne), ouvre la pull request et la signale avec `task.publication`. `sync`
-demande à GitHub ce qu'est devenue la pull request et le signale avec `task.pull-request`. Une fois `merged`, la tâche
-est `done` et `serve` supprime son workspace avec `workspace.down` sans `force` : un worktree avec des changements reste,
-et le journal de la tâche le dit. Une pull request fermée sans fusion laisse la tâche en revue : arrêtez-la, laissez-la,
-ou fermez-la comme faite avec `spillway task done`. `done` demande d'abord à GitHub : il refuse une pull request encore
-ouverte, et signale `merged` si elle est fusionnée. Une tâche sans pull request ne peut pas être fermée comme faite.
-Comme pour une fusion, `serve` supprime ensuite le workspace, sans `force`.
+`publish` a quatre étapes et s'arrête à la première qui échoue :
 
-Ni `publish` ni `sync` ne tournent d'eux-mêmes pour l'instant.
+1. Il récupère la branche depuis l'environnement de la tâche, dans un dépôt temporaire qu'il supprime à la
+   fin.
+2. Il vérifie que la branche est toujours au commit qu'ont accepté les relecteurs.
+3. Il lance `spillway-project check` sur ce commit, si le projet est géré par Spillway, puis pousse ce seul
+   commit, avec votre propre accès Git.
+4. Il ouvre la pull request, avec le titre de la tâche ou celui de `--title`, et la signale avec
+   `task.publication`.
+
+Le contrôle tourne à la version de Spillway qu'épingle le projet. Si ce poste ne l'a pas, `publish` l'installe
+d'abord, depuis les releases de Spillway seulement, d'après la somme de contrôle du verrou et la
+[signature de la release](spillway-project.md#signature). Quand il n'y arrive pas, rien n'est envoyé et le travail n'a pas besoin
+d'une autre relecture : réglez la cause, puis publiez de nouveau. Sans clé de publication sur ce poste, la
+signature n'est pas vérifiée : le récapitulatif de l'application et la commande le disent, et la publication
+continue.
+
+La branche n'est jamais extraite, donc rien de son code ne tourne sur le poste. Le hook `pre-push` du projet ne
+tourne pas non plus : sa CI contrôle la pull request. Pour lancer ce hook, donnez votre propre clone avec
+`--clone` : la branche passe alors par lui.
+
+Si la branche a changé depuis la relecture, ou si le contrôle la refuse, rien n'est envoyé. `task review` relance
+les tests et les deux relectures sur ce que contient la branche maintenant, dans la même tentative. Il est
+refusé dès que la tâche a une pull request.
+
+`sync` demande à GitHub ce qu'est devenue la pull request et le signale avec `task.pull-request`. L'application le
+fait quand vous ouvrez la page de la tâche. Rien ne le fait encore en arrière-plan.
+
+- **Fusionnée** : la tâche est `done` et `serve` supprime son workspace avec `workspace.down` sans `force`. Un
+  worktree avec des changements reste, et le journal de la tâche le dit.
+- **Fermée sans fusion** : la tâche reste en revue. Arrêtez-la, laissez-la, rouvrez la pull request sur GitHub, ou
+  fermez la tâche comme faite avec `task done`.
+
+`done` demande d'abord à GitHub : il refuse une pull request encore ouverte, et signale `merged` si elle est
+fusionnée. Une tâche sans pull request ne peut pas être fermée comme faite. Comme pour une fusion, `serve`
+supprime ensuite le workspace, sans `force`.
 
 ## Déplacer un projet, fournisseurs, événements
 
@@ -281,12 +334,12 @@ Ni `publish` ni `sync` ne tournent d'eux-mêmes pour l'instant.
 remises en attente), importe ses tâches une à une sur le nouvel orchestrateur, l'y attribue et libère l'ancien. Un échec
 avant la libération le rend à l'ancien. Un projet qui travaille sur `local` ne se déplace pas, car `local` est une autre
 machine pour le nouvel orchestrateur, et celui-ci doit connaître ses environnements (`configure`). Les approbations
-restent dans le journal de l'ancienne machine : une tâche du niveau le plus haut a de nouveau besoin de `task.approve`.
+restent sur l'ancienne machine : une tâche du niveau le plus haut a de nouveau besoin de `task.approve`.
 Ses règles sont désactivées sur le nouveau, quoi que dise l'ancien : `task move` liste celles à activer de nouveau. Les
 événements du journal restent là où ils ont été écrits.
 
 `provider.list` interroge chaque environnement de développement des projets gérés (`test: true` lance les commandes
-d'essai des fournisseurs). `event.list` donne au plus 1000 événements après le numéro `after` : `task.done`,
+d'essai des fournisseurs, `provider` seulement celle de ce fournisseur). `event.list` donne au plus 1000 événements après le numéro `after` : `task.done`,
 `task.failed`, `task.review_waiting` (une tâche attend maintenant sa publication) et `environment.unreachable`. Ils sont
 gardés dans `events.jsonl`, dans le dossier d'état, sans limite.
 
@@ -297,4 +350,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: cded8db912cfaab684a0f0cfe52dff4546c697ba -->
+<!-- translates: e1ec7f7ab0714d654c32bf32f9ce97d5d5665d4f -->

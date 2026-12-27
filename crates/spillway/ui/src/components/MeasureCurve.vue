@@ -48,7 +48,7 @@ const summary = computed(() => {
     <span v-if="large" class="value-line">
       <span class="mono">{{ value }} %</span>
       <span v-if="value >= limit" class="alert" :data-saturated="value >= 100">
-        <span aria-hidden="true">▲</span> {{ value >= 100 ? text.saturated : text.above(limit) }}
+        <span aria-hidden="true">↑</span> {{ value >= 100 ? text.saturated : text.above(limit) }}
       </span>
     </span>
     <svg v-if="points.length > 1" class="curve" :viewBox="`0 0 ${width} ${height}`" :width="width" :height="height" :preserveAspectRatio="large ? 'none' : undefined" role="img" :aria-label="summary">

@@ -12,6 +12,7 @@ import { difference, needsFix, severityOf, shownPoints, summary, type ShownState
 import { rulesetState, rulesetText as words } from "../strings";
 import FailureNote from "./FailureNote.vue";
 import RulesetIcon from "./RulesetIcon.vue";
+import StateSign from "./StateSign.vue";
 
 const props = defineProps<{ client: DataClient; repository: string; rule: Ruleset; reader: RepositoryReading }>();
 const emit = defineEmits<{ close: [] }>();
@@ -96,7 +97,7 @@ async function open(): Promise<void> {
                   <span v-else-if="point.same" class="badge" data-severity="ok">{{ words.same }}</span>
                   <span v-else-if="rule.state === 'extra'" class="detail">{{ words.unexpected }}</span>
                   <span v-else class="ruleset-state" :data-severity="severityOf[rule.state]">
-                    <span aria-hidden="true">▲ </span><span class="sentence">{{ Array.isArray(point.expected) && Array.isArray(point.actual) ? difference(point) : words.different }}</span>
+                    <StateSign level="warning" />{{ " " }}<span class="sentence">{{ Array.isArray(point.expected) && Array.isArray(point.actual) ? difference(point) : words.different }}</span>
                   </span>
                 </td>
               </tr>

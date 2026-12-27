@@ -12,7 +12,8 @@ test("each method invokes its command with the names of the contract", async () 
 
   await client.listEnvironments();
   await client.workspaceDown("dev-1", "a-slug");
-  await client.approveTask("dev-1", "t1");
+  await client.approveTask("local", "t1");
+  await client.approveTask("dev-1", "t1", { repository: "acme/demo", passphrase: "x" });
   await client.markRead(["x"]);
   await client.markRead(["x"], false);
   await client.notices();
@@ -24,7 +25,8 @@ test("each method invokes its command with the names of the contract", async () 
   expect(invoke.mock.calls).toEqual([
     ["list_environments", {}],
     ["workspace_down", { environment: "dev-1", slug: "a-slug" }],
-    ["task_approve", { orchestrator: "dev-1", task: "t1" }],
+    ["task_approve", { orchestrator: "local", task: "t1" }],
+    ["task_approve", { orchestrator: "dev-1", task: "t1", repository: "acme/demo", passphrase: "x" }],
     ["mark_read", { ids: ["x"], read: true }],
     ["mark_read", { ids: ["x"], read: false }],
     ["notices", {}],
@@ -62,18 +64,30 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   await client.githubApp();
   await client.checkGithubApp("Iv1.abc");
   await client.githubAccess();
+  await client.openDocumentation("fr", "guide/start", null);
   await client.startGithubLink();
   expect(await client.pollGithubLink()).toBe("octo");
   await client.createProject({ environment: "local", name: "demo", public: false });
   await client.deployProject("local", "acme/demo");
   await client.stepDeployment("local", "acme/demo");
   await client.abandonDeployment("local", "acme/demo");
+  await client.briefs();
+  await client.startBrief("acme/demo", "local", true);
+  await client.openBrief("acme/demo");
+  const content = { step: 1, copied: false, idea: "An app.", answer: "", decisions: {} };
+  await client.saveBrief("acme/demo", content);
+  await client.dropBrief("acme/demo");
+  await client.proposeBrief("acme/demo");
+  await client.projectDefinition("acme/demo");
   await client.githubRepositories(2);
   await client.githubOwners();
   await client.openGithubPage("deploy-key", "acme/demo");
   await client.openGithubPage("ssh-key");
   await client.trustGithub();
   await client.workstationKey();
+  await client.createWorkstationKey("a passphrase");
+  await client.openWorkstationKey("a passphrase");
+  await client.recoverWorkstationKey();
   await client.checkProject("git", "local", { name: "demo", owner: "acme" });
   await client.checkProject("tools", "local", { repository: "acme/demo" });
   await client.installProjectTool();
@@ -87,22 +101,44 @@ test("setting up invokes its commands, and reads the account alone", async () =>
     ["github_app", {}],
     ["github_app_check", { client_id: "Iv1.abc" }],
     ["github_access", {}],
+    ["documentation_open", { language: "fr", page: "guide/start", part: null }],
     ["github_link_start", {}],
     ["github_link_poll", {}],
     ["project_create", { environment: "local", name: "demo", public: false }],
     ["project_deploy", { environment: "local", repository: "acme/demo" }],
     ["project_step", { environment: "local", repository: "acme/demo" }],
     ["project_abandon", { environment: "local", repository: "acme/demo" }],
+    ["briefs", {}],
+    ["brief_start", { repository: "acme/demo", environment: "local", public: true }],
+    ["brief_open", { repository: "acme/demo" }],
+    ["brief_save", { repository: "acme/demo", content }],
+    ["brief_drop", { repository: "acme/demo" }],
+    ["brief_propose", { repository: "acme/demo" }],
+    ["project_definition", { repository: "acme/demo" }],
     ["github_repositories", { page: 2 }],
     ["github_owners", {}],
     ["github_page", { page: "deploy-key", repository: "acme/demo" }],
     ["github_page", { page: "ssh-key" }],
     ["github_trust", {}],
     ["workstation_key", {}],
+    ["workstation_key_create", { passphrase: "a passphrase" }],
+    ["workstation_key_open", { passphrase: "a passphrase" }],
+    ["workstation_key_recover", { passphrase: undefined }],
     ["project_check", { check: "git", environment: "local", name: "demo", owner: "acme" }],
     ["project_check", { check: "tools", environment: "local", repository: "acme/demo" }],
     ["project_tool_install", {}],
     ["github_unlink", {}],
+  ]);
+});
+
+test("the required reviews invoke their commands", async () => {
+  const invoke = vi.fn(async () => undefined);
+  const client = tauriClient(invoke);
+  await client.requiredReviews("acme/demo");
+  await client.changeReviews("acme/demo", "Code review", "Security review");
+  expect(invoke.mock.calls).toEqual([
+    ["github_reviews", { repository: "acme/demo" }],
+    ["github_reviews_change", { repository: "acme/demo", code: "Code review", security: "Security review" }],
   ]);
 });
 
@@ -117,7 +153,7 @@ test("a refusal of the core is an error with its message and code", async () => 
     throw { code: "program_missing", message: "x is not there", subject: "x" };
   });
   const error = await missing.installProjectTool().catch((e: unknown) => e);
-  expect(explain(error)).toEqual({ text: "Il manque x sur ce poste.", detail: "x is not there" });
+  expect(explain(error)).toEqual({ text: "Il manque x sur ce poste.", detail: "x is not there", code: "program_missing" });
   expect(explain(new Error("boom"))).toEqual({ text: "L'action a échoué : boom", detail: null });
   const broken = tauriClient(async () => {
     throw "no such command";

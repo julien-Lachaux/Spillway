@@ -27,10 +27,12 @@ describe("why something failed", () => {
     expect(explain(new CommandFailure("busy", "another call runs"))).toEqual({
       text: "Une autre opération est en cours. Réessayez quand elle sera finie.",
       detail: "another call runs",
+      code: "busy",
     });
     expect(explain(new CommandFailure("from_later", "new words"))).toEqual({
       text: "L'action a échoué, pour une raison que cette application ne connaît pas.",
       detail: "new words (from_later)",
+      code: "from_later",
     });
     expect(workspaceReason("from_later")).toBe("L'atelier signale une erreur.");
     expect(workspaceReason(null)).toBe("L'atelier signale une erreur.");

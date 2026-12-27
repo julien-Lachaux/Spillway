@@ -109,6 +109,10 @@ fn of_issue(issue: &Issue, on: &Notifications) -> Option<Alert> {
     match &issue.what {
         What::TaskFailed { .. } => on.task_failed.then(|| alert("Tâche en échec", place)),
         What::TaskReview { .. } => on.review.then(|| alert("Revue en attente", place)),
+        What::TaskPublish { .. } => on.review.then(|| alert("Une tâche est à publier", place)),
+        What::TaskDecide { .. } => on
+            .review
+            .then(|| alert("Une pull request a été fermée sans fusion", place)),
         What::TaskApproval { .. } => on
             .approval
             .then(|| alert("Une tâche attend votre validation", place)),
@@ -270,13 +274,26 @@ mod tests {
         let (task, name) = title();
         let review = What::TaskReview { task, title: name };
         let (task, name) = title();
+        let publish = What::TaskPublish {
+            task,
+            title: name,
+            project: "secret".into(),
+        };
+        let (task, name) = title();
+        let decide = What::TaskDecide {
+            task,
+            title: name,
+            project: "secret".into(),
+            number: 7,
+        };
+        let (task, name) = title();
         let approval = What::TaskApproval { task, title: name };
         let update = What::Update {
             version: "0.2.0".into(),
             message: Some("secret".into()),
         };
         type Switch = fn(&mut Notifications) -> &mut bool;
-        let issues: [(What, Switch, bool, &str, &str); 7] = [
+        let issues: [(What, Switch, bool, &str, &str); 9] = [
             (
                 failed(),
                 |n| &mut n.task_failed,
@@ -289,6 +306,20 @@ mod tests {
                 |n| &mut n.review,
                 true,
                 "Revue en attente",
+                "Environnement dev-1",
+            ),
+            (
+                publish,
+                |n| &mut n.review,
+                true,
+                "Une tâche est à publier",
+                "Environnement dev-1",
+            ),
+            (
+                decide,
+                |n| &mut n.review,
+                true,
+                "Une pull request a été fermée sans fusion",
                 "Environnement dev-1",
             ),
             (

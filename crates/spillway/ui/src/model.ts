@@ -22,7 +22,7 @@ import type {
 } from "./data/types";
 import { environmentReason, workspaceReason } from "./failure";
 import { href } from "./route";
-import { checkFailure, overviewText, rulesetState, text, warningText } from "./strings";
+import { checkFailure, overviewText, publishText, rulesetState, text, warningText } from "./strings";
 
 /** Default resource alert thresholds (2026-12-19): client configuration. */
 export const thresholds = { cpu: 85, memory: 85 };
@@ -88,6 +88,19 @@ export function taskWorkspace(tracked: TrackedTask, environments: EnvironmentSna
   return { slug, environment: name, reachable: environment?.status === "ok", workspace };
 }
 
+/**
+ * The repository (`owner/name`) of a task's project, as an approval names it. `null` when no
+ * environment gave it, or when they do not agree: the operator could not tell what they approve.
+ */
+export function repositoryOf(project: string, repositories: Repository[]): string | null {
+  const found = new Set(
+    repositories
+      .filter((r) => r.project.split("/").pop() === project)
+      .map((r) => r.remote.slice(r.remote.indexOf("/") + 1)),
+  );
+  return found.size === 1 ? [...found][0]! : null;
+}
+
 /** The address of a Trello card, only for an id that can be nothing else than one. */
 export function cardUrl(id: string): string | null {
   return /^[A-Za-z0-9]+$/.test(id) ? `https://trello.com/c/${id}` : null;
@@ -102,6 +115,15 @@ export function isAtWork(task: Task): boolean {
   );
 }
 
+/** Reviewed, and what became of its pull request. A merge ends the task: `null` like the others. */
+export type Phase = "ready" | "open" | "closed";
+
+export function phaseOf(task: Task): Phase | null {
+  if (task.state !== "review" || task.waiting_reason !== "publication") return null;
+  if (!task.pull_request) return "ready";
+  return task.pull_request.state === "closed" ? "closed" : "open";
+}
+
 /** The projects the orchestrators manage, each with the tasks it has there. */
 export function orchestratorProjects(orchestrators: Orchestrator[], tasks: TrackedTask[]) {
   return orchestrators.flatMap((orchestrator) =>
@@ -109,7 +131,9 @@ export function orchestratorProjects(orchestrators: Orchestrator[], tasks: Track
       const own = tasks.filter(
         (t) => t.orchestrator === orchestrator.environment && t.task.project === name,
       );
-      const count = (state: TaskState) => own.filter((t) => t.task.state === state).length;
+      // What is to be published is counted apart from what is being reviewed.
+      const count = (state: TaskState | "publish") =>
+        own.filter(({ task }) => (phaseOf(task) === "ready" ? "publish" : task.state) === state).length;
       // Stopped alone, while its orchestrator runs.
       const stopped = orchestrator.stopped.includes(name);
       const state = stopped && orchestrator.state === "running" ? "stopped" : orchestrator.state;
@@ -121,7 +145,8 @@ export function orchestratorProjects(orchestrators: Orchestrator[], tasks: Track
 
 export type Level = "ok" | "info" | "warning" | "danger";
 
-export const levelGlyph: Record<Level, string> = { ok: "●", info: "·", warning: "▲", danger: "×" };
+/** A warning and an error are drawn (`.glyph` in theme.css), not written. */
+export const levelGlyph: Record<Level, string> = { ok: "●", info: "·", warning: "", danger: "" };
 
 /** How an attempt of the journal reads: how it ended, else information. */
 export function journalLevel(entry: JournalEntry): Level {
@@ -196,6 +221,10 @@ export function describe(issue: Issue) {
       return words(text.issue.taskApproval(issue.title), name, issue.task);
     case "task-review":
       return words(text.issue.taskReview(issue.title), name, issue.task);
+    case "task-publish":
+      return words(publishText.issue(issue.title), publishText.issueDetail(issue.project), issue.task);
+    case "task-decide":
+      return words(publishText.decide(issue.title), publishText.decideDetail(issue.project, issue.number), issue.task);
     case "commands":
       return {
         title: text.issue.commands(issue.commands.length),
@@ -241,6 +270,8 @@ export function issueTarget(issue: Issue): { label: string; href: string } | nul
     case "task-failed":
     case "task-approval":
     case "task-review":
+    case "task-publish":
+    case "task-decide":
       return to("task", "tasks", `${name}/${issue.task}`);
     case "commands":
       return to("approvals", "approvals");

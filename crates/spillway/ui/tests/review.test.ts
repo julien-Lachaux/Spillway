@@ -50,7 +50,7 @@ describe("the task instructions", () => {
   it("can be reached and scrolled by keyboard", async () => {
     const screen = mount(fakeClient(), "#/tasks/local%2Ft-1");
     await screen.findByRole("heading", { name: "Avancement" });
-    const block = document.querySelector("pre.log")!;
+    const block = document.querySelector("pre.prose")!;
     expect(block.getAttribute("tabindex")).toBe("0");
     expect(block.getAttribute("aria-labelledby")).toBe("task-instructions");
   });

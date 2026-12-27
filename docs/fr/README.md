@@ -22,6 +22,7 @@ Ces pages décrivent ce que le code fait aujourd'hui.
 | --- | --- |
 | [Environnements](guide/environments.md) | les machines, leurs rôles et leurs limites |
 | [Ateliers](guide/workspaces.md) | une branche, son application lancée et son adresse |
+| [Groupes](guide/groups.md) | les projets d'un même produit, et ce qu'ils partagent |
 | [Tâches](guide/tasks.md) | confier un travail à un agent et le suivre |
 | [Règles](guide/rules.md) | ce qui démarre tout seul |
 | [Dépannage](guide/troubleshooting.md) | les messages, et quoi faire |
@@ -44,4 +45,4 @@ Ces pages décrivent ce que le code fait aujourd'hui.
 | [GitHub en lecture seule pour les agents](agents-github-readonly.md) | le jeton des agents |
 
 [Releases](releases.md) s'adresse à qui publie Spillway lui-même.
-<!-- translates: 3b1948e96a91e93e9ed485b85a0b3bb9cf40701d -->
+<!-- translates: d8b974508cd7599cf1f15cd7ada575e41a4df9ed -->

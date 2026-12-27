@@ -282,7 +282,11 @@ fn actions() -> Vec<(&'static str, Value)> {
         ),
         ("task_stop", task.clone()),
         ("task_retry", task.clone()),
-        ("task_approve", task),
+        (
+            "task_approve",
+            json!({"orchestrator": "dev-1", "task": "t1", "repository": "acme/demo", "passphrase": "x"}),
+        ),
+        ("task_review", task),
         (
             "task_lower_level",
             json!({"orchestrator": "dev-1", "task": "t1", "level": 4}),
@@ -306,6 +310,21 @@ fn actions() -> Vec<(&'static str, Value)> {
             json!({"environment": "dev-1", "project": "demo"}),
         ),
         ("group_sync", sync_context()),
+    ]
+}
+
+/// They go through the client itself: `publication.rs` runs them.
+fn publications() -> Vec<(&'static str, Value)> {
+    let task = json!({"orchestrator": "dev-1", "task": "t1"});
+    vec![
+        ("task_publication_recap", task.clone()),
+        ("task_sync", task.clone()),
+        ("task_done", task),
+        (
+            "task_publish",
+            json!({"orchestrator": "dev-1", "task": "t1", "title": "A search field",
+                "commit": "0"}),
+        ),
     ]
 }
 
@@ -344,7 +363,7 @@ fn no_action_reaches_a_silent_or_incompatible_environment() {
             setup.fleet.silence("dev-1");
         }
         setup.fleet.world().sent.clear();
-        for (command, args) in actions() {
+        for (command, args) in actions().into_iter().chain(publications()) {
             assert_eq!(setup.code(command, args), code, "{command}");
         }
         assert!(setup.fleet.world().sent.is_empty(), "nothing was sent");
@@ -386,6 +405,7 @@ fn actions_send_exactly_their_command() {
         "task.lower-level",
         "task.stop",
         "task.retry",
+        "task.review",
         "worktree.remove",
         "route.remove",
         "environment.request-limit",
@@ -425,12 +445,13 @@ fn actions_send_exactly_their_command() {
     let one = |command| setup.fleet.sent(command).pop().unwrap().1;
     // Never `force`.
     assert_eq!(one("workspace.down"), json!({"slug": "a"}));
-    let approval = json!({"task": "t1", "level": 3, "by": "operator"});
-    assert_eq!(one("task.approve"), approval);
+    // Only the operator account approves on a remote orchestrator.
+    assert!(setup.fleet.sent("task.approve").is_empty());
     let lowered = json!({"task": "t1", "level": 4});
     assert_eq!(one("task.lower-level"), lowered);
     assert_eq!(one("task.stop"), json!({"task": "t1"}));
     assert_eq!(one("task.retry"), json!({"task": "t1"}));
+    assert_eq!(one("task.review"), json!({"task": "t1"}));
     let forced = json!({"environment": "dev-1", "slug": "a", "force": true});
     assert_eq!(setup.code("workspace_down", forced), "invalid_request");
 }
@@ -1410,11 +1431,11 @@ fn a_task_that_failures_moved_up_is_approved_at_the_highest_level() {
     let mut task = a_task("waiting", json!("approval"));
     task["level"] = json!(1);
     let shown = json!({ "task": task });
-    setup.fleet.answer("dev-1", "task.show", shown);
-    setup.fleet.answer("dev-1", "task.approve", json!({}));
+    setup.fleet.answer("local", "task.show", shown);
+    setup.fleet.answer("local", "task.approve", json!({}));
     setup.run(
         "task_approve",
-        json!({"orchestrator": "dev-1", "task": "t1"}),
+        json!({"orchestrator": "local", "task": "t1"}),
     );
     let sent = setup.fleet.sent("task.approve");
     assert_eq!(sent[0].1["level"], 2);
@@ -1949,6 +1970,53 @@ fn a_rule_is_turned_on_with_the_operator_key_and_off_without() {
 }
 
 #[test]
+fn a_level_is_approved_with_the_operator_key_on_a_remote_orchestrator_only() {
+    let setup = setup();
+    for name in ["local", "dev-1"] {
+        let shown = json!({"task": a_task("waiting", json!("approval"))});
+        setup.fleet.answer(name, "task.show", shown);
+        setup.fleet.answer(name, "task.approve", json!({}));
+    }
+    let level = a_task("waiting", json!("approval"))["level"].clone();
+    let args = json!({"orchestrator": "dev-1", "task": "t1", "repository": "acme/demo"});
+    assert_eq!(
+        setup.code("task_approve", args.clone()),
+        "passphrase_required"
+    );
+    let mut with = args;
+    with["passphrase"] = json!("x");
+    let mut unnamed = with.clone();
+    unnamed["repository"] = Value::Null;
+    assert_eq!(setup.code("task_approve", unnamed), "invalid_request");
+    assert!(setup.fleet.world().operator.is_empty());
+
+    setup.run("task_approve", with);
+    let approval = json!({"task": "t1", "level": level, "by": "operator", "repo": "acme/demo"});
+    let world = setup.fleet.world();
+    assert_eq!(world.operator.len(), 1);
+    let (environment, program, _, sent) = &world.operator[0];
+    assert_eq!(
+        (environment.as_str(), program),
+        ("dev-1", &Program::Orchestrator)
+    );
+    assert_eq!(sent, &approval);
+    drop(world);
+    assert!(setup.fleet.sent("task.approve").is_empty());
+
+    // This workstation has one account: no key, and the orchestrator knows the repository.
+    setup.run(
+        "task_approve",
+        json!({"orchestrator": "local", "task": "t1"}),
+    );
+    let sent = setup.fleet.sent("task.approve");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0].1,
+        json!({"task": "t1", "level": level, "by": "operator"})
+    );
+}
+
+#[test]
 fn a_page_of_github_is_opened_by_its_name_only() {
     let s = setup();
     s.run(
@@ -2219,4 +2287,88 @@ fn only_an_unknown_command_makes_an_environment_too_old_for_the_groups() {
         let shop = all.iter().find(|g| g["name"] == "shop").unwrap();
         assert_eq!(shop["places"][1]["state"], state);
     }
+}
+
+#[test]
+fn a_mode_is_asked_of_a_repository_and_among_the_delivered_ones_only() {
+    let s = setup();
+    for repository in ["demo", "acme/demo/../x", "-x/demo"] {
+        let of = json!({ "repository": repository });
+        assert_eq!(s.code("agent_mode", of), "invalid_request", "{repository}");
+    }
+    let to = json!({"repository": "acme/demo", "isolation": "vm"});
+    assert_eq!(s.code("agent_mode_change", to), "invalid_request");
+}
+
+#[test]
+fn what_is_about_to_be_published_is_shown_first() {
+    let setup = setup();
+    let accepted = "a".repeat(40);
+    let mut task = a_task("review", json!("publication"));
+    task["environment"] = json!("dev-1");
+    task["project"] = json!("demo");
+    task["branch"] = json!("task/20261223-abc");
+    task["workspace"] = json!("demo-abc");
+    task["accepted"] = json!(accepted);
+    setup
+        .fleet
+        .answer("dev-1", "task.show", json!({ "task": task }));
+    let repository = |remote: &str| {
+        json!({"repositories": [{"project": "shop/demo", "forge": "github.com", "dir": "/r",
+            "remote": remote, "default_branch": "develop", "key": {"fingerprint": "SHA256:x"},
+            "has_up_command": false, "min_version": null, "last_fetch": null}]})
+    };
+    let changes = |commit: &str| {
+        json!({"slug": "demo-abc", "commit": commit, "clean": true, "commits": 3, "files": [
+            {"path": "a", "added": 4, "removed": 1}, {"path": "img", "added": null, "removed": null}]})
+    };
+    let of = json!({"orchestrator": "dev-1", "task": "t1"});
+    setup
+        .fleet
+        .answer("dev-1", "repo.list", repository("github/acme/demo"));
+    setup
+        .fleet
+        .answer("dev-1", "workspace.changes", changes(&accepted));
+    let mut recap = setup.run("task_publication_recap", of.clone());
+    // Asked of GitHub, which this test does not reach.
+    recap.as_object_mut().unwrap().remove("public");
+    // Depends on the machine: `publication.rs` checks it.
+    recap.as_object_mut().unwrap().remove("release_key");
+    let expected = json!({"repository": "acme/demo", "base": "develop",
+        "branch": "task/20261223-abc", "commit": accepted, "commits": 3, "files": 2,
+        "added": 4, "removed": 1});
+    assert_eq!(recap, expected);
+
+    // The counts would be those of other work than what was reviewed.
+    setup
+        .fleet
+        .answer("dev-1", "workspace.changes", changes(&"b".repeat(40)));
+    let recap = setup.run("task_publication_recap", of.clone());
+    assert_eq!(
+        (&recap["commits"], &recap["files"]),
+        (&Value::Null, &Value::Null)
+    );
+
+    setup
+        .fleet
+        .answer("dev-1", "repo.list", repository("gitlab/acme/demo"));
+    assert_eq!(setup.code("task_publication_recap", of), "not_on_github");
+}
+
+#[test]
+fn a_page_of_the_documentation_is_opened_by_its_name() {
+    let s = setup();
+    let page = json!({"language": "fr", "page": "guide/github", "part": "créer-votre-app"});
+    s.run("documentation_open", page);
+    let opened = s.fleet.world().opened.clone();
+    assert_eq!(opened.len(), 1);
+    assert!(opened[0].starts_with("https://"));
+    assert!(opened[0].ends_with("/fr/guide/github.html#cr%C3%A9er-votre-app"));
+    for refused in [
+        json!({"language": "fr", "page": "https://example.com"}),
+        json!({"language": "fr", "page": "install", "url": "https://example.com"}),
+    ] {
+        assert_eq!(s.code("documentation_open", refused), "invalid_request");
+    }
+    assert_eq!(s.fleet.world().opened.len(), 1);
 }

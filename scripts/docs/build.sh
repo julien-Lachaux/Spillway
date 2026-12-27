@@ -7,6 +7,7 @@ set -euo pipefail
 root=$(realpath "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../..")
 out=${1:-$root/target/docs/site}
 sources=https://github.com/julien-Lachaux/Spillway/blob/${DOCS_REF:-main}
+brand=$root/crates/spillway/ui/src/assets
 command -v mdbook >/dev/null || { echo "build: mdbook is not installed" >&2; exit 1; }
 
 work=$(mktemp -d)
@@ -16,6 +17,8 @@ for language in en fr; do
   cp "$root/scripts/docs/site/$language.toml" "$work/$language/book.toml"
   cp -r "$root/docs/$language" "$work/$language/src"
   cp "$root/scripts/docs/site/contrast.css" "$work/$language/"
+  mkdir "$work/$language/theme"
+  cp "$brand/favicon.svg" "$work/$language/theme/"
   # A link out of docs/ leads to the repository: ../../ from a page, one more from guide/.
   find "$work/$language/src" -maxdepth 1 -name '*.md' -exec sed -i "s#](\.\./\.\./#]($sources/#g" {} +
   find "$work/$language/src" -mindepth 2 -name '*.md' -exec sed -i "s#](\.\./\.\./\.\./#]($sources/#g" {} +
@@ -23,7 +26,7 @@ for language in en fr; do
   sed -i 's#](\.\./\(en\|fr\)/README\.md)#](../\1/index.html)#' "$work/$language/src/README.md"
   mdbook build "$work/$language" --dest-dir "$work/site/$language"
 done
-cp "$root/scripts/docs/site/index.html" "$work/site/"
+cp "$root/scripts/docs/site/index.html" "$brand"/{favicon,logotype-on-light,logotype-on-dark}.svg "$work/site/"
 rm -rf "$out"
 mkdir -p "$(dirname "$out")"
 cp -r "$work/site" "$out"

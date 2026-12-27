@@ -292,6 +292,8 @@ export type Issue = {
   | { type: "update"; version: string; message: string | null }
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
+  | { type: "task-publish"; task: string; title: string; project: string }
+  | { type: "task-decide"; task: string; title: string; project: string; number: number }
   | { type: "key-revoked"; project: string }
   | { type: "github-rules"; project: string; rules: { name: string; state: "off" | "missing" | "gap" }[] }
   | { type: "commands"; commands: { project: string; command: string }[] }
@@ -429,6 +431,30 @@ export interface Task {
 }
 
 /** A task and the environment of the orchestrator that manages it. */
+/** The steps of a publication, in their order. */
+export type PublicationStep = "fetch" | "verify" | "push" | "pull_request";
+
+/** Where a publication is, or what stopped it. The output is text of programs, shown as such. */
+export interface Publication {
+  step: PublicationStep;
+  failure: { code: string; subject: string | null; output: string[] } | null;
+}
+
+/** What a publication would send; `null` where the core could not tell. */
+export interface PublicationRecap {
+  repository: string;
+  base: string;
+  branch: string;
+  commit: string;
+  commits: number | null;
+  files: number | null;
+  added: number | null;
+  removed: number | null;
+  public: boolean | null;
+  /** This workstation can check the signature of the version of Spillway the project pins. */
+  release_key: boolean;
+}
+
 export interface TrackedTask {
   orchestrator: string;
   task: Task;
@@ -646,6 +672,78 @@ export interface NewRepository {
   name: string;
   owner?: string;
   public: boolean;
+  /** With the definition its brief gives. */
+  brief?: boolean;
+}
+
+/** What a person decided of one point. */
+export interface BriefDecision {
+  value: string;
+  later: boolean;
+}
+
+/** What a person typed or pasted while describing a project. */
+export interface BriefContent {
+  /** From 1: the idea, the prompt, the answer, the points, the agents. */
+  step: number;
+  copied: boolean;
+  idea: string;
+  answer: string;
+  /** By the key of the point. */
+  decisions: Record<string, BriefDecision>;
+}
+
+/** A creation set aside: nothing exists on GitHub yet. */
+export interface PausedBrief {
+  repository: string;
+  environment: string;
+  public: boolean;
+  step: number;
+}
+
+export interface BriefPoint {
+  /** The pointer of the field, or `?` and the question. */
+  key: string;
+  kind: "list" | "command" | "text" | "question";
+  /** The words of the model. */
+  question: string | null;
+}
+
+/** A brief, and what the core draws from what was typed. */
+export interface BriefReading extends BriefContent {
+  repository: string;
+  creation: PausedBrief | null;
+  /** The definition is to be written. Else only its points are to be decided. */
+  whole: boolean;
+  /** `false`: a text that seems to hold a secret was not kept. */
+  kept: boolean;
+  /** The lines of the idea that seem to hold a secret. */
+  suspicious: number[];
+  prompt: string;
+  problems: { severity: "error" | "warning"; code: string; line?: number; pointer: string; message: string; hint: string }[];
+  /** The message to send back to the model. */
+  correction: string | null;
+  defined: boolean;
+  points: BriefPoint[];
+  refused: { key: string; why: "unfinished_quote" | "shell_syntax" | "not_valid" | "secret_suspected" | "gone" }[];
+  left: number;
+  agents: ProjectAgents["agents"];
+  /** Declared, never run. */
+  commands: { key: string; words: string[] }[];
+}
+
+/** A pull request opened by Spillway that waits for a review. */
+export interface PullRequest {
+  number: number;
+  title: string;
+  url: string;
+}
+
+/** Where the definition of a repository stands on its default branch. */
+export interface DefinitionStatus {
+  defined: boolean;
+  left: number;
+  pending: PullRequest | null;
 }
 
 /** What a deployment needs, in the order it is looked at. */
@@ -773,6 +871,29 @@ export interface ProjectAgents {
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
 }
 
+export type Isolation = "standard" | "sandbox" | "container";
+
+/** A pull request that changes the mode of the agents and waits for a review. */
+export interface ModeChange {
+  number: number;
+  title: string;
+  url: string;
+}
+
+/** `agent_mode`: how the default branch on GitHub isolates the agents. */
+export interface AgentMode {
+  repository: string;
+  isolation: Isolation;
+  image: string | null;
+  /** `container` cannot be asked for without giving an image. */
+  needs_image: boolean;
+  /** The project declares `workspace.up`, which is not run for isolated agents. */
+  has_up_command: boolean;
+  pending: ModeChange | null;
+  /** The modes this version can provide. */
+  modes: Isolation[];
+}
+
 /** `model_matrix`: the workstation's `routing.toml`, the models in the order of the pick. */
 export interface ModelMatrix {
   levels: { number: number; meaning: string }[];
@@ -837,5 +958,23 @@ export interface RepositorySettings {
   rules: Ruleset[];
 }
 
+/** Why a job cannot be required. */
+export type JobReason = "variable" | "not-on-pull-requests" | "some-pull-requests" | "twice" | "elsewhere" | "name";
+
+/** The two reviews of a project, and the jobs of its CI, on the default branch. */
+export interface RequiredReviews {
+  current: { code: string; security: string };
+  /** The names required when the project gives none. */
+  defaults: { code: string; security: string };
+  /** `reason: null`: it can be required. */
+  jobs: { name: string; files: string[]; reason: JobReason | null }[];
+  /** Files whose jobs are not in the list. */
+  unread: string[];
+  /** A change that waits for its review. */
+  pending: PullRequest | null;
+  /** What it asks for; `null`: nothing waits, or it cannot be read. */
+  asked: { code: string; security: string } | null;
+}
+
 /** A page of a repository on GitHub: the core knows its address. */
-export type RepositoryPage = "settings" | "rules" | "access" | { rule: number };
+export type RepositoryPage = "settings" | "rules" | "access" | { rule: number } | { pull: number };

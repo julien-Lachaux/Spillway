@@ -347,6 +347,25 @@ impl<'a> Git<'a> {
         Ok(parse_numstat(&done.stdout))
     }
 
+    /// How many commits `head` has and `base` does not.
+    pub async fn count(
+        &self,
+        worktree: &Path,
+        base: &str,
+        head: &str,
+    ) -> Result<u64, ContractError> {
+        // Both are commit identifiers: neither can be an option.
+        let range = format!("{base}..{head}");
+        let done = self
+            .local(worktree, &["rev-list", "--count", &range, "--"])
+            .await?;
+        std::str::from_utf8(&done.stdout)
+            .ok()
+            .filter(|_| done.code == Some(0))
+            .and_then(|n| n.trim().parse().ok())
+            .ok_or_else(|| failure(format!("git rev-list: {}", done.stderr)))
+    }
+
     /// Number of changed or untracked files.
     pub async fn dirty_files(&self, worktree: &Path) -> Result<u32, ContractError> {
         let args = ["status", "--porcelain", "--untracked-files=all"];

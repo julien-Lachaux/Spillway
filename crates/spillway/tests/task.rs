@@ -22,6 +22,7 @@ impl Home {
         home.program(
             "curl",
             "config=$(cat)\n\
+             printf '%s\\n' \"$config\" >> \"$HOME/asked\"\n\
              case \"$config\" in\n\
              *data-binary*) printf '{\"number\":7,\"title\":\"A search field\"}\\n201' ;;\n\
              */pulls/7*) printf '{\"state\":\"closed\",\"merged\":true}\\n200' ;;\n\
@@ -182,6 +183,101 @@ fn the_reviewed_commit_is_pushed_through_the_hook_and_published() {
     assert!(hook.contains(&commit), "{hook}");
     assert!(!home.path("clone/.git/index").exists());
     assert!(home.requests().contains("\"task.publication\""));
+}
+
+/// The reviewed commit gets a lock file: there is something to check before it is sent.
+fn adopted(home: &Home) -> String {
+    home.repositories();
+    home.write("environment/.spillway/lock.toml", "");
+    home.git("environment", &["add", "--all"]);
+    home.git("environment", &["commit", "--quiet", "-m", "c"]);
+    home.git("environment", &["rev-parse", "HEAD"])
+}
+
+fn checker(home: &Home, answer: &str) {
+    let version = env!("CARGO_PKG_VERSION");
+    home.program(
+        "spillway-project",
+        &format!(
+            "[ \"$1\" != --version ] || {{ echo 'spillway-project {version}'; exit; }}\n\
+             printf '%s\\n' \"$*\" >> \"$HOME/checked\"\n{answer}"
+        ),
+    );
+}
+
+const TEMPORARY: &str = ".local/state/spillway/client/publish/task--20261223-abc";
+
+#[test]
+fn without_a_clone_the_commit_is_checked_then_pushed_from_a_temporary_repository() {
+    let home = Home::new();
+    let commit = adopted(&home);
+    checker(
+        &home,
+        "[ \"$1\" = check ] || echo 'the signature is not checked' >&2",
+    );
+    home.task(&commit, Value::Null);
+    let o = home.run(&["task", "publish", "t-1", "--title", "Search, by name"]);
+    // What the installation of the pinned version warns about does not stop the publication.
+    assert!(String::from_utf8_lossy(&o.stderr).contains("the signature is not checked"));
+    assert_eq!(o.stdout, b"pull request 7 of acme/demo\n");
+    let pushed = home.git("forge", &["rev-parse", "refs/heads/task/20261223-abc"]);
+    assert_eq!(pushed, commit);
+    let checked = fs::read_to_string(home.path("checked")).unwrap();
+    let steps: Vec<_> = checked.lines().collect();
+    assert_eq!(steps.len(), 2, "{checked}");
+    // The version the project pins first: the check never downloads it.
+    assert!(steps[0].starts_with(&format!("fetch --rev {commit}")));
+    assert!(steps[1].starts_with(&format!("check --rev {commit}")));
+    assert!(fs::read_to_string(home.path("asked"))
+        .unwrap()
+        .contains("Search, by name"));
+    // Private code does not stay behind.
+    assert!(!home.path(TEMPORARY).exists());
+}
+
+#[test]
+fn a_refused_check_or_a_moved_branch_sends_nothing() {
+    let home = Home::new();
+    let commit = adopted(&home);
+    checker(&home, "echo 'error: managed file modified' >&2; exit 1");
+    home.task(&commit, Value::Null);
+    let o = home.run(&["task", "publish", "t-1"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(said(&o).contains("managed file modified"), "{}", said(&o));
+
+    home.task(&"0".repeat(40), Value::Null);
+    let o = home.run(&["task", "publish", "t-1"]);
+    assert!(said(&o).contains("moved since"), "{}", said(&o));
+
+    assert_eq!(home.git("forge", &["branch", "--list"]), "");
+    assert!(!home.requests().contains("\"task.publication\""));
+    assert!(!home.path(TEMPORARY).exists());
+}
+
+#[test]
+fn a_publication_that_stopped_after_the_push_is_taken_up_again() {
+    let home = Home::new();
+    let commit = home.repositories();
+    home.task(&commit, Value::Null);
+    let curl = fs::read_to_string(home.path("bin/curl")).unwrap();
+    home.program(
+        "curl",
+        "cat > /dev/null\nprintf '{\"message\":\"Resource not accessible\"}\\n403'",
+    );
+    let o = home.run(&["task", "publish", "t-1"]);
+    assert!(said(&o).contains("Resource not accessible"), "{}", said(&o));
+    write_executable(&home.path("bin/curl"), &curl);
+    let o = home.run(&["task", "publish", "t-1"]);
+    assert_eq!(said(&o), "pull request 7 of acme/demo\n");
+}
+
+#[test]
+fn another_review_is_asked_of_the_orchestrator() {
+    let home = Home::new();
+    home.answer("task.review", json!({}));
+    let o = home.run(&["task", "review", "t-1"]);
+    assert_eq!(said(&o), "task t-1: tested and reviewed again\n");
+    assert!(home.requests().contains("\"task.review\""));
 }
 
 #[test]

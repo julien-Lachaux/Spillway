@@ -16,6 +16,7 @@ Commands (implemented progressively, see specs/):
   check      verify they are intact (offline, read-only)
   agents     list the agents and conventions, active or not, and why
   upgrade    move the project to a newer Spillway version
+  fetch      put the pinned version in your cache, for a check that never downloads
   prune      remove cached versions from your cache (never automatic)
   version    print name, version and formats as one line of JSON
 
@@ -39,10 +40,10 @@ Options of init and upgrade (required):
 Options of upgrade:
   --list                show the published stable versions instead of upgrading
 
-Options of check and agents:
+Options of check, agents and fetch:
   --rev <commit>        read this commit instead of the working tree
 
-Options of init, sync, upgrade, prune, check, agents, brief prompt and brief import:
+Options of init, sync, upgrade, fetch, prune, check, agents, brief prompt and brief import:
   --project-dir <path>  use the project containing this folder (default: current folder)
   --json                print one JSON object on stdout, nothing else
   --quiet               do not print the success line
@@ -187,6 +188,7 @@ mod tests {
             "check",
             "agents",
             "upgrade",
+            "fetch",
             "prune",
             "version",
             "brief prompt",

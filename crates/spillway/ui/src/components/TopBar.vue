@@ -12,6 +12,7 @@ import type { News } from "../news";
 import { href } from "../route";
 import { text } from "../strings";
 import IssueList from "./IssueList.vue";
+import SectionIcon from "./SectionIcon.vue";
 
 /** How many notifications the bell shows. */
 const SHOWN = 5;
@@ -30,8 +31,12 @@ const props = defineProps<{
   missed: boolean;
   /** About the reading, for a screen reader. */
   said: string;
+  /** Whether the sidebar keeps only its icons. */
+  folded: boolean;
+  /** Whether the help panel is open; `null`: the screen has none. */
+  help: boolean | null;
 }>();
-defineEmits<{ refresh: [] }>();
+defineEmits<{ refresh: []; fold: []; help: [] }>();
 
 const unread = computed(() => props.news.filter((i) => !i.read));
 const open = ref(false);
@@ -73,6 +78,19 @@ async function markAll(): Promise<void> {
 
 <template>
   <header class="topbar">
+    <button
+      type="button"
+      class="picture sidebar-toggle"
+      aria-controls="sidebar"
+      :aria-expanded="!folded"
+      :aria-label="folded ? text.unfoldSidebar : text.foldSidebar"
+      :title="folded ? text.unfoldSidebar : text.foldSidebar"
+      @click="$emit('fold')"
+    >
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />
+      </svg>
+    </button>
     <button v-if="back" type="button" class="ghost" :aria-label="text.backName" @click="goBack">
       <span aria-hidden="true">←</span> {{ text.back }}
     </button>
@@ -88,8 +106,20 @@ async function markAll(): Promise<void> {
       <button type="button" class="ghost" :aria-disabled="refreshing" @click="$emit('refresh')">{{ text.refresh }}</button>
       <span role="status" class="visually-hidden">{{ said }}</span>
     </div>
+    <button
+      v-if="help !== null"
+      id="help-button"
+      type="button"
+      class="ghost help-button"
+      :aria-label="text.helpName"
+      :aria-expanded="help"
+      :aria-controls="help ? 'help-panel' : undefined"
+      @click="$emit('help')"
+    >
+      <SectionIcon screen="docs" />{{ text.help }}
+    </button>
     <PopoverRoot v-model:open="open">
-      <PopoverTrigger class="bell" :class="{ lit: unread.length }" :aria-label="text.bell(unread.length)">
+      <PopoverTrigger class="picture bell" :class="{ lit: unread.length }" :aria-label="text.bell(unread.length)">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" />
         </svg>

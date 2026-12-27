@@ -17,9 +17,9 @@ Your account must also administer the repository: GitHub asks for it to add a de
 Each environment has its own key for each repository. It opens that repository only, and your GitHub
 token never leaves this computer.
 
-1. When you deploy, the application shows the key, its fingerprint and the GitHub page.
-2. On that page, paste the title and the key, and select **Allow write access**.
-3. Come back and choose **J'ai ajouté la clé : vérifier**.
+1. When you deploy, the application shows the key. Choose **Copier la clé et ouvrir GitHub**.
+2. On the GitHub page, paste the title and the key, and select **Allow write access**.
+3. Come back: the application sees the key once it is added, and the deployment goes on by itself.
 
 GitHub cannot change the access of a key afterwards. If you forgot **Allow write access**, delete the
 key and add it again.
@@ -33,3 +33,27 @@ To replace a key, use the command shown there, then add the new one on GitHub an
 ```bash
 spillway project key acme/demo --env dev-server-1 --rotate
 ```
+
+## Choose the required reviews
+
+**Revues exigées**, on the page of a project, names the two jobs of its CI that must succeed before a
+merge: the review of the pull request, and the security review. **Choisir** lists the jobs of
+`.github/workflows` and opens a pull request with your choice. Once it is merged, update the ruleset on
+GitHub too: it still requires the former names.
+
+A job that cannot be required is listed with the reason. A CI other than GitHub Actions is not read:
+[name its two checks by hand](../desktop.md#setting-up-from-the-window).
+
+## Change the mode of the agents
+
+**Mode des agents**, on the page of a project, says how its agents are kept apart:
+
+| Mode | What an agent runs in |
+| --- | --- |
+| Standard | the account of the environment, shared with the other agents |
+| Sandbox | a sandbox of the system, which shows it its workspace only |
+| Conteneur | a container of its own, with its workspace only |
+
+Choose **Sandbox** or **Conteneur** for a repository you do not trust. **Changer** opens a pull request, and
+the mode changes for the next sessions once you merge it. In these two modes, the start command of the
+project does not run, and [the environment must be prepared](../spillway-env.md#agents-in-containers).

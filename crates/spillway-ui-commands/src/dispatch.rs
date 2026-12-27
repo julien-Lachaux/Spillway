@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use spillway::brief::Content;
 use spillway::checks::{Check, Wanted};
 use spillway_ui_data::{Notifications, Overrides, Thresholds};
 
@@ -16,7 +17,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 79] = [
+pub const COMMANDS: [&str; 100] = [
     "list_environments",
     "attention",
     "notices",
@@ -38,6 +39,12 @@ pub const COMMANDS: [&str; 79] = [
     "task_stop",
     "task_retry",
     "task_approve",
+    "task_review",
+    "task_publication_recap",
+    "task_publish",
+    "task_publication",
+    "task_sync",
+    "task_done",
     "task_create",
     "project_move",
     "project_regroup",
@@ -67,10 +74,20 @@ pub const COMMANDS: [&str; 79] = [
     "github_page",
     "github_trust",
     "workstation_key",
+    "workstation_key_create",
+    "workstation_key_open",
+    "workstation_key_recover",
     "project_create",
     "project_deploy",
     "project_step",
     "project_abandon",
+    "briefs",
+    "brief_start",
+    "brief_open",
+    "brief_save",
+    "brief_drop",
+    "brief_propose",
+    "project_definition",
     "github_unlink",
     "github_repositories",
     "key_check",
@@ -83,6 +100,9 @@ pub const COMMANDS: [&str; 79] = [
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "documentation_open",
+    "agent_mode",
+    "agent_mode_change",
     "latest_release",
     "environment_update",
     "model_matrix",
@@ -90,6 +110,8 @@ pub const COMMANDS: [&str; 79] = [
     "github_known",
     "github_rule_files",
     "github_repository_open",
+    "github_reviews",
+    "github_reviews_change",
     "approvals",
     "approve",
     "task_lower_level",
@@ -172,6 +194,25 @@ struct OfTask {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ApproveTask {
+    orchestrator: String,
+    task: String,
+    repository: Option<String>,
+    passphrase: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Publish {
+    orchestrator: String,
+    task: String,
+    title: String,
+    /// The reviewed commit the operator was shown.
+    commit: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct OfRule {
     orchestrator: String,
     project: String,
@@ -193,6 +234,13 @@ struct Enable {
 #[serde(deny_unknown_fields)]
 struct Approve {
     commands: Vec<Chosen>,
+    passphrase: Option<String>,
+}
+
+/// Without a passphrase: the key has none.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OwnKey {
     passphrase: Option<String>,
 }
 
@@ -320,6 +368,29 @@ struct Create {
     name: String,
     owner: Option<String>,
     public: bool,
+    /// With the definition its brief gives.
+    brief: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StartBrief {
+    repository: String,
+    environment: String,
+    public: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OneRepository {
+    repository: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveBrief {
+    repository: String,
+    content: Content,
 }
 
 #[derive(Deserialize)]
@@ -354,6 +425,14 @@ struct OfRepository {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ChooseReviews {
+    repository: String,
+    code: String,
+    security: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RuleFiles {
     repository: String,
     rules: Vec<String>,
@@ -365,6 +444,15 @@ struct OpenRepository {
     repository: String,
     page: RepositoryPage,
     rule: Option<u64>,
+    pull: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangeMode {
+    repository: String,
+    isolation: String,
+    image: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -379,6 +467,14 @@ struct SyncGroup {
 #[serde(deny_unknown_fields)]
 struct Listing {
     page: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfDocumentation {
+    language: String,
+    page: String,
+    part: Option<String>,
 }
 
 /// Of a repository to create, by its `name`, or of an existing one.
@@ -445,7 +541,8 @@ impl<F: Fleet> App<F> {
             | "rules"
             | "approvals"
             | "latest_release"
-            | "groups" => {
+            | "groups"
+            | "briefs" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -473,6 +570,7 @@ impl<F: Fleet> App<F> {
                     "latest_release" => result(self.latest_release()),
                     "approvals" => result(self.approvals()),
                     "groups" => result(self.groups()),
+                    "briefs" => result(self.briefs()),
                     _ => result(self.configuration()),
                 }
             }
@@ -513,10 +611,40 @@ impl<F: Fleet> App<F> {
                 let a: Opened = arguments(args)?;
                 result(self.github_page(a.page, a.repository.as_deref()))
             }
+            "workstation_key_create" | "workstation_key_open" | "workstation_key_recover" => {
+                let OwnKey { passphrase } = arguments(args)?;
+                match command {
+                    "workstation_key_create" => result(self.workstation_key_create(passphrase)),
+                    "workstation_key_open" => result(self.workstation_key_open(passphrase)),
+                    _ => result(self.workstation_key_recover(passphrase)),
+                }
+            }
+            "documentation_open" => {
+                let a: OfDocumentation = arguments(args)?;
+                result(self.documentation_open(&a.language, &a.page, a.part.as_deref()))
+            }
             "project_create" => {
                 let a: Create = arguments(args)?;
                 let owner = a.owner.as_deref();
-                result(self.project_create(&a.environment, &a.name, owner, a.public))
+                let brief = a.brief.unwrap_or_default();
+                result(self.project_create(&a.environment, &a.name, owner, a.public, brief))
+            }
+            "brief_start" => {
+                let a: StartBrief = arguments(args)?;
+                result(self.brief_start(&a.repository, &a.environment, a.public))
+            }
+            "brief_save" => {
+                let a: SaveBrief = arguments(args)?;
+                result(self.brief_save(&a.repository, a.content))
+            }
+            "brief_open" | "brief_drop" | "brief_propose" | "project_definition" => {
+                let a: OneRepository = arguments(args)?;
+                match command {
+                    "brief_open" => result(self.brief_open(&a.repository)),
+                    "brief_drop" => result(self.brief_drop(&a.repository)),
+                    "brief_propose" => result(self.brief_propose(&a.repository)),
+                    _ => result(self.project_definition(&a.repository)),
+                }
             }
             "project_deploy" | "project_step" | "project_abandon" => {
                 let a: Deploy = arguments(args)?;
@@ -538,9 +666,25 @@ impl<F: Fleet> App<F> {
                 let a: RuleFiles = arguments(args)?;
                 result(self.github_rule_files(&a.repository, &a.rules))
             }
+            "github_reviews" => {
+                let a: OfRepository = arguments(args)?;
+                result(self.github_reviews(&a.repository))
+            }
+            "github_reviews_change" => {
+                let a: ChooseReviews = arguments(args)?;
+                result(self.github_reviews_change(&a.repository, &a.code, &a.security))
+            }
             "github_repository_open" => {
                 let a: OpenRepository = arguments(args)?;
-                result(self.github_repository_open(&a.repository, a.page, a.rule))
+                result(self.github_repository_open(&a.repository, a.page, a.rule, a.pull))
+            }
+            "agent_mode" => {
+                let a: OfRepository = arguments(args)?;
+                result(self.agent_mode(&a.repository))
+            }
+            "agent_mode_change" => {
+                let a: ChangeMode = arguments(args)?;
+                result(self.agent_mode_change(&a.repository, &a.isolation, a.image.as_deref()))
             }
             "github_repositories" => {
                 let a: Listing = arguments(args)?;
@@ -664,13 +808,35 @@ impl<F: Fleet> App<F> {
                     _ => result(self.logs(&a.environment, &a.slug)),
                 }
             }
-            "task_stop" | "task_retry" | "task_approve" => {
+            "task_publish" => {
+                let a: Publish = arguments(args)?;
+                result(self.task_publish(&a.orchestrator, &a.task, &a.title, &a.commit))
+            }
+            "task_stop"
+            | "task_retry"
+            | "task_review"
+            | "task_publication_recap"
+            | "task_publication"
+            | "task_sync"
+            | "task_done" => {
                 let a: OfTask = arguments(args)?;
                 match command {
+                    "task_review" => result(self.task_review(&a.orchestrator, &a.task)),
+                    "task_publication_recap" => {
+                        result(self.task_publication_recap(&a.orchestrator, &a.task))
+                    }
+                    "task_publication" => {
+                        result(Ok(self.task_publication(&a.orchestrator, &a.task)))
+                    }
+                    "task_sync" => result(self.task_sync(&a.orchestrator, &a.task)),
+                    "task_done" => result(self.task_done(&a.orchestrator, &a.task)),
                     "task_stop" => result(self.task_stop(&a.orchestrator, &a.task)),
-                    "task_retry" => result(self.task_retry(&a.orchestrator, &a.task)),
-                    _ => result(self.task_approve(&a.orchestrator, &a.task)),
+                    _ => result(self.task_retry(&a.orchestrator, &a.task)),
                 }
+            }
+            "task_approve" => {
+                let a: ApproveTask = arguments(args)?;
+                result(self.task_approve(&a.orchestrator, &a.task, a.repository, a.passphrase))
             }
             "task_lower_level" => {
                 let a: Lowered = arguments(args)?;

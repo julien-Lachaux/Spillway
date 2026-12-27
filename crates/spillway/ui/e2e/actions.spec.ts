@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeViolations, expect, open, test, title } from "./fixtures";
+import { axeViolations, expect, holdWithPointer, open, test, title } from "./fixtures";
 
 const remove = "Supprimer l'atelier";
 const clean = "#/workspaces/local%2Fdemo-lib-docs-readme";
@@ -66,9 +66,10 @@ test.describe("the confirm dialog", () => {
 
   test("shows why a removal is refused", async ({ page }) => {
     await open(page, dirty);
-    await button(page, remove).click({ delay: 900 });
+    await holdWithPointer(page, button(page, remove));
     await dialog(page).getByRole("button", { name: "Supprimer", exact: true }).click();
-    await expect(page.getByRole("alert")).toHaveText("L'action a échoué : worktree_dirty");
+    await expect(page.getByRole("alert")).toContainText("Le worktree contient des changements non enregistrés");
+    await expect(page.getByRole("button", { name: "Que faire ?" })).toBeVisible();
     await expect(title(page)).toHaveText("fix/login");
   });
 

@@ -23,7 +23,8 @@ checks its list of commands, its permissions, its content security policy and it
 
 ## Finding your way
 
-- The sidebar lists the sections, each with its keys; it keeps only the icons in a narrow window.
+- The sidebar lists the sections, each with its keys; it keeps only the icons in a narrow window, or
+  when you fold it with the button at the left of the top bar, until the application ends.
   Tasks are a tab of "Orchestrateur"; "Activité" is reached from the palette.
 - "← Retour" goes back one screen; detail screens show the section they belong to.
 - A new workspace, a new task and a new environment are dialogs over their list; "Annuler" or
@@ -35,13 +36,17 @@ checks its list of commands, its permissions, its content security policy and it
   one read or unread. The status bar sums up each environment and the
   tasks, and ends with the client's version.
 - Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `n` for a new workspace,
-  `t` for a new task, `?` for the list of keys, where all but `Ctrl K` can be changed. The arrows
+  `t` for a new task, `h` for the help of the screen, `?` for the list of keys, where all but `Ctrl K` can be changed. The arrows
   move inside a row's "⋯".
 - "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
+- A reviewed task has a "Publier…" button. A window sums up what will be sent (repository, branch,
+  commits, reviewed commit) and says when the repository is public. The page then follows the
+  [publication](orchestrator.md#publication) step by step, and says what to do when it stops.
 - A new task recalls the models of its level, read from this workstation's `routing.toml`; the
   matrix picks one, there is no manual choice. A level 5 task can be validated as it is created. A
-  task that waits for the highest level can be approved, or moved to the level below.
+  task that waits for the highest level can be approved, or moved to the level below. On a remote
+  orchestrator, approving asks for the [operator key](#approving-commands).
 - "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
   filters by environment, project, agent, type and severity. It shows the
   attempts of the agents, the passes of the rules, and what changed in workspaces, environments and
@@ -58,8 +63,12 @@ checks its list of commands, its permissions, its content security policy and it
   takes at once; "Seuils d'alerte" can give an environment thresholds of its own.
 - A workspace has the tabs "Informations" and "Journaux". The page of an environment or a project
   checks a deploy key on request; the rotation command is shown, not run.
-- "Versions" also shows the licence of the bundled fonts (IBM Plex, SIL OFL 1.1), which the
-  executable carries.
+- "Documentation" holds the guide and the glossary, in English and French: they are part of the
+  application and read without a network. The other pages open in the browser, on the documentation
+  site. "Aide" opens the page about the screen beside it, and Escape closes it; "Que faire ?" after
+  an error opens the page that explains it.
+- "Versions" also shows the licence of the bundled fonts (IBM Plex and Rubik, SIL OFL 1.1), which
+  the executable carries.
 - The first launch is a three-step wizard over the whole window (environment, GitHub, project). It
   opens while nothing is set up, until "Terminer". Each step can be skipped and resumed.
 
@@ -114,6 +123,24 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
   your Git access to GitHub, the permissions of your app, and room on the environment. What is
   missing comes with what repairs it. The list of repositories holds those the GitHub App has access
   to, and whether each has `.spillway/`. The page of a project on GitHub leads there too.
+- **The SSH key of this computer**, which Git shows to GitHub, is created by those checks when there
+  is none (`~/.ssh/id_ed25519`), then the window guides you to add it to your GitHub account. An
+  existing file is never replaced. When only the private key is there, its public half is written
+  again next to it.
+  - The passphrase is your choice. **Without one, any program that runs under your account, agents
+    included, can push to your repositories with the key.**
+  - With one, it is asked once each time the application is opened, at the first access to GitHub.
+    It stays in the memory of the application. The key can also be in `ssh-agent`: nothing is asked
+    then. The connections to the environments do not use this passphrase: for them, load the key in
+    `ssh-agent`.
+  - Inside the application, `ssh` asks the application and no longer another window of your system.
+    On Windows it takes the OpenSSH of the system, 8.4 or later; on macOS, load the key in
+    `ssh-agent`.
+- A new project is then [described](guide/start.md#describe-the-project): your idea, the answer of a
+  model you ask yourself, the points left to you, the agents that follow. The repository is created
+  at the end. What you type stays on this computer until then, in `briefs.json` of the
+  client's state folder; a text that seems to hold a secret is not kept. The definition of an
+  existing project is written or completed the same way, by a pull request.
 - A deployment shows the state of each step. The deploy key is the only one done by hand: the
   application copies it, opens the page of GitHub and sees when it is added. A failed step can be retried alone. A deployment that
   stopped is listed to be resumed or abandoned; abandoning removes it from the list only, and undoes
@@ -129,9 +156,20 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
   visible to Spillway. **Terminer les réglages** goes through what is left, one step at a time: the
   access of the app, the deploy key, the rulesets and the default branch. Spillway writes the files
   to import and opens the right page; it never changes these settings itself.
+- **Revues exigées**, on the page of a project, names the two jobs of the CI that review its pull
+  requests and its security, and says when the CI has no such job. **Choisir** lists the jobs read in
+  `.github/workflows`, on the default branch; those that cannot be required are listed with the
+  reason (a name known only when the job runs, a workflow that does not run on every pull request, a
+  name used twice). The choice opens a pull request on `.spillway/project.toml`, with the Git access
+  of this workstation, and applies once it is merged. The ruleset on GitHub still requires the former
+  names then: update it too. Spillway does not judge the `branches` filters nor the `if` of a job,
+  and does not list a CI other than GitHub Actions: name its two checks in `[github.reviews]` by hand.
 - **Changer**, beside the group of a project, moves its clone on every environment, or on none. It is
   refused while the project has workspaces or an orchestrator manages it, and the commands that were
   approved are to be approved again.
+- **Changer**, beside the mode of the agents, asks for another mode by a pull request: the default
+  branch is never written, and no other choice is offered while one waits for its review
+  ([agent mode](projects.md#agent-mode)).
 
 It runs
 `ssh` and `ssh-keygen` for an environment, `curl` and the system keychain for GitHub, and `git` and
@@ -168,10 +206,15 @@ On a remote environment, this uses the key of your
 - its passphrase is asked once per batch, then forgotten. It is never written, logged, or given to
   another program than `ssh`;
 - turning on a [rule](orchestrator.md) of a remote orchestrator asks for it too. Turning one off
-  never does.
+  never does;
+- so does approving the [highest level](orchestrator.md#approving-the-highest-level) of a task of a
+  remote orchestrator. The window names the repository: the approval is for this task in it, and the
+  orchestrator takes it into account within a minute.
 
-**Give this key a passphrase, and never put it on an environment.** On Windows, the passphrase
-cannot be asked by the application yet: use `ssh-agent`.
+**Give this key a passphrase, and never put it on an environment.** On Windows, the
+application can ask for the passphrase only with the OpenSSH of the system, 8.4 or later (`ssh -V`
+says `OpenSSH_for_Windows`): with an older one, or if the `ssh` of Git comes first in the `PATH`,
+update or reorder them, or use `ssh-agent`. On macOS, use `ssh-agent`.
 
 **Configuration > Approbations** can use `ssh-agent` instead, off by default. While the key is
 loaded, every program of your account can use it, an agent that runs there included. Load it with

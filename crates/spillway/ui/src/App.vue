@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, provide, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, useTemplateRef, watch } from "vue";
 
 import { performKey, watchKey, WATCH_MS } from "./actions";
+import { helpKey } from "./documentation/help";
+import HelpPanel from "./documentation/HelpPanel.vue";
+import { language, pageOf, pagesOf, translate, type Place as Topic } from "./documentation/pages";
+import { helpFor, topicOf } from "./documentation/topics";
 import CommandPalette, { type Entry } from "./components/CommandPalette.vue";
 import EnvironmentBanner from "./components/EnvironmentBanner.vue";
 import SectionIcon from "./components/SectionIcon.vue";
@@ -37,6 +41,7 @@ import {
 } from "./route";
 import ActivityScreen from "./screens/ActivityScreen.vue";
 import AddEnvironmentScreen from "./screens/AddEnvironmentScreen.vue";
+import BriefScreen from "./screens/BriefScreen.vue";
 import LinkGithubScreen from "./screens/LinkGithubScreen.vue";
 import NewProjectScreen from "./screens/NewProjectScreen.vue";
 import ConfigurationScreen from "./screens/ConfigurationScreen.vue";
@@ -45,6 +50,7 @@ import OrchestratorScreen from "./screens/OrchestratorScreen.vue";
 import TaskScreen from "./screens/TaskScreen.vue";
 import TasksScreen from "./screens/TasksScreen.vue";
 import { useShortcuts } from "./shortcuts";
+import logotype from "./assets/logotype-on-dark.svg";
 import EditGroupScreen from "./screens/EditGroupScreen.vue";
 import GroupScreen from "./screens/GroupScreen.vue";
 import GroupsScreen from "./screens/GroupsScreen.vue";
@@ -53,6 +59,7 @@ import NewWorkspaceScreen from "./screens/NewWorkspaceScreen.vue";
 import NotificationsScreen from "./screens/NotificationsScreen.vue";
 import WelcomeScreen from "./screens/WelcomeScreen.vue";
 import { keysOf, type Action } from "./keys";
+import DocumentationScreen from "./screens/DocumentationScreen.vue";
 import DeploymentScreen from "./screens/DeploymentScreen.vue";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
@@ -66,7 +73,7 @@ import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { sshAgentKey, waitingKey, waitingOf } from "./approvals";
 import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
-import { approvalText, deployText, groupText, projectFormText, text, wizardText } from "./strings";
+import { approvalText, briefText, deployText, groupText, projectFormText, text, wizardText } from "./strings";
 import { explain } from "./failure";
 import { reread } from "./load";
 import { newsOf } from "./news";
@@ -83,6 +90,7 @@ const placeTitles = {
   "new-group": groupText.create,
   approvals: approvalText.screen,
   deployment: text.sections.projects,
+  brief: text.sections.projects,
 };
 
 const environments = shallowRef<EnvironmentSnapshot[] | null>(null);
@@ -98,6 +106,8 @@ const orchestrators = shallowRef<Orchestrator[] | null>(null);
 const rules = shallowRef<Collected<ProjectRules> | null>(null);
 const failed = ref(false);
 const palette = ref(false);
+/** The sidebar keeps only its icons, until the window closes. */
+const folded = ref(false);
 const route = useRoute();
 const depth = useHistory();
 const environment = computed(() =>
@@ -138,6 +148,11 @@ const deployment = computed(() => {
   const [at, owner, repo, ...rest] = (screen === "deployment" && item?.split("/")) || [];
   return at && owner && repo && !rest.length ? { environment: at, repository: `${owner}/${repo}` } : null;
 });
+/** The item of a brief is `<owner>/<repo>`. */
+const brief = computed(() => {
+  const { screen, item } = route.value;
+  return screen === "brief" && item && /^[^/]+\/[^/]+$/.test(item) ? item : null;
+});
 const group = computed(() => (route.value.screen === "groups" ? route.value.item : null));
 const title = computed(
   () =>
@@ -147,6 +162,7 @@ const title = computed(
     task.value?.task.title ??
     groups.value.find((g) => g.name === group.value)?.name ??
     (deployment.value && deployText.title(deployment.value.repository, deployment.value.environment)) ??
+    (brief.value && briefText.title(brief.value)) ??
     (newTask.value
       ? text.newTask
       : newWorkspace.value
@@ -182,6 +198,7 @@ const pageTitle = computed(() =>
 function leave(): void {
   if (depth.value > 0) history.back();
   else if (creating.value) replace(href(creating.value.list, creating.value.item));
+  else replace(href("projects"));
 }
 /** Where the screens outside the sections belong. */
 const placeParents: Record<Exclude<Place, Screen>, Screen> = {
@@ -192,7 +209,18 @@ const placeParents: Record<Exclude<Place, Screen>, Screen> = {
   "new-group": "groups",
   approvals: "projects",
   deployment: "projects",
+  brief: "projects",
 };
+/** The page of the documentation shown; the first one for an unknown name. */
+const topic = computed<Topic>(() => {
+  const { item, part } = route.value;
+  if (item === null || !pageOf("en", item)) return { page: "guide/start", part: null };
+  try {
+    return { page: item, part: part && decodeURIComponent(part) };
+  } catch {
+    return { page: item, part: null };
+  }
+});
 /** The place of the shortcuts, inside the configuration. */
 const SHORTCUTS = "shortcuts";
 const parent = computed(() => {
@@ -200,7 +228,7 @@ const parent = computed(() => {
   const { screen, item } = route.value;
   const section = screen in placeParents
     ? placeParents[screen as keyof typeof placeParents]
-    : item === null || screen === "configuration" || screen === "orchestrator" || screen === "rules"
+    : item === null || screen === "configuration" || screen === "orchestrator" || screen === "rules" || screen === "docs"
       ? null
       : screen === "tasks"
         ? "orchestrator"
@@ -222,7 +250,7 @@ const current = computed(() =>
       ? "environments"
       : route.value.screen === "new-group"
         ? "groups"
-        : ["new-project", "deployment", "approvals"].includes(route.value.screen)
+        : ["new-project", "deployment", "brief", "approvals"].includes(route.value.screen)
           ? "projects"
           : route.value.screen,
 );
@@ -243,6 +271,7 @@ const entries = computed<Entry[]>(() => [
   { label: text.newWorkspace, href: href("workspaces", "new"), keys: hint("workspace-new") },
   ...places.map((p) => ({ label: placeTitles[p], href: href(p) })),
   { label: text.shortcutsTitle, href: href("configuration", SHORTCUTS) },
+  ...pagesOf(language.value).map((p) => ({ label: text.documentationEntry(p.title), href: href("docs", p.name) })),
   ...(environments.value ?? []).flatMap((e) =>
     e.name === null ? [] : [{ label: text.environmentEntry(e.name), href: href("environments", e.name) }],
   ),
@@ -481,6 +510,10 @@ function arrive(): void {
   // A form's dialog takes the focus itself.
   if (creating.value) return;
   const { screen, item, part } = route.value;
+  if (screen === "docs" && item !== null) {
+    focusTopic("doc", topic.value);
+    return;
+  }
   const rubric =
     screen === "configuration" && item !== null
       ? document.getElementById(`configuration-${item}`)
@@ -495,6 +528,62 @@ function help(): void {
   else location.hash = wanted;
 }
 
+/** The title of a page of the documentation, or one of its headings. */
+function focusTopic(prefix: string, to: Topic): void {
+  const { part } = translate(to, language.value);
+  const found = part === null ? null : document.getElementById(`${prefix}-${part}`);
+  (found ?? document.getElementById(prefix))?.focus();
+}
+function goToTopic(to: Topic): void {
+  const wanted =
+    to.part === null ? href("docs", to.page) : href("docs", to.page, encodeURIComponent(to.part));
+  if (location.hash === wanted) arrive();
+  else location.hash = wanted;
+}
+
+/** What the help panel shows; `null`: it is closed. */
+const helped = shallowRef<Topic | null>(null);
+/** What had the focus when it opened. */
+let opener: Element | null = null;
+async function openHelp(to: Topic): Promise<void> {
+  if (helped.value === null) opener = document.activeElement;
+  helped.value = to;
+  await nextTick();
+  focusTopic("help", to);
+}
+async function closeHelp(): Promise<void> {
+  helped.value = null;
+  await nextTick();
+  const back = opener?.isConnected && opener !== document.body ? opener : document.getElementById("help-button");
+  if (back instanceof HTMLElement) back.focus();
+}
+function toggleHelp(): void {
+  if (route.value.screen === "docs") return;
+  if (helped.value) void closeHelp();
+  else void openHelp(helpFor(route.value));
+}
+function helpInSection(): void {
+  const to = helped.value;
+  helped.value = null;
+  if (to) goToTopic(to);
+}
+provide(helpKey, (to) => void openHelp(to));
+/** Escape closes the panel, unless something above it takes the key. */
+function onEscape(event: KeyboardEvent): void {
+  if (event.key !== "Escape" || event.defaultPrevented || helped.value === null) return;
+  const above = "[role=dialog], [role=alertdialog], [role=listbox], [role=menu], .row-menu[open], .key-form";
+  if (!document.querySelector(above)) void closeHelp();
+}
+// While capturing: what closes on this key is still there.
+onMounted(() => window.addEventListener("keydown", onEscape, true));
+onUnmounted(() => window.removeEventListener("keydown", onEscape, true));
+// The panel follows the screen, without taking the focus.
+watch(route, (now, before) => {
+  if (helped.value === null) return;
+  if (now.screen === "docs") helped.value = null;
+  else if (topicOf(now) !== topicOf(before)) helped.value = helpFor(now);
+});
+
 onMounted(load);
 useRefresh(refresh);
 useShortcuts({
@@ -502,8 +591,14 @@ useShortcuts({
   keys: () => keys.value,
   palette: () => (palette.value = environments.value !== null),
   help,
+  contextHelp: toggleHelp,
 });
-watch(() => creating.value?.title ?? title.value, (value) => (document.title = `${value} · Spillway`), { immediate: true });
+const windowTitle = computed(() =>
+  route.value.screen === "docs"
+    ? `${pageOf(language.value, topic.value.page)?.title} · ${title.value}`
+    : title.value,
+);
+watch(() => creating.value?.title ?? windowTitle.value, (value) => (document.title = `${value} · Spillway`), { immediate: true });
 watch(route, async () => {
   if (turning) {
     turning = false;
@@ -526,11 +621,15 @@ watch(route, async () => {
     :welcome="configuration.welcome"
     :save="save"
     :step="route.item"
+    :help="helped !== null"
+    @help="toggleHelp"
   />
   <template v-else>
   <a class="skip" href="#content" @click.prevent="content?.focus()">{{ text.skip }}</a>
+  <!-- A region of its own, named once: by its label, not by the picture too. -->
+  <section class="titlebar" aria-label="Spillway"><img :src="logotype" alt="" /></section>
   <div class="shell">
-    <nav class="sidebar" :aria-label="text.sectionsLabel">
+    <nav id="sidebar" class="sidebar" :class="{ folded }" :aria-label="text.sectionsLabel">
       <ul>
         <li v-for="screen in sections" :key="screen" :class="{ separated: screen === 'notifications' }">
           <!-- The title names the icon once the sidebar is too narrow for its words. -->
@@ -560,7 +659,11 @@ watch(route, async () => {
       :refreshing="refreshing"
       :missed="missed"
       :said="refreshSaid"
+      :folded="folded"
+      @fold="folded = !folded"
+      :help="route.screen === 'docs' || route.screen === 'welcome' ? null : helped !== null"
       @refresh="refresh(true)"
+      @help="toggleHelp"
     />
     <main id="content" ref="content" tabindex="-1">
       <div class="page-head">
@@ -580,7 +683,15 @@ watch(route, async () => {
         </div>
         <ToastItem v-for="toast in toasts.filter((t) => t.kind === 'error')" :key="toast.id" :toast="toast" @close="(byHand) => dismiss(toast.id, byHand)" />
       </div>
-      <div v-if="failed" role="alert">
+      <!-- Before what waits for the environments: it is read without them. -->
+      <DocumentationScreen
+        v-if="route.screen === 'docs'"
+        :client="client"
+        :place="topic"
+        :version="configuration?.version ?? null"
+        @go="goToTopic"
+      />
+      <div v-else-if="failed" role="alert">
         <p>{{ text.loadFailed }}</p>
         <button type="button" @click="load()">{{ text.retry }}</button>
       </div>
@@ -620,6 +731,10 @@ watch(route, async () => {
           :repository="deployment.repository"
         />
         <p v-else>{{ deployText.unknown }}</p>
+      </template>
+      <template v-else-if="route.screen === 'brief'">
+        <BriefScreen v-if="brief" :key="brief" :client="client" :repository="brief" @leave="leave" />
+        <p v-else>{{ briefText.unknown }}</p>
       </template>
       <template v-else-if="route.screen === 'groups' || route.screen === 'new-group'">
         <GroupsScreen v-if="group === null" :groups="groups" :projects="linkedProjects" />
@@ -781,5 +896,15 @@ watch(route, async () => {
     :version="configuration?.version ?? null"
   />
   </template>
+  <HelpPanel
+    v-if="helped"
+    :client="client"
+    :place="helped"
+    :version="configuration?.version ?? null"
+    :full="route.screen !== 'welcome'"
+    @go="openHelp"
+    @close="closeHelp"
+    @section="helpInSection"
+  />
   <CommandPalette v-model:open="palette" :entries="entries" />
 </template>
