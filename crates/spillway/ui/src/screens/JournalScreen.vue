@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 
 import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
+import EmptyState from "../components/EmptyState.vue";
 import FormField from "../components/FormField.vue";
 import SelectBox from "../components/SelectBox.vue";
 import type { DataClient } from "../data/client";
@@ -12,7 +13,7 @@ import { useLoad } from "../load";
 import { groupedName, journalLines, levelGlyph, rulesOf, type Level } from "../model";
 import { categoryName, tellFact, tellPass, type Category, type Told } from "../news";
 import { href } from "../route";
-import { journalText, text } from "../strings";
+import { emptyText, journalText, text } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -118,9 +119,10 @@ const origin = (line: (typeof lines.value)[number]) =>
         {{ journalText.unreadableWhy }}
       </p>
     </BaseBanner>
-    <p v-if="lines.length === 0" class="detail">
-      {{ all.missing.length || all.unreadable.length ? journalText.nothingRead : text.noJournal }}
-    </p>
+    <p v-if="lines.length === 0 && (all.missing.length || all.unreadable.length)" class="detail">{{ journalText.nothingRead }}</p>
+    <EmptyState v-else-if="lines.length === 0" :title="emptyText.journal.title">
+      {{ emptyText.journal.why }}
+    </EmptyState>
     <template v-else>
       <div class="filters">
         <p v-for="choice in choices" :key="choice.key">
@@ -135,11 +137,12 @@ const origin = (line: (typeof lines.value)[number]) =>
         </p>
         <p role="status" class="detail">{{ text.eventCount(shown.length) }}</p>
       </div>
-      <template v-if="shown.length === 0">
-        <p><strong>{{ text.noResultFound }}</strong></p>
-        <p class="detail">{{ text.noEventMatches }}</p>
-        <p><BaseButton @click="clear">{{ text.clearFilters }}</BaseButton></p>
-      </template>
+      <EmptyState v-if="shown.length === 0" :title="text.noResultFound">
+        {{ text.noEventMatches }}
+        <template #actions>
+          <BaseButton @click="clear">{{ text.clearFilters }}</BaseButton>
+        </template>
+      </EmptyState>
       <ol v-else class="feed" :aria-label="text.sections.journal">
         <li v-for="(line, index) in shown" :key="index">
           <time :datetime="line.at" :title="dateTime(line.at)">{{ shortTime(line.at) }}</time>

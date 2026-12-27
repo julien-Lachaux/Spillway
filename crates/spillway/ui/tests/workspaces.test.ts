@@ -51,6 +51,9 @@ describe("the workspaces screen", () => {
     expect(screen.getByText("1 atelier")).toBeTruthy();
     await choose(user, screen.getByRole("combobox", { name: "Environnement" }), "local");
     expect(screen.getByText("Aucun atelier ne correspond à ces filtres.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Aucun résultat" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
+    expect(rows(screen).length).toBeGreaterThan(1);
   });
 
   it("lists what was left without an application, but never the clone", async () => {

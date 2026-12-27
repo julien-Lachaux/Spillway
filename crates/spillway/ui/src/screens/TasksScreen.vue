@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import BaseButton from "../components/BaseButton.vue";
 import DataTable from "../components/DataTable.vue";
+import EmptyState from "../components/EmptyState.vue";
 import FormField from "../components/FormField.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, ref } from "vue";
@@ -12,7 +13,7 @@ import type { Collected, EnvironmentSnapshot, TaskState, TrackedTask } from "../
 import { executionEnvironment, phaseOf } from "../model";
 import { href } from "../route";
 import { taskBadge } from "../publication";
-import { taskState, text, waitingReason } from "../strings";
+import { emptyText, taskState, text, waitingReason } from "../strings";
 
 const props = defineProps<{
   tasks: Collected<TrackedTask>;
@@ -53,7 +54,12 @@ function clear(): void {
     <template #actions><a class="btn primary" :href="href('tasks', 'new')">{{ text.newTask }}</a></template>
   </PageHeader>
   <p v-if="tasks.missing.length" class="reason">{{ text.missing(tasks.missing.join(", ")) }}</p>
-  <p v-if="tasks.items.length === 0" class="detail">{{ text.noTaskYet }}</p>
+  <EmptyState v-if="tasks.items.length === 0" :title="emptyText.tasks.title">
+    {{ emptyText.tasks.why }}
+    <template #actions>
+      <a class="btn primary" :href="href('tasks', 'new')">{{ text.newTask }}</a>
+    </template>
+  </EmptyState>
   <template v-else>
     <div class="filters">
       <p>
@@ -72,11 +78,12 @@ function clear(): void {
       </p>
       <p role="status" class="detail">{{ text.taskCount(shown.length) }}</p>
     </div>
-    <template v-if="shown.length === 0">
-      <p><strong>{{ text.noResultFound }}</strong></p>
-      <p class="detail">{{ text.noTaskMatches }}</p>
-      <p><BaseButton @click="clear">{{ text.clearFilters }}</BaseButton></p>
-    </template>
+    <EmptyState v-if="shown.length === 0" :title="text.noResultFound">
+      {{ text.noTaskMatches }}
+      <template #actions>
+        <BaseButton @click="clear">{{ text.clearFilters }}</BaseButton>
+      </template>
+    </EmptyState>
     <DataTable v-else :caption="text.sections.tasks" :columns="text.taskColumns">
       <tr v-for="{ orchestrator, task, runsOn } in shown" :key="`${orchestrator}/${task.id}`">
         <th scope="row">

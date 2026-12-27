@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BaseButton from "../components/BaseButton.vue";
+import EmptyState from "../components/EmptyState.vue";
 import FilterTabs from "../components/FilterTabs.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, ref } from "vue";
@@ -11,7 +12,7 @@ import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import type { News } from "../news";
 import { href } from "../route";
-import { alertsText, text } from "../strings";
+import { alertsText, emptyText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient; news: News[]; missing: string[] }>();
 
@@ -47,8 +48,9 @@ async function markAll(): Promise<void> {
   />
   <p v-if="failure"><FailureNote :failure="failure" /></p>
   <p v-if="missing.length" class="reason">{{ text.missing(missing.join(", ")) }}</p>
-  <p v-if="listed.length === 0" class="detail">
-    {{ filter === "all" ? text.noNotification : text.noUnread }}
-  </p>
+  <EmptyState v-if="news.length === 0" :title="emptyText.notifications.title">
+    {{ emptyText.notifications.why }}
+  </EmptyState>
+  <p v-else-if="listed.length === 0" class="detail">{{ text.noUnread }}</p>
   <IssueList v-else :client="client" :news="listed" />
 </template>

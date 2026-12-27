@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BaseButton from "../components/BaseButton.vue";
+import EmptyState from "../components/EmptyState.vue";
 import FormField from "../components/FormField.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, nextTick, ref, shallowRef, useId, watch } from "vue";
@@ -11,7 +12,7 @@ import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Reading, Route, Worktree } from "../data/types";
 import { environmentName, hasRole } from "../model";
 import { href } from "../route";
-import { listText, text } from "../strings";
+import { emptyText, listText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[] }>();
 
@@ -144,11 +145,18 @@ const leftovers = computed(() => {
 
   <p v-if="unread.length" class="reason">{{ text.notRead(unread.join(", ")) }}</p>
   <WorkspaceTable v-if="rows.length" :client="client" :caption="text.sections.workspaces" :rows="rows" show-environment />
-  <div v-else-if="environment || project">
-    <p class="detail">{{ text.noMatch }}</p>
-    <p><BaseButton @click="clearFilters">{{ text.clearFilters }}</BaseButton></p>
-  </div>
-  <p v-else class="detail">{{ text.noWorkspace }}</p>
+  <EmptyState v-else-if="environment || project" :title="text.noResultFound">
+    {{ text.noMatch }}
+    <template #actions>
+      <BaseButton @click="clearFilters">{{ text.clearFilters }}</BaseButton>
+    </template>
+  </EmptyState>
+  <EmptyState v-else :title="emptyText.workspaces.title">
+    {{ emptyText.workspaces.why }}
+    <template #actions>
+      <a class="btn primary" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
+    </template>
+  </EmptyState>
 
   <p v-if="rows.length && full.length" class="detail">{{ listText.slotFootnote(full.join(", ")) }}</p>
 

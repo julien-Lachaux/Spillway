@@ -10,6 +10,7 @@ import BaseCard from "../src/components/BaseCard.vue";
 import CheckBox from "../src/components/CheckBox.vue";
 import ChoiceCard from "../src/components/ChoiceCard.vue";
 import DataTable from "../src/components/DataTable.vue";
+import EmptyState from "../src/components/EmptyState.vue";
 import FilterTabs from "../src/components/FilterTabs.vue";
 import FormField from "../src/components/FormField.vue";
 import GaugeBar from "../src/components/GaugeBar.vue";
@@ -298,6 +299,13 @@ it.each([
   expect(bar.querySelector(".gauge-fill")!.getAttribute("width")).toBe(width);
 });
 
+it("EmptyState says what is missing at the level of the page, and draws actions only when given", async () => {
+  show(EmptyState, { title: "Aucun projet", level: 2 }, "Créez un dépôt.");
+  expect(screen.getByRole("heading", { level: 2, name: "Aucun projet" })).toBeTruthy();
+  expect(document.querySelector(".actions")).toBeNull();
+  expect(await axeViolations()).toEqual([]);
+});
+
 describe("the views use the components, not what they are made of", () => {
   // Where a component of the design system is made.
   const made: [string, RegExp, string[]][] = [
@@ -309,6 +317,7 @@ describe("the views use the components, not what they are made of", () => {
     ["a table", /<table\b/, ["DataTable"]],
     ["tabs", /<Tabs|class="([^"]* )?tabs[ "]/, ["TabGroup", "FilterTabs"]],
     ["a gauge", /class="([^"]* )?gauge[ "]/, ["GaugeBar"]],
+    ["an empty state", /class="([^"]* )?empty[ "]/, ["EmptyState"]],
     ["a button of Reka UI without BaseButton", /<(((Alert)?Dialog|Popover)(Trigger|Close|Cancel)|AlertDialogAction)\b(?!( v-else)? as-child)/, []],
   ];
   const views = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".vue"));

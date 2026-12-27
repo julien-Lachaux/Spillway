@@ -3,6 +3,7 @@ import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
 import BaseCard from "../components/BaseCard.vue";
 import DataTable from "../components/DataTable.vue";
+import EmptyState from "../components/EmptyState.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, useTemplateRef } from "vue";
 
@@ -25,7 +26,7 @@ import { agentHref, atLeast, commandText, managedName, rulesOf, type Project } f
 import { useLoad } from "../load";
 import { repositoriesOf, useRepository } from "../repository";
 import { href } from "../route";
-import { agentModeText, agentName, orchestratorText, projectText, rulesText, ruleTrigger, text, trustText } from "../strings";
+import { agentModeText, agentName, emptyText, orchestratorText, projectText, rulesText, ruleTrigger, text, trustText } from "../strings";
 import { identityOf, placesOf, refusedAt } from "../trust";
 
 const props = defineProps<{
@@ -182,7 +183,9 @@ const rows = computed(() =>
 
   <section aria-labelledby="project-clones">
     <h2 id="project-clones">{{ text.clones }}</h2>
-    <p v-if="project.clones.length === 0" class="detail">{{ text.noClone }}</p>
+    <EmptyState v-if="project.clones.length === 0" :title="emptyText.clones.title" :level="3">
+      {{ emptyText.clones.why }}
+    </EmptyState>
     <DataTable v-else :caption="text.clonesCaption" :columns="[...text.cloneColumns, text.keyColumn]">
       <tr v-for="{ environment, repository: cloned } in project.clones" :key="environment.name">
         <th scope="row">
@@ -201,7 +204,12 @@ const rows = computed(() =>
 
   <section aria-labelledby="project-workspaces">
     <h2 id="project-workspaces">{{ text.sections.workspaces }}</h2>
-    <p v-if="rows.length === 0" class="detail">{{ text.noWorkspace }}</p>
+    <EmptyState v-if="rows.length === 0" :title="emptyText.workspaces.title" :level="3">
+      {{ emptyText.workspaces.why }}
+      <template #actions>
+        <a class="btn" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
+      </template>
+    </EmptyState>
     <WorkspaceTable v-else :client="client" :caption="text.caption(project.id)" :rows="rows" show-environment />
   </section>
 
@@ -213,7 +221,9 @@ const rows = computed(() =>
       <a class="btn" :href="href('rules', project.id)">{{ rulesText.manage }}</a>
     </div>
     <p v-if="rules === null" class="detail">{{ rulesText.unknownTitle }}</p>
-    <p v-else-if="rules.length === 0" class="detail">{{ rulesText.none(project.id) }}</p>
+    <EmptyState v-else-if="rules.length === 0" :title="rulesText.none(project.id)" :level="3">
+      {{ rulesText.noneDetail }}
+    </EmptyState>
     <BaseCard v-else as="ul" class="rule-list" :aria-label="rulesText.caption(project.id)">
       <li v-for="rule in rules" :key="rule.name">
         <div>

@@ -3,7 +3,8 @@ import type { DataClient } from "../data/client";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { href } from "../route";
-import { activityType, notificationText, text } from "../strings";
+import { activityType, emptyText, notificationText, text } from "../strings";
+import EmptyState from "../components/EmptyState.vue";
 
 const props = defineProps<{ client: DataClient }>();
 
@@ -15,7 +16,9 @@ const all = useLoad(() => props.client.activity());
   <p v-else-if="all === null" class="reason">{{ text.unknown }}</p>
   <template v-else>
     <p v-if="all.missing.length" class="reason">{{ text.missing(all.missing.join(", ")) }}</p>
-    <p v-if="all.items.length === 0" class="detail">{{ text.noActivity }}</p>
+    <EmptyState v-if="all.items.length === 0" :title="emptyText.activity.title">
+      {{ emptyText.activity.why }}
+    </EmptyState>
     <ul v-else class="issues">
       <li v-for="(event, index) in all.items" :key="index">
         <time :datetime="event.at">{{ dateTime(event.at) }}</time>

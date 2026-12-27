@@ -127,6 +127,16 @@ describe("the place of a project's orchestrator", () => {
     expect(page.queryByRole("button", { name: /: déplacer/ })).toBeNull();
   });
 
+  it("says that no project has one, which is not that there is no project", async () => {
+    const orchestrators = fake.orchestrators.map((o) => ({ ...o, projects: [], stopped: [] }));
+    mount(fakeClient({ orchestrators } as never), "#/orchestrator/projects");
+    const title = await page.findByRole("heading", { name: "Aucun projet confié à un orchestrateur" });
+    const empty = within(title.closest<HTMLElement>(".empty")!);
+    expect(empty.getByText("Un projet est confié à un orchestrateur quand il est déployé.")).toBeTruthy();
+    await userEvent.setup().click(empty.getByRole("link", { name: "Aller aux projets" }));
+    expect(await page.findByRole("link", { name: "demo-site" })).toBeTruthy();
+  });
+
   const stopSite = { name: "Arrêté : arrêter l'orchestrateur de demo-site" };
 
   it("stops one project once its tasks at work are agreed on, then starts it again", async () => {

@@ -110,13 +110,13 @@ describe("a journal that cannot be read in full", () => {
   it("is said to be empty only when it is", async () => {
     let screen = opened({ unreadable: [{ environment: "local", lines: 2 }] });
     expect(await screen.findByText("Aucun événement n'a pu être lu.")).toBeTruthy();
-    expect(screen.queryByText("Le journal est vide.")).toBeNull();
+    expect(screen.queryByText("Aucun événement")).toBeNull();
     unmountAll();
     screen = opened({ missing: ["local"] });
     expect(await screen.findByText("Aucun événement n'a pu être lu.")).toBeTruthy();
     unmountAll();
     screen = opened({});
-    expect(await screen.findByText("Le journal est vide.")).toBeTruthy();
+    expect(await screen.findByText("Aucun événement")).toBeTruthy();
   });
 });
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DataTable from "../components/DataTable.vue";
+import EmptyState from "../components/EmptyState.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
@@ -11,7 +12,7 @@ import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { feeders, hasRole } from "../model";
 import { href } from "../route";
-import { runnerText, runState, text } from "../strings";
+import { emptyText, runState, runnerText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[] }>();
 
@@ -39,7 +40,12 @@ const last = (list: Run[]) =>
 
 <template>
   <PageHeader :subtitle="text.runnersAbout" />
-  <p v-if="runners.length === 0" class="detail">{{ text.noRunner }}</p>
+  <EmptyState v-if="runners.length === 0" :title="emptyText.runners.title">
+    {{ emptyText.runners.why }}
+    <template #actions>
+      <a class="btn primary" :href="href('add-environment')">{{ text.addEnvironment }}</a>
+    </template>
+  </EmptyState>
   <p v-else-if="runs === undefined" role="status">{{ text.loading }}</p>
   <DataTable
     v-else

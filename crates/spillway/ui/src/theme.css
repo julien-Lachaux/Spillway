@@ -4000,6 +4000,11 @@ main > .actions {
   text-align: center;
 }
 
+/* Under tabs: their line is not the top of the frame. */
+:is(.tabs + .empty, [role="tabpanel"] > .empty) {
+  margin-top: 16px;
+}
+
 .empty > :is(h2, h3) {
   font-size: 14px;
 }

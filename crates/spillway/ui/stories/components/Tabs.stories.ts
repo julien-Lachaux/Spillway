@@ -7,7 +7,7 @@ import { fixed, states } from "../story";
 
 const meta: Meta = {
   title: "Composants basiques/Tabs",
-  tags: ["stable", "v1.1.0"],
+  tags: ["stable", "v1.1.1"],
   parameters: { ...fixed, ...states },
 };
 export default meta;

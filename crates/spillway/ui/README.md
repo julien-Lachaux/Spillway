@@ -59,7 +59,7 @@ Hover and focus effects are the prototype's, set by element in `src/theme.css`: 
 a halo of its own colour (`--glow`: red for a deletion), a button that is a picture alone (class `picture`)
 has no frame and its picture lights up, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its
 rail, an entry of a screen's sub-menu turns pink. A state is a sign and a label in its colour, without
-a frame; a warning and an error are two drawings (`src/assets/sign-*.svg`, `StateSign.vue` outside a badge). A new control takes one of these; `primary` and `danger` mark the two other frames. Write `BaseButton`, `ToggleSwitch`, `StatePill`, `BaseCard`, `KpiTile`, `BaseBanner`, `FormField`, `TextInput`, `CheckBox`, `ChoiceCard`, `DataTable`, `TabGroup` and `GaugeBar`, not their elements and classes: a test refuses them in the views. Drop-downs
+a frame; a warning and an error are two drawings (`src/assets/sign-*.svg`, `StateSign.vue` outside a badge). A new control takes one of these; `primary` and `danger` mark the two other frames. Write `BaseButton`, `ToggleSwitch`, `StatePill`, `BaseCard`, `KpiTile`, `BaseBanner`, `FormField`, `TextInput`, `CheckBox`, `ChoiceCard`, `DataTable`, `TabGroup`, `GaugeBar` and `EmptyState`, not their elements and classes: a test refuses them in the views. Drop-downs
 keep their former style until the prototype's are settled.
 
 ## Change the design system
