@@ -233,6 +233,20 @@ SPILLWAY_TS_TAG_RUNNER=tag:ci" ]
   HTTPS_REDIRECT=maybe run validate_settings; [ "$status" -ne 0 ]
 }
 
+@test "roles: a list written by hand with spaces names the same roles, another mistake is refused" {
+  load_helpers
+  local written
+  for written in 'runner, dev' ' runner ,dev' '"runner, dev"'; do
+    printf 'SPILLWAY_ROLES=%s\n' "$written" > "$CONF"
+    ROLES=dev; settle_roles "$CONF"
+    has_role dev; has_role runner
+  done
+  for written in 'dev runner' dev,runer dev,; do
+    printf 'SPILLWAY_ROLES=%s\n' "$written" > "$CONF"
+    run settle_roles "$CONF"; [ "$status" -ne 0 ]; [[ "$output" == *"invalid SPILLWAY_ROLES"* ]]
+  done
+}
+
 @test "firewall: with HTTPS as before, without it no web port and no redirection" {
   load_helpers
   HTTPS_REDIRECT=yes

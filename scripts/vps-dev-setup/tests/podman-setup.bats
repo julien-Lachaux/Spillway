@@ -37,6 +37,9 @@ setup() {
     printf 'SPILLWAY_ROLES=%s\nSPILLWAY_RUNNER_USER=runs\n' "$roles" > "$conf"
     [ "$(podman_accounts "$conf" | tr '\n' ' ')" = "${expected:+$expected }" ]
   done <<< $'dev agent\nrunner runs\ndev,runner agent runs\norchestrator'
+  # By hand, with a space.
+  printf 'SPILLWAY_ROLES=orchestrator, dev , runner\nSPILLWAY_RUNNER_USER=runs\n' > "$conf"
+  [ "$(podman_accounts "$conf" | tr '\n' ' ')" = "agent runs " ]
   echo SPILLWAY_ROLES=runner > "$conf"
   run podman_accounts "$conf"; [ "$status" -ne 0 ]; [[ "$output" == *bootstrap.sh* ]]
 }

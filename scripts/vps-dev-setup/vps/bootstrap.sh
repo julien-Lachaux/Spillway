@@ -150,6 +150,10 @@ settle_roles() {
   local roles redirect runner home key value
   roles=$(recorded "$1" SPILLWAY_ROLES)
   if [[ -n "$roles" ]]; then
+    # spillway-env accepts spaces around a name. A role that is not recognized would leave the keys
+    # of its clients as they are, without a word.
+    roles=$(sed -E 's/^[[:space:]]+|[[:space:]]+$//g; s/[[:space:]]*,[[:space:]]*/,/g' <<< "$roles")
+    valid_roles "$roles" || return 1
     if [[ -n "${SPILLWAY_ROLES:-}" && "$(tr , '\n' <<< "$roles" | sort)" != "$(tr , '\n' <<< "$SPILLWAY_ROLES" | sort)" ]]; then
       echo "SPILLWAY_ROLES is $SPILLWAY_ROLES but $1 says $roles: edit the file, or ask with 'spillway-env environment request-roles'" >&2
       return 1
