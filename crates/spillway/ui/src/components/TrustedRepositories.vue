@@ -5,7 +5,7 @@ import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, TrackedTask, Trust, TrustedRepository } from "../data/types";
 import { explain, type Explained } from "../failure";
-import { isShared } from "../model";
+import { isShared, shortName } from "../model";
 import { href } from "../route";
 import { agentModeText, trustText as words } from "../strings";
 import FailureNote from "./FailureNote.vue";
@@ -63,7 +63,7 @@ const rows = computed(() =>
 );
 const running = (project: string | null) =>
   props.tasks.filter(
-    ({ task }) => task.state === "running" && task.project === project && task.environment === props.environment.name,
+    ({ task }) => task.state === "running" && shortName(task.project) === shortName(project ?? "") && task.environment === props.environment.name,
   ).length;
 </script>
 

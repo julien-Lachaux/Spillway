@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient, type DataClient } from "../src/data/client";
 import fake from "../src/data/fake.json";
-import type { EnvironmentSnapshot } from "../src/data/types";
+import type { EnvironmentSnapshot, TrackedTask } from "../src/data/types";
 import { isShared } from "../src/model";
 import { axeViolations } from "./axe";
 import { mount, unmountAll } from "./mount";
@@ -82,6 +82,15 @@ describe("the trusted repositories of an environment", () => {
     await user.click(dialog.getByRole("button", { name: "Retirer la confiance" }));
     expect(await screen.findByText(`Confiance retirée à ${lib} sur local.`)).toBeTruthy();
     expect(change.mock.calls).toEqual([["local", lib, false, undefined]]);
+  });
+
+  it("counts the sessions of a project in a group, which its tasks name without it", async () => {
+    const user = userEvent.setup();
+    const tasks = structuredClone(fake.tasks.filter((t) => t.task.id === "t-1")) as unknown as TrackedTask[];
+    Object.assign(tasks[0]!.task, { project: "demo-cli", environment: "local" });
+    const { section } = await open("local", fakeClient({ tasks }));
+    await user.click(section.getByRole("button", remove("github.com/acme/demo-cli", "local")));
+    expect((await page.findByRole("dialog")).textContent).toContain("La session en cours n'est pas arrêtée");
   });
 
   it("shows names as text, and why the list cannot be used", async () => {
