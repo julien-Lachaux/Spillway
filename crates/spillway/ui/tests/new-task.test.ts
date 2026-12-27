@@ -42,6 +42,14 @@ describe("the preferred environment of a new task", () => {
     expect(field.textContent).toContain("dev-server-1");
   });
 
+  it("is found for a project of a group, which the orchestrator names without it", async () => {
+    const { given, projects, field } = await form();
+    given.projects = projects.map((p) => ({ ...p, id: `site/${p.id}` }));
+    given.defaultEnvironment = "dev-server-1";
+    await nextTick();
+    expect(field.textContent).toContain("dev-server-1");
+  });
+
   it("does not replace a choice already made", async () => {
     const user = userEvent.setup();
     const { given, projects, field } = await form();
