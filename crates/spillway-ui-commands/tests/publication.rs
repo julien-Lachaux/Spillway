@@ -61,7 +61,7 @@ fn world(home: &Home) -> String {
     home.program("secret-tool", "cat \"$HOME/keychain\" 2>/dev/null");
     home.program(
         "curl",
-        "cat > /dev/null; printf '%s' \"$(cat \"$HOME/github\")\"",
+        "cat > /dev/null; echo >> \"$HOME/asked\"; printf '%s' \"$(cat \"$HOME/github\")\"",
     );
     home.write("keychain", "app1:Iv1.abc:9999999999:ghu_SECRET:ghr_SECRET");
     home.program("ssh", "sleep 0.3; exec git-receive-pack \"$HOME/forge\"");
@@ -218,7 +218,7 @@ fn a_task_is_published_step_by_step_and_its_pull_request_followed() {
     listed["id"] = json!("t-1");
     listed["state"] = json!("review");
     listed["pull_request"] = json!({"number": 7, "title": "t", "state": "open"});
-    answer(&home, "task.list", json!({ "tasks": [listed] }));
+    answer(&home, "task.list", json!({ "tasks": [&listed] }));
     let reports = || home.read("requests").matches("task.pull-request").count();
     let before = reports();
     // GitHub does not say: nothing is reported.
@@ -233,4 +233,17 @@ fn a_task_is_published_step_by_step_and_its_pull_request_followed() {
     // Called at each round of the watcher, it asks again much later only.
     app.follow_pull_requests().unwrap();
     assert_eq!(reports(), before + 1);
+
+    // A repository GitHub refuses says nothing of the next one; its rate limit does.
+    answer(&home, "task.list", json!({ "tasks": [&listed, &listed] }));
+    let asked = || home.read("asked").lines().count();
+    for (message, requests) in [
+        ("Resource not accessible by integration", 2),
+        ("API rate limit exceeded for user ID 1.", 1),
+    ] {
+        github(&home, 403, json!({ "message": message }));
+        let before = asked();
+        home.app().follow_pull_requests().unwrap();
+        assert_eq!(asked() - before, requests, "{message}");
+    }
 }
