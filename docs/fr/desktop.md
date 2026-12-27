@@ -30,7 +30,8 @@ sa version.
   l'élargit au maximum, et `Entrée` bascule entre les icônes et la largeur d'avant. Au prochain lancement, vous
   la retrouvez comme vous l'avez laissée. Une fenêtre étroite démarre sur les icônes.
   Les tâches sont un onglet d'« Orchestrateur » ; « Activité » s'atteint par la palette.
-- « ← Retour » revient d'un écran ; les écrans de détail indiquent la section à laquelle ils appartiennent.
+- Les flèches en haut du menu reviennent d'un écran et avancent de nouveau ; les écrans de détail indiquent la
+  section à laquelle ils appartiennent.
 - Un nouvel atelier, une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
   « Annuler » ou Échap revient en arrière.
 - Un écran sur un environnement qui ne répond pas, ou qui parle un autre contrat, le dit au-dessus de son
@@ -338,4 +339,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: df0422b6cb033c613acb9182b7881ff97d29a717 -->
+<!-- translates: cae088d6dc925e21d8d14c9b44a958a05d47e163 -->
