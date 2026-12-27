@@ -248,8 +248,8 @@ stopped project starts it on the new orchestrator; a move that fails leaves it s
 
 Driven by the client: (1) the old orchestrator stops the project's sessions and puts their tasks
 back to `waiting`; (2) `project.export`; (3) `project.import` and `project.assign` on the new one;
-(4) `project.release` on the old one. Any failure before (4) assigns the project back to the old
-one. A project is managed by an orchestrator only between `assign` and `release`; the client
+(4) `project.release` on the old one. Any failure before (4) has the new one export and release what
+it took, then assigns the project back to the old one, with the limits it had. A project is managed by an orchestrator only between `assign` and `release`; the client
 refuses to assign it twice, and an orchestrator that cannot reach the other refuses the move.
 Journal events stay where they were written.
 

@@ -11,7 +11,7 @@ async function project(page: Page, name: string): Promise<void> {
 
 test("the mode of the agents is changed by a pull request, with the keyboard", async ({ page }) => {
   await project(page, "demo-api");
-  const change = page.getByRole("button", { name: "Changer le mode des agents" });
+  const change = page.locator(".summary").getByRole("button", { name: "Changer le mode des agents" });
   await expect(change).toHaveAttribute("aria-disabled", "false");
   await change.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Mode des agents de demo-api" });
@@ -54,7 +54,7 @@ test("the mode of the agents is changed by a pull request, with the keyboard", a
 
 test("the passphrase of the key is asked when the pull request needs it, with the keyboard", async ({ page }) => {
   await project(page, "demo-lib");
-  const change = page.getByRole("button", { name: "Changer le mode des agents" });
+  const change = page.locator(".summary").getByRole("button", { name: "Changer le mode des agents" });
   await expect(change).toHaveAttribute("aria-disabled", "false");
   await change.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Mode des agents de demo-lib" });

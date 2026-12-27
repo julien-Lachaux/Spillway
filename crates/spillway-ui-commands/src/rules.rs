@@ -23,7 +23,7 @@ pub(crate) struct OfProject {
 /// How the agent sessions of a project are isolated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum Mode {
+pub(crate) enum Mode {
     Standard,
     Sandbox,
     Container,
@@ -32,6 +32,10 @@ enum Mode {
 }
 
 impl Mode {
+    fn of(definition: &Value) -> Self {
+        Self::read(&definition["agents"]["isolation"])
+    }
+
     fn read(isolation: &Value) -> Self {
         match (isolation, isolation.as_str()) {
             (Value::Null, _) => Self::Standard,
@@ -50,6 +54,32 @@ pub(crate) struct Agents {
     defined: bool,
     mode: Mode,
     agents: Vec<Item>,
+}
+
+/// The answer of `project.definition` and the definition in it, `null` without one.
+fn definition_of(
+    fleet: &impl Fleet,
+    environment: &str,
+    project: &str,
+) -> Result<(Value, Value), CommandError> {
+    let args = argument("project", project);
+    let answer: Value = ask(fleet, environment, "project.definition", args, None)?;
+    let definition = match answer.get("definition").and_then(Value::as_str) {
+        None => Value::Null,
+        Some(text) => {
+            let table: toml::Table = text.parse().map_err(|_| {
+                CommandError::new("definition_invalid", "the definition is not valid TOML")
+            })?;
+            serde_json::to_value(table).map_err(|_| CommandError::answer())?
+        }
+    };
+    Ok((answer, definition))
+}
+
+/// `None`: the environment did not say, or the definition cannot be read.
+pub(crate) fn mode_of(fleet: &impl Fleet, environment: &str, project: &str) -> Option<Mode> {
+    let (_, definition) = definition_of(fleet, environment, project).ok()?;
+    Some(Mode::of(&definition))
 }
 
 impl<F: Fleet> App<F> {
@@ -133,21 +163,11 @@ impl<F: Fleet> App<F> {
         project: &str,
     ) -> Result<Agents, CommandError> {
         self.usable(environment)?;
-        let args = argument("project", project);
-        let answer: Value = ask(&self.fleet, environment, "project.definition", args, None)?;
-        let text = answer.get("definition").and_then(Value::as_str);
-        let definition = match text {
-            None => Value::Null,
-            Some(text) => {
-                let table: toml::Table = text.parse().map_err(|_| {
-                    CommandError::new("definition_invalid", "the definition is not valid TOML")
-                })?;
-                serde_json::to_value(table).map_err(|_| CommandError::answer())?
-            }
-        };
+        let (answer, definition) = definition_of(&self.fleet, environment, project)?;
+        let defined = !definition.is_null();
         let mut agents = catalog::deduce(&definition);
         agents.retain(|item| item.kind == Kind::Agent);
-        if text.is_none() {
+        if !defined {
             for agent in &mut agents {
                 agent.active = true;
                 agent.reason = "no definition";
@@ -155,8 +175,8 @@ impl<F: Fleet> App<F> {
         }
         Ok(Agents {
             base: answer.get("base").and_then(Value::as_str).map(Into::into),
-            defined: text.is_some(),
-            mode: Mode::read(&definition["agents"]["isolation"]),
+            defined,
+            mode: Mode::of(&definition),
             agents,
         })
     }

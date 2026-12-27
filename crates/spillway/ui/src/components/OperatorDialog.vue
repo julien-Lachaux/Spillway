@@ -23,6 +23,10 @@ const props = defineProps<{
   /** What opens the key; `none`: this workstation, which has one account. */
   unlock: "passphrase" | "agent" | "none";
   help: string;
+  /** Why nothing can be sent yet. */
+  held?: string | null;
+  /** It takes something away. */
+  danger?: boolean;
   action: (passphrase: string | undefined) => Promise<void>;
 }>();
 const emit = defineEmits<{ close: [] }>();
@@ -46,7 +50,7 @@ function leave(event: Event): void {
 onUnmounted(() => (passphrase.value = ""));
 
 async function submit(): Promise<void> {
-  if (busy.value) return;
+  if (busy.value || props.held) return;
   failure.value = null;
   wrong.value = props.unlock === "passphrase" && passphrase.value === "";
   if (wrong.value) {
@@ -81,6 +85,7 @@ async function submit(): Promise<void> {
         <DialogDescription>{{ lead }}</DialogDescription>
         <slot />
         <form class="form" novalidate @submit.prevent="submit">
+          <slot name="form" />
           <template v-if="unlock === 'passphrase'">
             <label :for="id">{{ approvalText.passphrase }}</label>
             <input
@@ -101,13 +106,21 @@ async function submit(): Promise<void> {
           <div v-else-if="unlock === 'agent'" class="banner" data-severity="info">
             <p><strong>{{ approvalText.agentTitle }}</strong> {{ approvalText.agentDetail }}</p>
           </div>
+          <p v-if="held" :id="`${id}-held`" class="detail">{{ held }}</p>
           <p v-if="failure" :id="`${id}-failure`" role="alert" class="reason">
             {{ failure.text }} <code v-if="failure.detail" lang="en">{{ failure.detail }}</code>
           </p>
           <p role="status" class="detail">{{ busy ? approvalText.sending : "" }}</p>
           <p class="dialog-actions">
             <DialogClose type="button" :aria-disabled="busy">{{ text.cancel }}</DialogClose>
-            <button type="submit" class="primary" :aria-disabled="busy">{{ label }}</button>
+            <button
+              type="submit"
+              :class="danger ? 'danger' : 'primary'"
+              :aria-disabled="busy || !!held"
+              :aria-describedby="held ? `${id}-held` : undefined"
+            >
+              {{ label }}
+            </button>
           </p>
         </form>
       </DialogContent>

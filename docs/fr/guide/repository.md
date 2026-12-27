@@ -73,10 +73,10 @@ Un job qui ne peut pas être exigé est listé avec la raison. Une autre CI que 
 | Conteneur | un conteneur à lui, avec son atelier seulement |
 
 Un projet neuf est en mode Standard, et **aucun agent n'y tourne tant que vous n'avez pas déclaré le dépôt fiable**
-sur l'environnement : ajoutez-le à [`SPILLWAY_TRUSTED_REPOS`](../spillway-env.md#agents) dans ses réglages. Sans cette
+sur l'environnement, depuis cette fiche ou [depuis celle de cet environnement](environments.md#déclarer-un-dépôt-fiable). Sans cette
 confiance, choisissez **Sandbox** ou **Conteneur**. Une tâche de niveau 5 demande l'un des deux sur une machine
 partagée, même pour un dépôt fiable. **Changer** ouvre une
 pull request, et le mode change pour les prochaines sessions une fois que vous l'avez fusionnée. Dans ces
 deux modes, la commande de démarrage du projet n'est pas lancée, et
 [l'environnement doit être préparé](../spillway-env.md#agents-en-conteneur).
-<!-- translates: 5eb671f1f92e218627e17ed7b1661717b8989dd4 -->
+<!-- translates: 5924a84d825bd3a6b9d72b1bf0abd2c43a9f2f12 -->

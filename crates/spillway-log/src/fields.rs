@@ -136,10 +136,7 @@ pub fn id(value: &str) -> Result<(), String> {
 
 /// Characters that move the cursor, hide text or reorder it on a terminal.
 pub fn is_unsafe_char(c: char) -> bool {
-    c.is_control()
-        || matches!(c,
-            '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-            | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
+    c.is_control() || spillway_common::text::is_hidden(c)
 }
 
 /// Free text on one line: who approved, and why.

@@ -2,7 +2,7 @@
 //! task changes in a way someone may want to know.
 
 use std::fs::OpenOptions;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -71,10 +71,26 @@ pub fn append(root: &Path, at: String, kind: &str, task: &Task) -> io::Result<()
         environment: task.environment.clone(),
     };
     let mut options = OpenOptions::new();
-    options.create(true).append(true);
+    options.create(true).read(true).append(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut line = serde_json::to_vec(&event)?;
+    let mut file = options.open(root.join(FILE))?;
+    let mut line = Vec::new();
+    if cut(&mut file)? {
+        line.push(b'\n');
+    }
+    serde_json::to_writer(&mut line, &event)?;
     line.push(b'\n');
-    options.open(root.join(FILE))?.write_all(&line)
+    file.write_all(&line)
+}
+
+/// Whether the last write was interrupted: the next event would be lost with what is left of it.
+fn cut(file: &mut std::fs::File) -> io::Result<bool> {
+    if file.seek(SeekFrom::End(0))? == 0 {
+        return Ok(false);
+    }
+    file.seek(SeekFrom::End(-1))?;
+    let mut last = [0];
+    file.read_exact(&mut last)?;
+    Ok(last != *b"\n")
 }

@@ -103,6 +103,30 @@ describe("the form of a new project", () => {
     expect(install).toHaveBeenCalledOnce();
   });
 
+  it("checks again after a return in the middle of the checks", async () => {
+    const user = userEvent.setup();
+    const client = linked();
+    const check = client.checkProject;
+    let answer = () => {};
+    const first = vi.spyOn(client, "checkProject").mockImplementationOnce(async (...asked) => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return check(...asked);
+    });
+    mount(client, "#/new-project");
+    await toChecks(user);
+    await expect.poll(() => first.mock.calls.length).toBe(1);
+    await press(user, "Retour");
+    await page.findByRole("heading", { name: "Cloner sur quel environnement ?" });
+    await press(user, "Continuer");
+    expect(await page.findByRole("button", { name: "Décrire le projet" })).toBeTruthy();
+    // The answer to the checks that were left starts nothing more.
+    const calls = first.mock.calls.length;
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(first.mock.calls.length).toBe(calls);
+    expect(page.getByRole("button", { name: "Décrire le projet" })).toBeTruthy();
+  });
+
   it("copies the key of the workstation when GitHub refuses it", async () => {
     const user = userEvent.setup();
     const client = linked({ refused: { git: ["git_key_refused"] } });
@@ -287,6 +311,61 @@ describe("the form of a new project", () => {
     expect(page.getByRole<HTMLInputElement>("radio", { name: "Choisir acme/demo-docs" }).checked).toBe(true);
   });
 
+  describe("when the environments are read again", () => {
+    beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"] }));
+    afterEach(() => void vi.useRealTimers());
+
+    /** Two environments that can take a project; `dev-server-1` is the one chosen. */
+    async function chosen(user: User) {
+      const client = linked();
+      const local = (await client.listEnvironments()).find((e) => e.name === "local")!;
+      let cut = false;
+      client.listEnvironments = async () => [
+        local,
+        { ...local, name: "dev-server-1", ...(cut ? { status: "stale" as const, reason: "cut" } : {}) },
+      ];
+      const start = vi.spyOn(client, "startBrief");
+      mount(client, "#/new-project");
+      await user.type(await page.findByLabelText("Nom du projet"), "demo-new{Enter}");
+      await user.click(await page.findByRole("radio", { name: /^dev-server-1/ }));
+      const read = async (silent: boolean) => {
+        cut = silent;
+        vi.setSystemTime(Date.now() + 60_000);
+        window.dispatchEvent(new Event("focus"));
+        if (silent) await page.findByText(/^L'environnement choisi/);
+        else await expect.poll(() => page.queryByText(/^L'environnement choisi/)).toBeNull();
+      };
+      return { start, read };
+    }
+
+    it("keeps the one chosen, and goes no further while it is silent", async () => {
+      const user = userEvent.setup();
+      const { read } = await chosen(user);
+      await read(true);
+      expect(page.getByRole<HTMLInputElement>("radio", { name: /^dev-server-1/ }).checked).toBe(true);
+      expect(page.getByRole<HTMLInputElement>("radio", { name: /^local/ }).checked).toBe(false);
+      expect(await axeViolations()).toEqual([]);
+      await press(user, "Continuer");
+      expect(page.getByRole("heading", { name: "Cloner sur quel environnement ?" })).toBeTruthy();
+      await read(false);
+      await press(user, "Continuer");
+      expect(await page.findByRole("heading", { name: "Vérifications avant de commencer" })).toBeTruthy();
+    });
+
+    it("never starts on another one than the one that was checked", async () => {
+      const user = userEvent.setup();
+      const { start, read } = await chosen(user);
+      await press(user, "Continuer");
+      await page.findByText("Tout est prêt.");
+      await read(true);
+      await press(user, "Décrire le projet");
+      expect(start).not.toHaveBeenCalled();
+      await read(false);
+      await press(user, "Décrire le projet");
+      await expect.poll(() => start.mock.calls.map((call) => call[1])).toEqual(["dev-server-1"]);
+    });
+  });
+
   it("lists the repositories, and which have .spillway/", async () => {
     const user = userEvent.setup();
     const client = linked();
@@ -445,6 +524,24 @@ describe("the deployment", () => {
     await user.click(within(question).getByRole("button", { name: "Abandonner" }));
     await expect.poll(() => main().queryByRole("heading", { name: "Déploiements incomplets" })).toBeNull();
     expect(abandon).toHaveBeenCalledWith("local", "acme/demo-docs");
+  });
+
+  it("gives the project to the orchestrator once deployed", async () => {
+    const user = userEvent.setup();
+    const client = linked();
+    const assign = vi.spyOn(client, "assignProject").mockRejectedValueOnce(new CommandFailure("orchestrator_silent", "", "dev-server-2"));
+    mount(client, "#/new-project");
+    await deploy(user);
+    await press(user, "Copier la clé et ouvrir GitHub");
+    await press(user, "Continuer");
+    // The deployment is done all the same.
+    expect(await page.findByText("Déploiement terminé.")).toBeTruthy();
+    expect((await page.findByRole("alert")).textContent).toContain("dev-server-2 ne répond pas");
+    expect(await axeViolations()).toEqual([]);
+    await press(user, "Confier à nouveau à l'orchestrateur");
+    expect(await page.findByText(/L'orchestrateur de ce poste gère ce projet/)).toBeTruthy();
+    expect(page.queryByRole("alert")).toBeNull();
+    expect(assign.mock.calls).toEqual([["local", "octo-example/demo-new"], ["local", "octo-example/demo-new"]]);
   });
 
   it("starts no further step once the screen is left", async () => {

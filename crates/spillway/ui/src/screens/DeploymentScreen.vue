@@ -12,7 +12,7 @@ import TechnicalDetail from "../components/TechnicalDetail.vue";
 import WorkstationKey from "../components/WorkstationKey.vue";
 import type { GuidedState } from "../components/GuidedStep.vue";
 import type { DataClient } from "../data/client";
-import type { Deployment, DeploymentStep } from "../data/types";
+import type { Assigned, Deployment, DeploymentStep } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { href } from "../route";
 import { checksText, deployText, ownKeyText, text } from "../strings";
@@ -35,6 +35,9 @@ const failure = ref<(Explained & { code: string; subject: string | null }) | nul
 const opening = ref(false);
 const notes = ref<string[]>([]);
 const url = ref<string | null>(null);
+/** Where the project went once deployed, or why nowhere: the deployment is done either way. */
+const assigned = ref<Assigned | null>(null);
+const unassigned = ref<Explained | null>(null);
 /** The key to add, kept while its guide is open even once GitHub accepts it. */
 const key = ref<DeploymentStep["key"]>(null);
 const guide = ref(false);
@@ -86,6 +89,15 @@ async function one(): Promise<DeploymentStep> {
   return step;
 }
 
+async function assign(): Promise<void> {
+  unassigned.value = null;
+  try {
+    assigned.value = await props.client.assignProject(props.environment, props.repository);
+  } catch (error) {
+    unassigned.value = explain(error);
+  }
+}
+
 /** Until one stops, or needs a hand. */
 async function run(): Promise<void> {
   if (running.value || done.value) return;
@@ -106,12 +118,25 @@ async function run(): Promise<void> {
         guide.value = true;
         return;
       }
+      if (next.value === "done") await assign();
     }, "");
   } catch (error) {
     const known = error instanceof CommandFailure ? error : null;
     failure.value = { ...explain(error), code: known?.code ?? "", subject: known?.subject ?? null };
   } finally {
     running.value = false;
+  }
+}
+
+const assigning = ref(false);
+async function assignAgain(): Promise<void> {
+  if (assigning.value) return;
+  assigning.value = true;
+  try {
+    // The other screens read where the project is.
+    await perform(assign, "");
+  } finally {
+    assigning.value = false;
   }
 }
 
@@ -204,8 +229,16 @@ onMounted(async () => {
     <p v-if="failure.detail"><TechnicalDetail :words="failure.detail" /></p>
   </div>
   <div v-if="done" class="banner split" data-severity="info">
-    <p><strong>{{ deployText.doneTitle }}</strong> {{ deployText.doneDetail(repository, environment) }}</p>
+    <p><strong>{{ deployText.doneTitle }}</strong> {{ deployText.doneDetail(repository, environment) }}<template v-if="assigned">{{ " " }}{{ deployText.assigned(assigned) }}</template></p>
     <a class="btn primary" :href="href('projects')">{{ deployText.seeProjects }}</a>
+  </div>
+
+  <div v-if="done && unassigned" class="banner split" data-severity="warning" role="alert">
+    <div>
+      <p><strong>{{ deployText.notAssigned }}</strong> {{ unassigned.text }}</p>
+      <p v-if="unassigned.detail"><TechnicalDetail :words="unassigned.detail" /></p>
+    </div>
+    <button type="button" :aria-disabled="assigning" @click="assignAgain">{{ deployText.assignAgain }}</button>
   </div>
 
   <section v-if="known" class="card deployment">

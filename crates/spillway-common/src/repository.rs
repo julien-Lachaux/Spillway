@@ -68,8 +68,8 @@ impl IsolationRequired {
         match self {
             Self::Always => format!(
                 "{project} is not trusted on this environment: its agents must run in a sandbox or \
-                 a container. To go on, {isolate}. If you trust its code, the operator can add the \
-                 repository to SPILLWAY_TRUSTED_REPOS in the settings of the environment instead"
+                 a container. To go on, {isolate}. If you trust its code, the operator can \
+                 declare the repository trusted there instead (`spillway-env trust add`)"
             ),
             _ => format!(
                 "{project} has a task at the level the operator validates, on an environment that \
@@ -108,6 +108,51 @@ pub struct RepositoryList {
     pub repositories: Vec<Repository>,
 }
 
+impl RepositoryList {
+    /// The clone an orchestrator means by `name`: it names a project without its group. Two groups
+    /// may each have a project of that name, and nothing says which one is meant: the error lists
+    /// them.
+    pub fn called(self, name: &str) -> Result<Option<Repository>, String> {
+        let mut found: Vec<Repository> = self
+            .repositories
+            .into_iter()
+            .filter(|r| r.project.rsplit('/').next() == Some(name))
+            .collect();
+        if found.len() > 1 {
+            let all: Vec<_> = found.iter().map(|r| r.project.as_str()).collect();
+            return Err(format!(
+                "several projects are named {name} there ({}): an orchestrator cannot tell them \
+                 apart, keep one",
+                all.join(", ")
+            ));
+        }
+        Ok(found.pop())
+    }
+}
+
+/// Where the list of trusted repositories is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrustSource {
+    /// `SPILLWAY_TRUSTED_REPOS`, in the settings of the environment.
+    Settings,
+    /// The folder of the operator account.
+    Operator,
+}
+
+/// `trust.list`, and the list after `trust.add` and `trust.remove`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrustedRepositories {
+    /// `<host of the forge>/<owner>/<repo>`, as written: case is ignored.
+    pub repositories: Vec<String>,
+    pub source: TrustSource,
+    /// Whether the agents of a trusted repository must still be isolated for a task at the top
+    /// level. `None` under the operator account, which cannot look at the projects.
+    pub shared: Option<bool>,
+    /// Why the list cannot be used: nothing is trusted then.
+    pub problem: Option<String>,
+}
+
 /// `repo.prepare`: what to register on the forge.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PreparedKey {
@@ -138,6 +183,28 @@ mod tests {
         let read: DeployKey = serde_json::from_value(key).unwrap();
         let written = serde_json::to_value(&read).unwrap();
         (read, written)
+    }
+
+    #[test]
+    fn a_name_without_a_group_means_one_clone_or_none() {
+        let list = |projects: &[&str]| -> RepositoryList {
+            let clone = |project: &&str| {
+                json!({"project": project, "forge": "github.com", "dir": "/r",
+                       "remote": "github/acme/demo", "default_branch": null,
+                       "key": {"fingerprint": null}, "has_up_command": false,
+                       "min_version": null, "last_fetch": null})
+            };
+            let all: Vec<Value> = projects.iter().map(clone).collect();
+            serde_json::from_value(json!({ "repositories": all })).unwrap()
+        };
+        let called =
+            |projects: &[&str]| list(projects).called("demo").map(|r| r.map(|r| r.project));
+        assert_eq!(called(&["demo", "a/demo-2"]), Ok(Some("demo".into())));
+        assert_eq!(called(&["a/demo", "demo-2"]), Ok(Some("a/demo".into())));
+        assert_eq!(called(&["demo/other"]), Ok(None));
+        assert!(called(&["a/demo", "demo"])
+            .unwrap_err()
+            .contains("(a/demo, demo)"));
     }
 
     /// `repo.list`: the contract leaves `key.read` and `key.write` out, so they stay out.

@@ -12,6 +12,7 @@ use std::time::Duration;
 use home::{refused, Home};
 use serde_json::{json, Value};
 
+const FAKE: &str = include_str!("../../spillway/ui/src/data/fake.json");
 const BRANCH: &str = "task/20261223-abc";
 /// The public key of the documentation of minisign.
 const KEY: &str = "untrusted comment: minisign public key\n\
@@ -197,4 +198,39 @@ fn a_task_is_published_step_by_step_and_its_pull_request_followed() {
     github(&home, 200, json!({"state": "open", "merged": false}));
     let (code, _) = refused(&app, "task_done", of);
     assert_eq!(code, "pull_request_open");
+
+    // While nobody looks: an open pull request is asked about, and what became of it is reported.
+    let fake: Value = serde_json::from_str(FAKE).unwrap();
+    let mut info = fake["environments"][0]["info"].clone();
+    info["roles"] = json!(["dev", "orchestrator"]);
+    answer(&home, "environment.info", info);
+    let stats = fake["environments"][0]["stats"].clone();
+    for (command, data) in [
+        ("workspace.list", json!({"workspaces": []})),
+        ("environment.stats", stats),
+        ("environment.check", json!({"checks": []})),
+        ("group.list", json!({"groups": []})),
+        ("project.review", json!({"commands": [], "skipped": []})),
+    ] {
+        answer(&home, command, data);
+    }
+    let mut listed = fake["tasks"][0]["task"].clone();
+    listed["id"] = json!("t-1");
+    listed["state"] = json!("review");
+    listed["pull_request"] = json!({"number": 7, "title": "t", "state": "open"});
+    answer(&home, "task.list", json!({ "tasks": [listed] }));
+    let reports = || home.read("requests").matches("task.pull-request").count();
+    let before = reports();
+    // GitHub does not say: nothing is reported.
+    github(&home, 500, json!({"message": "boom"}));
+    home.app().follow_pull_requests().unwrap();
+    assert_eq!(reports(), before);
+    github(&home, 200, json!({"state": "closed", "merged": true}));
+    let app = home.app();
+    app.follow_pull_requests().unwrap();
+    assert_eq!(reports(), before + 1);
+    assert!(home.read("requests").contains("\"state\":\"merged\""));
+    // Called at each round of the watcher, it asks again much later only.
+    app.follow_pull_requests().unwrap();
+    assert_eq!(reports(), before + 1);
 }

@@ -89,6 +89,10 @@ export function tellFact(fact: Fact, environment: string, exists: (slug: string)
       const why = fact.code ? ` (${fact.code})` : "";
       return of("workspace", level, `Atelier ${fact.branch} : ${words}${why}`, more);
     }
+    case "repository-trusted":
+      return of("environment", "warning", `${fact.repository} déclaré fiable sur ${environment} : ses agents peuvent y tourner sans isolation`);
+    case "repository-untrusted":
+      return of("environment", "info", `Confiance retirée à ${fact.repository} sur ${environment}`);
     case "orchestrator-started":
       return of("project", "info", `Orchestrateur démarré sur ${environment}`);
     case "orchestrator-stopped":

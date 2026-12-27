@@ -34,7 +34,6 @@ pub use github::{
 };
 pub use isolation::{set_isolation, ISOLATIONS};
 pub use migrate::{add_open_question, upgrade_tree, Upgraded, CURRENT_SCHEMA_VERSION};
-pub(crate) use render::hidden;
 pub use render::{render_for_model, render_human, render_json};
 pub use rules::{read_rules, Action, Day, Rule, Trigger, RULES_PATH, RULES_SCHEMA_VERSION};
 pub use secrets::suspicious_lines;

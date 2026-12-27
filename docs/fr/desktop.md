@@ -85,6 +85,9 @@ hors de l'application apparaît après l'action suivante, ou au prochain démarr
 « Configuration > Notifications et zone de notification » choisit ce dont le système est averti, et permet de
 l'essayer. L'application lit pour cela les environnements toutes les 2 minutes, fenêtre fermée ou non.
 
+- Elle demande aussi à GitHub toutes les 10 minutes ce que deviennent les pull requests ouvertes des tâches,
+  quels que soient vos choix ici. Fusionnée, la tâche se termine ; fermée sans fusion, elle vous attend dans
+  **À traiter**. Elle ne fusionne jamais, et une réponse qui n'arrive pas ne change rien.
 - Une alerte dit ce qui s'est passé et nomme l'environnement ou le projet, jamais un titre, une branche ou un
   message : elle peut s'afficher sur un écran verrouillé. Le détail est dans la fenêtre.
 - L'icône de la zone de notification montre combien de tâches sont en cours et ce qui vous attend. Son menu
@@ -326,4 +329,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: a399a3caa4f952fc10357333be3bf010bd215cfb -->
+<!-- translates: a5f6e83cea68ca5c2702e3cb41df9f00818615b2 -->

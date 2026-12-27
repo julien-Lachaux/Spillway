@@ -140,6 +140,8 @@ export interface Repository {
   has_up_command: boolean;
   min_version: string | null;
   last_fetch: string | null;
+  /** Which of its agents must be isolated there; `always`: untrusted. Absent: too old to tell. */
+  isolation_required?: "never" | "top_level" | "always";
 }
 
 /** One entry of `worktree.list`. */
@@ -498,6 +500,7 @@ export type Fact =
   | { type: "environment-status"; status: EnvironmentStatus }
   | { type: "environment-updated"; from: string; to: string }
   | { type: "update-available"; version: string }
+  | { type: "repository-trusted" | "repository-untrusted"; repository: string }
   | { type: "workspace-created"; slug: string; project: string; branch: string; by: string }
   | { type: "workspace-state"; slug: string; project: string; branch: string; state: Workspace["state"]; code: string | null }
   | { type: "workspace-removed"; slug: string; project: string; branch: string }
@@ -778,6 +781,14 @@ export interface DeploymentStep extends Deployment {
   notes: string[];
 }
 
+/** Where a project that was just deployed went. */
+export interface Assigned {
+  /** The environment of its orchestrator; `null`: the workstation has none, and no other was chosen. */
+  orchestrator: string | null;
+  /** It managed a project of this name before. */
+  already: boolean;
+}
+
 /** A page of the repositories the GitHub App has access to. */
 export interface GithubRepositories {
   repositories: {
@@ -878,6 +889,24 @@ export interface ModeChange {
   number: number;
   title: string;
   url: string;
+}
+
+/** One repository on the page of an environment: cloned there, trusted there, or both. */
+export interface TrustedRepository {
+  /** `github.com/owner/repo`. */
+  repository: string;
+  /** Its clone; `null`: trusted, and not on the environment. */
+  project: string | null;
+  trusted: boolean;
+  /** At its base branch; `null`: not known. */
+  mode: Isolation | "unknown" | null;
+}
+
+/** `trusted_repositories`: which agents may run without isolation on an environment. */
+export interface Trust {
+  /** Why the environment cannot use its list: nothing is trusted then. */
+  problem: string | null;
+  repositories: TrustedRepository[];
 }
 
 /** `agent_mode`: how the default branch on GitHub isolates the agents. */

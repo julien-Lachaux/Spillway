@@ -12,6 +12,7 @@ pub mod release;
 pub mod repository;
 pub mod request;
 pub mod secrets;
+pub mod text;
 pub mod workspace;
 
 /// The version shared by every binary of the workspace (one repo, one version).

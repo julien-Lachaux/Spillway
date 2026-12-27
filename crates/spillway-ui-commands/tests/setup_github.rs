@@ -74,20 +74,29 @@ fn each_step_is_checked_and_a_refusal_says_which_one() {
         assert_eq!(refused(&app, "github_link_poll", json!({})).0, code);
     }
     assert_eq!(refused(&app, "github_access", json!({})).0, "failed");
-    api(
-        &home,
-        TOKEN,
-        200,
-        json!({"access_token": "ghu_a", "refresh_token": "ghr_b", "expires_in": 28800}),
-    );
+    let linked = json!({"access_token": "ghu_a", "refresh_token": "ghr_b", "expires_in": 28800});
     api(
         &home,
         "GET api.github.com/user",
         200,
         json!({"login": "octo"}),
     );
+    // GitHub in trouble, then out of reach: the code is still good, the link goes on.
+    api(&home, TOKEN, 503, json!(null));
     run("github_link_start", json!({}));
     thread::sleep(Duration::from_millis(1100));
+    assert_eq!(run("github_link_poll", json!({})), json!({"login": null}));
+    api(&home, TOKEN, 200, linked);
+    run("github_link_start", json!({}));
+    home.program(
+        "curl",
+        "echo 'curl: (6) Could not resolve host' >&2; exit 6",
+    );
+    thread::sleep(Duration::from_millis(1100));
+    assert_eq!(run("github_link_poll", json!({})), json!({"login": null}));
+    github::fakes(&home);
+    // Asked less often after a failure.
+    thread::sleep(Duration::from_millis(2100));
     assert_eq!(run("github_link_poll", json!({})), json!({"login": "octo"}));
 
     // Not installed, then installed without a permission, then complete.

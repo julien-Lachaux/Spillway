@@ -260,7 +260,7 @@ fn hostile_strings_stay_strings() {
     tree["workspace"] = json!({ "up": up });
     let toml = round_trip(&tree);
     assert_eq!(toml.lines().filter(|l| l.starts_with('[')).count(), 2);
-    let shown = |c: char| c == '\n' || !(c.is_control() || crate::definition::hidden(c));
+    let shown = |c: char| c == '\n' || !(c.is_control() || spillway_common::text::is_hidden(c));
     assert!(toml.chars().all(shown), "{toml}");
 }
 

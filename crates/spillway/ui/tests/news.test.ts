@@ -23,6 +23,8 @@ describe("a line of the journal", () => {
     [{ type: "project-added", project: "demo" }, "project", "ok", "Projet demo ajouté sur box"],
     [{ type: "project-removed", project: "demo" }, "project", "info", "Projet demo retiré de box"],
     [{ type: "key-revoked", project: "demo" }, "project", "warning", "Clé de déploiement de demo révoquée sur GitHub pour box"],
+    [{ type: "repository-trusted", repository: "github.com/acme/demo" }, "environment", "warning", "github.com/acme/demo déclaré fiable sur box : ses agents peuvent y tourner sans isolation"],
+    [{ type: "repository-untrusted", repository: "github.com/acme/demo" }, "environment", "info", "Confiance retirée à github.com/acme/demo sur box"],
     [{ type: "orchestrator-started" }, "project", "info", "Orchestrateur démarré sur box"],
     [{ type: "orchestrator-stopped" }, "project", "warning", "Orchestrateur arrêté sur box"],
     [{ type: "project-assigned", project: "demo" }, "project", "info", "demo géré par l'orchestrateur de box"],

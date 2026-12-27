@@ -82,6 +82,7 @@ test("GitHub is linked, then a project is created, with the keyboard", async ({ 
   await page.getByRole("button", { name: /^Copier la clé et ouvrir GitHub/ }).press("Enter");
   await page.getByRole("button", { name: "Continuer" }).press("Enter", { timeout: 15_000 });
   await expect(page.getByText(/octo-example\/demo-new est cloné sur local/)).toBeVisible();
+  await expect(page.getByText(/L'orchestrateur de ce poste gère ce projet/)).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
 });
 
@@ -106,6 +107,9 @@ test("a deployment is left, resumed, and a failed step retried alone; then GitHu
 
   // The same page goes on: the fake client keeps the link.
   await page.getByRole("link", { name: "Configuration" }).press("Enter");
+  await page.getByRole("button", { name: "Vérifier le lien" }).press("Enter");
+  await expect(page.getByText("Le lien avec GitHub est valide.")).toBeVisible();
+  await expect(page.getByText(/^vérifié à/)).toBeVisible();
   await page.getByRole("button", { name: "Délier le compte GitHub" }).press("Enter");
   const question = page.getByRole("alertdialog");
   expect(await axeViolations(page)).toEqual([]);

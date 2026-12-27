@@ -324,7 +324,8 @@ runs the tests and both reviews again on what the branch holds now, in the same 
 refused once the task has a pull request.
 
 `sync` asks GitHub what became of the pull request and reports it with `task.pull-request`. The
-application does it when you open the page of the task. Nothing does it in the background yet.
+application does it when you open the page of the task, and every 10 minutes for the open pull requests
+while it runs, window closed or not.
 
 - **Merged**: the task is `done` and `serve` removes its workspace with `workspace.down` without
   `force`. A worktree with changes stays, and the task's log says so.

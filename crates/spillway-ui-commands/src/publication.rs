@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -16,13 +17,25 @@ use spillway::publish::{self, Choice, Published, Step};
 use spillway::{deploy, github, release};
 use spillway_common::repository::RepositoryList;
 use spillway_common::request::Actor;
+use spillway_orchestrator::task::State;
 use spillway_routing::plain;
 
 use crate::app::lock;
 use crate::{App, CommandError, Fleet, Program};
 
+/// Between two looks at the open pull requests: each one is a request to GitHub, and one more to its
+/// orchestrator and its environment.
+const FOLLOW_EVERY: Duration = Duration::from_secs(600);
+
 /// The publications of this run of the application, by orchestrator and task.
 pub(crate) type Publications = Mutex<BTreeMap<(String, String), Progress>>;
+
+/// No request to GitHub would pass: no link, no network, or a refusal such as its rate limit.
+const GITHUB_FAILS: [&str; 3] = [
+    "github_not_linked",
+    "github_unreachable",
+    "github_forbidden",
+];
 
 /// Where a publication is, or what stopped it.
 #[derive(Debug, Clone, Serialize)]
@@ -104,9 +117,8 @@ impl<F: Fleet> App<F> {
         let listed: RepositoryList =
             serde_json::from_value(listed).map_err(|_| CommandError::answer())?;
         let repository = listed
-            .repositories
-            .into_iter()
-            .find(|r| r.project.rsplit('/').next() == task["project"].as_str())
+            .called(task["project"].as_str().ok_or_else(missing)?)
+            .map_err(|why| CommandError::new("invalid_state", why))?
             .ok_or_else(missing)?;
         let on_github = publish::on_github(&repository.remote).ok_or_else(|| {
             CommandError::new("not_on_github", "only a repository on GitHub is published")
@@ -204,6 +216,44 @@ impl<F: Fleet> App<F> {
         self.changed();
         let (number, state) = asked?;
         Ok(PullRequest { number, state })
+    }
+
+    /// What became of the open pull requests of the tasks, asked every ten minutes while nobody
+    /// looks at them: a merged one ends its task, a closed one waits for the operator. It may be
+    /// called more often. A GitHub that does not answer says nothing: the next look tries again.
+    pub fn follow_pull_requests(&self) -> Result<(), CommandError> {
+        {
+            let mut last = lock(&self.followed);
+            if last.is_some_and(|at| at.elapsed() < FOLLOW_EVERY) {
+                return Ok(());
+            }
+            *last = Some(Instant::now());
+        }
+        let tasks = self.tracked()?;
+        let open = tasks.items.iter().filter(|t| {
+            t.task.state == State::Review
+                && t.task
+                    .pull_request
+                    .as_ref()
+                    .is_some_and(|p| p.state == "open")
+        });
+        let mut changed = false;
+        for tracked in open {
+            let Ok(on) = self.orchestrator(&tracked.orchestrator) else {
+                continue;
+            };
+            match publish::sync(&on, &tracked.task.id, &Actor::Operator) {
+                Ok((_, state)) => changed |= state != "open",
+                // The others would get the same answer.
+                Err(failure) if GITHUB_FAILS.contains(&failure.code.as_str()) => break,
+                // This one only: its environment is silent, or its repository is gone.
+                Err(_) => {}
+            }
+        }
+        if changed {
+            self.changed();
+        }
+        Ok(())
     }
 
     /// The pull request was closed without merge, and the operator says that the work is done.

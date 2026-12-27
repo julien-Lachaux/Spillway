@@ -62,13 +62,12 @@ const places = computed(() =>
       return { name: e.name, blocked, about: blocked ?? (known ? say.slots(used, limit) : "") };
     }),
 );
-watch(
-  places,
-  (all) => {
-    const free = all.filter((p) => !p.blocked);
-    if (!free.some((p) => p.name === form.environment)) form.environment = free[0]?.name ?? "";
-  },
-  { immediate: true },
+// The first that can take it, until another is chosen. The environments are read again while the
+// form is filled: the one shown, then checked, is never replaced by another.
+watch(places, (all) => (form.environment ||= all.find((p) => !p.blocked)?.name ?? ""), { immediate: true });
+/** The one shown can no longer take the project. */
+const gone = computed(
+  () => form.environment !== "" && !places.value.some((p) => p.name === form.environment && !p.blocked),
 );
 watch(form, () => (refused.value = ""));
 
@@ -82,6 +81,8 @@ async function go(to: Step): Promise<void> {
   refused.value = "";
   failure.value = null;
   ready.value = false;
+  // Checks that are left can no longer say that they ended.
+  running.value = false;
   await nextTick();
   heading.value?.focus();
 }
@@ -95,12 +96,12 @@ function next(): void {
     else void go("where");
   } else if (step.value === "where") {
     if (!form.environment) refused.value = say.noEnvironment;
-    else void go("checks");
+    else if (!gone.value) void go("checks");
   }
 }
 
 async function start(): Promise<void> {
-  if (busy.value || !ready.value) return;
+  if (busy.value || !ready.value || gone.value) return;
   busy.value = true;
   failure.value = null;
   try {
@@ -206,14 +207,15 @@ onMounted(async () => {
       <ProjectChecks ref="checks" v-model:ready="ready" v-model:running="running" :client="client" :environment="form.environment" :wanted="wanted" @key="(task, file) => (key = { task, file })" />
     </template>
 
+    <p v-if="gone && step !== 'what' && !busy" :id="`${id}-gone`" role="alert" class="reason">{{ say.environmentGone(form.environment) }}</p>
     <p v-if="busy" role="status">{{ creates ? briefText.keeping : say.starting }}</p>
     <p class="actions">
       <button v-if="step === 'where'" type="button" @click="go('what')">{{ say.back }}</button>
       <button v-if="step === 'checks'" type="button" :aria-disabled="busy" @click="busy || go('where')">{{ say.back }}</button>
-      <button v-if="step !== 'checks'" type="submit" class="primary">{{ say.next }}</button>
+      <button v-if="step !== 'checks'" type="submit" class="primary" :aria-describedby="gone && step === 'where' ? `${id}-gone` : undefined">{{ say.next }}</button>
       <template v-else>
         <button v-if="!ready" type="button" class="primary" :aria-disabled="running" @click="checks?.run()">{{ say.again }}</button>
-        <button v-else type="submit" class="primary" :aria-disabled="busy">{{ creates ? briefText.describe : say.deploy }}</button>
+        <button v-else type="submit" class="primary" :aria-disabled="busy || gone" :aria-describedby="gone && !busy ? `${id}-gone` : undefined">{{ creates ? briefText.describe : say.deploy }}</button>
       </template>
     </p>
   </form>

@@ -71,6 +71,8 @@ struct Machine {
     up_fails: bool,
     /// The clone is in no group.
     ungrouped: bool,
+    /// Another repository is cloned under the same name, in a group that comes first.
+    namesake: bool,
     /// The runner it uses, the rules file, and what the forge has.
     runner: Option<&'static str>,
     rules: Option<String>,
@@ -153,12 +155,26 @@ impl Environments for Fake {
                 "usage": {"workspaces": machine.workspaces.len()},
                 "auto_update": "off", "update": null, "operator_set": true, "warnings": []
             }),
-            "repo.list" => json!({"repositories": [{
-                "project": if machine.ungrouped { "demo" } else { "group/demo" }, "forge": "github.com", "dir": "/r",
-                "remote": "github/acme/demo-site", "default_branch": "main",
-                "key": {"fingerprint": "SHA256:x"}, "has_up_command": false,
-                "min_version": null, "last_fetch": null,
-                "isolation_required": machine.isolation}]}),
+            "repo.list" => {
+                let clone = |project: &str, remote: &str| {
+                    json!({
+                        "project": project, "forge": "github.com", "dir": "/r",
+                        "remote": remote, "default_branch": "main",
+                        "key": {"fingerprint": "SHA256:x"}, "has_up_command": false,
+                        "min_version": null, "last_fetch": null,
+                        "isolation_required": machine.isolation})
+                };
+                let project = if machine.ungrouped {
+                    "demo"
+                } else {
+                    "group/demo"
+                };
+                let mut all = vec![clone(project, "github/acme/demo-site")];
+                if machine.namesake {
+                    all.insert(0, clone("a-group/demo", "github/other/demo"));
+                }
+                json!({ "repositories": all })
+            }
             "provider.check" => {
                 let providers: Vec<_> = machine
                     .providers
@@ -594,6 +610,8 @@ fn an_untrusted_project_gets_agents_only_in_a_sandbox_or_a_container() {
         (State::Waiting, Some(WaitingReason::Operator))
     );
     let said = &task.log.last().unwrap().message;
+    // The application finds the environment there.
+    assert!(said.starts_with("one: ") || said.starts_with("two: "));
     assert!(said.contains("not trusted") && said.contains("agents.isolation"));
     // Nothing was made there, and no attempt is lost.
     assert!(task.attempts.is_empty() && w.events().is_empty());
@@ -631,6 +649,28 @@ fn a_top_level_task_goes_where_it_shares_nothing_or_is_isolated() {
             .iter()
             .any(|(on, args)| on == "two" && args["top_level"] == true));
     }
+}
+
+#[test]
+fn a_top_level_task_without_a_place_says_where_and_what_to_set() {
+    let w = World::new();
+    for name in ["one", "two"] {
+        w.fake.change(name, |m| m.isolation = Some("top_level"));
+    }
+    let id = w.add(1, 2);
+    let approve = json!({"task": id, "level": 2, "by": "Jane Doe"});
+    w.request("task.approve", approve).unwrap();
+    w.tick();
+    let task = w.task(&id);
+    assert_eq!(
+        state(&task),
+        (State::Waiting, Some(WaitingReason::Operator))
+    );
+    // The application recognizes this wait there.
+    let said = &task.log.last().unwrap().message;
+    assert!(said.starts_with("one: ") || said.starts_with("two: "));
+    assert!(said.contains("agents.isolation"), "{said}");
+    assert!(task.attempts.is_empty());
 }
 
 /// `spillway-env` refuses an argument it does not know.
@@ -866,6 +906,30 @@ fn an_approval_names_the_repository_the_attempt_names() {
 }
 
 #[test]
+fn two_projects_of_the_same_name_are_never_guessed() {
+    let w = World::new();
+    w.fake.change("one", |m| m.namesake = true);
+    w.fake.change("two", |m| m.down = true);
+    let id = w.add(1, 1);
+    w.tick();
+    let task = w.task(&id);
+    assert_eq!(
+        (task.state, task.waiting_reason),
+        (State::Waiting, Some(WaitingReason::Operator))
+    );
+    assert!(w.fake.called("workspace.up").is_empty());
+    let said = &task.log.last().unwrap().message;
+    assert!(said.contains("a-group/demo, group/demo"), "{said}");
+
+    // Another environment that has only one of them takes it.
+    w.fake.change("two", |m| m.down = false);
+    w.later(OPERATOR_SECONDS + 1);
+    w.tick();
+    assert_eq!(w.task(&id).state, State::Running);
+    assert_eq!(w.fake.called("workspace.up")[0].0, "two");
+}
+
+#[test]
 fn a_task_file_that_cannot_be_read_does_not_stop_the_others() {
     let w = World::new();
     let id = w.add(2, 1);
@@ -1090,6 +1154,40 @@ fn a_review_without_verdict_or_of_a_changed_branch_is_done_again() {
 }
 
 #[test]
+fn what_is_accepted_is_one_commit_that_every_review_read() {
+    // The second reviewer is at work, or the project turned it off.
+    for security in [true, false] {
+        let w = World::new();
+        w.fake.change("one", |m| {
+            m.commit = "first".into();
+            m.definition = Some(format!(
+                "languages = [\"rust\"]\n[agents]\nreview-security = {{ enabled = {security} }}\n"
+            ));
+        });
+        let id = w.reviewed();
+        w.review(&id, "accepted");
+        w.fake.change("one", |m| m.commit = "second".into());
+        w.tick();
+        let task = w.task(&id);
+        assert_eq!(state(&task), (State::Review, Some(WaitingReason::Reviewer)));
+        assert_eq!((task.reviewing, task.accepted), (None, None));
+        assert_eq!(w.fake.called("agent.start").len(), 2);
+
+        // From the first reviewer again, on what is there now.
+        w.later(OPERATOR_SECONDS + 1);
+        w.tick();
+        let again = w.task(&id).reviewing.unwrap();
+        assert_eq!((again.step, again.commit.as_str()), (0, "second"));
+        w.review(&id, "accepted");
+        w.tick();
+        if security {
+            w.review(&id, "accepted");
+        }
+        assert_eq!(w.task(&id).accepted.as_deref(), Some("second"));
+    }
+}
+
+#[test]
 fn no_review_by_the_author_model() {
     let w = World::new();
     w.fake.change("one", |m| m.providers = vec!["acme"]);
@@ -1252,6 +1350,13 @@ fn a_project_is_exported_imported_and_released_with_events() {
     let refused = json!({"project": "demo", "tasks": hostile});
     assert!(other.request("project.import", refused).is_err());
 
+    // Never assigned there: what was imported can be removed, once.
+    other.request("project.release", release.clone()).unwrap();
+    assert!(other.store.tasks().unwrap().is_empty());
+    let again = other.request("project.release", release.clone());
+    assert_eq!(again.unwrap_err().code, "project_not_assigned");
+    other.request("project.import", import).unwrap();
+
     w.request("project.release", release).unwrap();
     assert!(w.store.tasks().unwrap().is_empty());
 
@@ -1263,6 +1368,50 @@ fn a_project_is_exported_imported_and_released_with_events() {
     assert!(crate::events::list(&other.store.root, 1)
         .unwrap()
         .is_empty());
+}
+
+#[test]
+fn an_event_written_after_a_cut_line_is_not_lost() {
+    use std::io::Write;
+    let w = World::new();
+    let first = w.add(1, 1);
+    let second = w.add(2, 1);
+    w.request("task.stop", json!({ "task": first })).unwrap();
+    // The orchestrator was killed in the middle of a write.
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(w.store.root.join("events.jsonl"))
+        .unwrap()
+        .write_all(br#"{"seq":2,"at":"2026-"#)
+        .unwrap();
+    w.request("task.stop", json!({ "task": second })).unwrap();
+    let events = crate::events::list(&w.store.root, 0).unwrap();
+    let told: Vec<_> = events.iter().map(|e| (e.seq, e.task.as_str())).collect();
+    assert_eq!(told, [(1, first.as_str()), (2, second.as_str())]);
+}
+
+#[test]
+fn a_project_whose_export_fails_is_taken_back_with_its_limits() {
+    let w = World::new();
+    let mut projects = w.store.projects().unwrap();
+    let before = projects.get_mut("demo").unwrap();
+    before.max_attempts = Some(7);
+    before.session_timeout_seconds = Some(600);
+    let before = before.clone();
+    w.store.save_projects(&projects).unwrap();
+    w.add(1, 1);
+    w.tick();
+    // The session cannot be stopped.
+    w.fake.change("one", |m| m.down = true);
+    let export = w.request("project.export", json!({"project": "demo"}));
+    assert_eq!(export.unwrap_err().code, "runtime_error");
+    let back = json!({"project": "demo", "environments": before.environments});
+    w.request("project.assign", back).unwrap();
+    let after = &w.store.projects().unwrap()["demo"];
+    assert_eq!(
+        (after.max_attempts, after.session_timeout_seconds),
+        (Some(7), Some(600))
+    );
 }
 
 #[test]

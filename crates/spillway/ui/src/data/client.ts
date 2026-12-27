@@ -3,11 +3,13 @@ import fake from "./fake.json";
 import settings from "./github.json";
 import reviews from "./reviews.json";
 import { CommandFailure } from "../failure";
-import { atLeast, isAtWork, managedName } from "../model";
+import { atLeast, isAtWork, isShared, managedName } from "../model";
+import { identityOf } from "../trust";
 import { fakeBriefs, type FakeDefinition } from "./fake-brief";
 import type {
   Activity,
   AgentMode,
+  Assigned,
   Isolation,
   ModeChange,
   ApprovalResult,
@@ -70,6 +72,7 @@ import type {
   TaskState,
   ToApprove,
   TrackedTask,
+  Trust,
   Wanted,
   Workspace,
   Worktree,
@@ -218,6 +221,13 @@ export interface DataClient {
    * operator key for this batch, unless it is all on the workstation or `ssh-agent` holds the key.
    */
   approve(commands: ChosenCommand[], passphrase?: string): Promise<ApprovalResult>;
+  /** `trust.list` of an environment, beside its clones. */
+  trustedRepositories(environment: string): Promise<Trust>;
+  /**
+   * `trust.add` or `trust.remove`. On a remote environment it needs the operator key:
+   * `passphrase` opens it, unless `ssh-agent` holds it.
+   */
+  changeTrust(environment: string, repository: string, trusted: boolean, passphrase?: string): Promise<void>;
   /** Export on `from`, import and assign on `to`, release on `from`. */
   moveProject(project: string, from: string, to: string): Promise<void>;
   /** `project.stop`: refused while tasks are at work, unless `stopTasks`. */
@@ -281,6 +291,8 @@ export interface DataClient {
   deployProject(environment: string, repository: string): Promise<DeploymentReady>;
   /** Runs the next step, and that one only: after a failure, it is retried alone. */
   stepDeployment(environment: string, repository: string): Promise<DeploymentStep>;
+  /** Once deployed: gives the project to the orchestrator chosen for new ones. */
+  assignProject(environment: string, repository: string): Promise<Assigned>;
   /** Takes a deployment off the list: what its steps did stays. */
   abandonDeployment(environment: string, repository: string): Promise<void>;
   /** The creations set aside before anything exists on GitHub. */
@@ -325,6 +337,8 @@ export interface FakeData {
   approvals: ToApprove[];
   /** By `<project>/<rule>`. */
   rule_runs: Record<string, RulePass[]>;
+  /** Trusted repositories, by environment. */
+  trust: Record<string, string[]>;
   /** By project. */
   agents: Record<string, ProjectAgents>;
   runs: Record<string, Run[]>;
@@ -640,6 +654,33 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       const id = `github/github-rules/${project.id}/${since}`;
       return [{ id, severity, environment: "github", named: false, since, read: false, type: "github-rules", project: project.id, rules }];
     });
+  }
+
+  const trusts = (name: string, repository: string) => (all.trust[name] ?? []).includes(repository);
+  /** What each environment then says of its clones. */
+  function judge(): void {
+    const clones = [
+      ...environments.flatMap((e) => (e.repositories ?? []).map((repository) => ({ environment: e.name!, repository }))),
+      ...all.projects.flatMap((p) => p.clones),
+    ];
+    for (const { environment, repository } of clones) {
+      const where = environments.find((e) => e.name === environment);
+      const required = where && isShared(where) ? "top_level" : "never";
+      repository.isolation_required = trusts(environment, identityOf(repository)) ? required : "always";
+    }
+  }
+  judge();
+  function trustOf(name: string): Trust {
+    const clones = (reachable(name).repositories ?? []).map((r) => {
+      const repository = identityOf(r);
+      const mode = all.agents[r.project]?.mode ?? ("standard" as const);
+      return { repository, project: r.project, trusted: trusts(name, repository), mode };
+    });
+    const absent = (all.trust[name] ?? []).filter((t) => !clones.some((c) => c.repository === t));
+    return {
+      problem: null,
+      repositories: [...clones, ...absent.map((repository) => ({ repository, project: null, trusted: true, mode: null }))],
+    };
   }
 
   function reachable(name: string): EnvironmentSnapshot {
@@ -1155,6 +1196,14 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         if (enabled && place.reason) throw new Error("invalid_state");
         Object.assign(place, { enabled, since: enabled ? new Date().toISOString() : null });
       }),
+    trustedRepositories: (name) => answer(() => trustOf(name)),
+    changeTrust: (name, repository, trusted, passphrase) =>
+      answer(() => {
+        if (reachable(name).address !== null) unlock(passphrase);
+        const others = (all.trust[name] ?? []).filter((t) => t !== repository);
+        all.trust[name] = trusted ? [...others, repository] : others;
+        judge();
+      }),
     rules: () => answer(() => collected(all.rules, (r) => r.orchestrator)),
     ruleRuns: (on, project, rule) =>
       answer(() => (reachable(on), all.rule_runs[`${project}/${rule}`] ?? [])),
@@ -1385,6 +1434,23 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     projectDefinition: (repository) => answer(() => briefs.status(repository)),
     deployProject: (environment, repository) => answer(() => begin(environment, repository)),
     stepDeployment: (environment, repository) => answer(() => step(environment, repository)),
+    assignProject: (environment, repository) =>
+      answer(() => {
+        const project = repository.split("/")[1]!;
+        const chosen = configuration.defaults?.orchestrator ?? "";
+        const managing = all.orchestrators.find((o) => o.projects.includes(project));
+        if (managing) return { orchestrator: managing.environment, already: true };
+        const target = chosen || "local";
+        const found = all.orchestrators.find((o) => o.environment === target);
+        if (!found) {
+          if (!chosen) return { orchestrator: null, already: false };
+          throw new CommandFailure("orchestrator_missing", "", target);
+        }
+        if (environment === "local" && target !== "local") throw new CommandFailure("orchestrator_elsewhere", "", target);
+        orchestrator(target);
+        found.projects = [...found.projects, project].sort();
+        return { orchestrator: target, already: false };
+      }),
     abandonDeployment: (environment, repository) =>
       answer(() => {
         const found = find(environment, repository);

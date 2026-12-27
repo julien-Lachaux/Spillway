@@ -124,7 +124,8 @@ fn of_issue(issue: &Issue, on: &Notifications) -> Option<Alert> {
         } => on
             .unreachable
             .then(|| alert("Environnement injoignable", name.map(String::from))),
-        What::Update { .. } => on.update.then(|| alert("Mise à jour disponible", place)),
+        // Refused by the environment, or failed there.
+        What::Update { .. } => on.update.then(|| alert("Mise à jour non installée", place)),
         _ => None,
     }
 }
@@ -357,7 +358,7 @@ mod tests {
                 update,
                 |n| &mut n.update,
                 false,
-                "Mise à jour disponible",
+                "Mise à jour non installée",
                 "Environnement dev-1",
             ),
         ];

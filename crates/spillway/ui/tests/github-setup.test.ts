@@ -138,7 +138,9 @@ describe("the guided setup of GitHub", () => {
     const opened = vi.spyOn(client, "openGithubPage");
     const user = await start(client);
     await step("Étape 4 sur 4 : Choisissez les dépôts de Spillway");
-    await said(/il lui manque : « Pull requests » en écriture/);
+    // The configuration behind says it too.
+    const dialog = within(page.getByRole("dialog"));
+    expect(await dialog.findByText(/il lui manque : « Pull requests » en écriture/)).toBeTruthy();
     const rail = within(page.getByRole("list", { name: "Étapes" })).getAllByRole("listitem");
     expect(rail.map((one) => one.textContent!.includes("Vérifiée"))).toEqual([true, true, true, false]);
 
