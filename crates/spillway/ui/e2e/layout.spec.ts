@@ -86,6 +86,18 @@ test("grids follow the width of the content, not of the window", async ({ page }
   expect(await overflows(page)).toEqual([]);
 });
 
+test("the actions of an environment are in sight in a small window", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await open(page, "#/environments");
+  const table = page.getByRole("region", { name: "Environnements" });
+  expect(await table.evaluate((frame) => frame.scrollWidth - frame.clientWidth)).toBe(0);
+  await expect(table.getByRole("columnheader", { name: "Compatibilité" })).toBeHidden();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(table.getByRole("columnheader", { name: "Compatibilité" })).toBeVisible();
+});
+
 // A size container must not become the frame of what floats inside it.
 test("the menu of a row stays beside its button", async ({ page }) => {
   await open(page, "#/workspaces");

@@ -55,6 +55,10 @@ function usage(environment: EnvironmentSnapshot): string {
   return count === null ? text.unknown : envSettingsText.runsUsed(count, info.limits.max_runs);
 }
 
+/** Left out when the room is short: the state and the address say them, and so does the page. */
+const spare = ["Accès", "Compatibilité"];
+const columns = envSettingsText.columns.map((name) => (spare.includes(name) ? { name, class: "spare" } : name));
+
 const compatibility = (environment: EnvironmentSnapshot) =>
   environment.status === "ok" ? "ok" : environment.status === "incompatible" ? "no" : "unknown";
 </script>
@@ -65,7 +69,7 @@ const compatibility = (environment: EnvironmentSnapshot) =>
   </PageHeader>
   <DataTable
     :caption="text.sections.environments"
-    :columns="[...envSettingsText.columns, { name: envSettingsText.actions, hidden: true }]"
+    :columns="[...columns, { name: envSettingsText.actions, hidden: true }]"
   >
     <tr v-for="environment in environments" :key="environmentName(environment)" :class="{ 'is-stale': environment.status === 'stale' }">
       <th scope="row">
@@ -77,7 +81,7 @@ const compatibility = (environment: EnvironmentSnapshot) =>
         <RolePills v-if="environment.info?.roles" :roles="environment.info.roles" />
         <template v-else>{{ text.unknown }}</template>
       </td>
-      <td>{{ environment.name === "local" ? text.accessLocal : text.accessSsh }}</td>
+      <td class="spare">{{ environment.name === "local" ? text.accessLocal : text.accessSsh }}</td>
       <td>
         <StatusBadge :status="environment.status" />
         <span v-if="environment.status === 'stale' && environment.last_contact" class="detail">
@@ -87,7 +91,7 @@ const compatibility = (environment: EnvironmentSnapshot) =>
         <span v-if="(environment.status === 'error' || environment.status === 'unconfirmed')" class="detail">{{ environmentReason(environment) }}</span>
       </td>
       <td class="mono">{{ environment.version ?? "—" }}</td>
-      <td>
+      <td class="spare">
         <StatePill v-if="compatibility(environment) === 'ok'" severity="ok">{{ text.compatible }}</StatePill>
         <StatePill v-else-if="compatibility(environment) === 'no'" severity="warning">{{ text.incompatibleContract }}</StatePill>
         <span v-else class="detail">{{ text.compatibilityUnknown }}</span>

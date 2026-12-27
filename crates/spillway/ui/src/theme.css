@@ -3672,6 +3672,13 @@ main > .actions {
   white-space: normal;
 }
 
+/* Little room: the columns that repeat another one leave it to the actions. */
+@container content (max-width: 860px) {
+  .spare {
+    display: none;
+  }
+}
+
 /* Little room: a label goes above its value, and a button below its text. */
 @container content (max-width: 480px) {
   .card dl,
