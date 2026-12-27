@@ -24,6 +24,10 @@ sa version.
 
 ## Se repérer
 
+- La fenêtre n'a pas de cadre du système : la barre du haut est sa barre de titre. Déplacez-la par ses zones
+  vides, double-cliquez pour l'agrandir, et utilisez les trois boutons à son extrémité droite pour la réduire,
+  l'agrandir ou la restaurer, et la fermer. Fermer se comporte comme avant : l'application peut rester dans la
+  zone de notification.
 - La barre latérale liste les sections, chacune avec ses touches. Tirez sa bordure droite pour la
   redimensionner, jusqu'à ne garder que les icônes ; un double-clic sur la bordure lui rend sa largeur habituelle.
   Avec le focus sur la bordure (`Tab`), les flèches la redimensionnent, `Début` ne garde que les icônes, `Fin`
@@ -51,9 +55,7 @@ sa version.
 - Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
   `t` pour une nouvelle tâche, `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
   `Alt ←`, `Alt →` et `F5` reviennent en arrière, avancent et relisent les données. Les flèches se déplacent dans le « ⋯ » d'une ligne.
-- Le menu se redimensionne en tirant sa bordure droite (ou aux flèches une fois la bordure sélectionnée), jusqu'à
-  ne garder que ses icônes ; un double-clic lui rend sa largeur habituelle. En haut se trouvent retour, avance et
-  « Actualiser », puis « Chercher ou agir », qui ouvre la palette.
+- En haut du menu se trouvent retour, avance et « Actualiser », puis « Chercher ou agir », qui ouvre la palette.
 - « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
   tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
 - Une tâche relue a un bouton « Publier… ». Une fenêtre récapitule ce qui sera envoyé (dépôt, branche, commits,
@@ -345,4 +347,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 93749f31900aab1e0a35742584a775bb797c0386 -->
+<!-- translates: ca89f535aeccaa8af6778edb5fe180c8f3375d9e -->

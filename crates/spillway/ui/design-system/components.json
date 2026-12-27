@@ -362,6 +362,36 @@
       ]
     }
   },
+  "SidebarBar": {
+    "kind": "complex",
+    "version": "1.1.0",
+    "status": "stable",
+    "parts": [
+      "Button"
+    ],
+    "files": [
+      "src/components/SidebarBar.vue"
+    ],
+    "selectors": [
+      ".sidebar-bar"
+    ],
+    "summary": {
+      "fr": "La petite barre en tête du menu : masquer, retour, avance, actualiser.",
+      "en": "The small bar heading the menu: hide, back, forward, refresh."
+    },
+    "rules": {
+      "fr": [
+        "Un groupe nommé ; chaque bouton dit son raccourci.",
+        "Retour et avance restent en place, indisponibles et focusables, quand il n’y a rien de ce côté.",
+        "Le pictogramme d’actualisation tourne au moins un tour ; rien ne bouge si l’utilisateur réduit les animations."
+      ],
+      "en": [
+        "A named group; each button says its shortcut.",
+        "Back and forward stay in place, unavailable and focusable, when there is nothing that way.",
+        "The refresh picture turns at least once; nothing moves when reduced motion is asked."
+      ]
+    }
+  },
   "WindowControls": {
     "kind": "complex",
     "version": "1.0.0",
@@ -470,7 +500,7 @@
   },
   "Steps": {
     "kind": "complex",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "status": "stable",
     "parts": [
       "Button",
@@ -621,7 +651,7 @@
   },
   "HelpPanel": {
     "kind": "complex",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "status": "stable",
     "parts": [
       "Button"
