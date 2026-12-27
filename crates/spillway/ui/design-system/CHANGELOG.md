@@ -12,6 +12,7 @@ One bar at the top, which is the bar of the window.
 - WindowControls 1.0.0: reduce, maximize or restore, and close, at the end of the top bar.
 - Steps 1.0.4: the guided steps start under the bar of the window.
 - HelpPanel 1.0.3: it leaves the bar of the window whole.
+- SidebarBar 1.1.1: its empty room drags the window, as the bar beside it.
 
 ## 1.8.1
 
