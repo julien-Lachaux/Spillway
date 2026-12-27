@@ -323,7 +323,8 @@ describe("the first launch", () => {
     const client = fresh();
     await client.saveConfiguration({ welcome: { closed: true, skipped: [] } });
     mount(client, "#/overview");
-    expect(await page.findByRole("link", { name: "Premiers pas" })).toBeTruthy();
+    const link = await page.findByRole("link", { name: "Premiers pas" });
+    expect(link.parentElement!.textContent!.trim()).toBe("Aucun projet pour l'instant. Premiers pas");
   });
 
   it("goes through the steps, skipping and going back, and is not opened again once finished", async () => {
