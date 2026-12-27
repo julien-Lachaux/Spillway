@@ -346,6 +346,8 @@ export const text = {
   baseBranch: "Branche de départ (facultatif)",
   baseHint: "La branche par défaut du dépôt si rien n'est saisi.",
   noWorkspaceTarget: "Aucun environnement joignable n'a de dépôt cloné : un atelier part d'un dépôt.",
+  workspaceProjectGone: "Aucun environnement joignable n'a plus le projet choisi. Choisissez-en un autre, ou attendez.",
+  workspaceEnvironmentGone: "L'environnement choisi ne répond plus, ou n'a plus ce projet. Choisissez-en un autre, ou attendez.",
   full: (used: number, limit: number) => `Limite atteinte sur cet environnement : ${used}/${limit} ateliers.`,
   probe: "Tester",
   probeName: (address: string) => `Tester ${address}`,
