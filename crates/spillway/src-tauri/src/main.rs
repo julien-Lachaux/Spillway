@@ -1,11 +1,13 @@
 //! The desktop application: one window showing the view, and the commands of
 //! `spillway-ui-commands`. Everything the commands do is in that crate; nothing is decided here.
-//! `desktop.rs` has what belongs to the desktop: alerts, the icon and the background.
+//! `desktop.rs` has what belongs to the desktop: alerts, the icon and the background; `single.rs`
+//! has what a second launch does.
 
 // No console window on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod desktop;
+mod single;
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -13,9 +15,10 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 use spillway_ui_commands::{App, CommandError};
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{Manager, State, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use desktop::Desktop;
+use single::Launch;
 
 /// The one `App`, or why it could not be opened: every command then answers with that.
 struct Core {
@@ -201,15 +204,13 @@ fn main() -> ExitCode {
     if let Some(ended) = spillway_ui_commands::answer_ssh() {
         return ended;
     }
+    let running = match single::claim() {
+        Launch::First(running) => running,
+        Launch::Second => return ExitCode::SUCCESS,
+    };
     tauri::Builder::default()
-        // First: a second launch shows the window of the one that runs, which may be hidden.
-        .plugin(tauri_plugin_single_instance::init(
-            |app: &AppHandle, _, _| {
-                desktop::open(app);
-            },
-        ))
         .invoke_handler(handler())
-        .setup(|app| {
+        .setup(move |app| {
             let core = App::open().map(Arc::new);
             let desktop = Desktop::start(app.handle(), core.as_ref().ok().cloned());
             app.manage(desktop.clone());
@@ -221,6 +222,8 @@ fn main() -> ExitCode {
                 .on_navigation(own_page)
                 .on_new_window(|_, _| NewWindowResponse::Deny)
                 .build()?;
+            let app = app.handle().clone();
+            running.answer(move || desktop::open(&app));
             Ok(())
         })
         .on_window_event(|window, event| {
