@@ -22,7 +22,9 @@ export default defineConfig({
   },
   // The build: run `npm run storybook:build` first.
   webServer: {
-    command: "npx vite preview --outDir storybook-static --host 127.0.0.1 --port 4175 --strictPort",
+    // Vite refuses a second preview in the same folder, and the one of the end-to-end tests may still
+    // be stopping. The two serve different folders on different ports.
+    command: "npx vite preview --outDir storybook-static --host 127.0.0.1 --port 4175 --strictPort --bypass-lock",
     url: address,
     reuseExistingServer: false,
   },
