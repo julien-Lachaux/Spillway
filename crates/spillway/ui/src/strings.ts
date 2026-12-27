@@ -1,5 +1,6 @@
 // Every text of the interface, in French (the language decided for the interface).
 import type {
+  Assigned,
   BriefPoint,
   BriefReading,
   Check,
@@ -886,7 +887,7 @@ export const configurationText = {
   defaultsTitle: "Valeurs par défaut de l'orchestrateur",
   newProjectOrchestrator: "Où tourne l'orchestrateur d'un nouveau projet",
   newProjectHint:
-    "Chaque projet peut ensuite choisir autre chose (écran Orchestrateur). Ce choix est enregistré sur ce poste : la création d'un projet ne l'applique pas encore.",
+    "Chaque projet peut ensuite choisir autre chose (écran Orchestrateur).",
   serviceOn: (environment: string) => `Service sur ${environment}`,
   defaultExecution: "Environnement d'exécution par défaut des tâches",
   firstWithRoom: "Automatique (le premier environnement dev avec un emplacement libre)",
@@ -1218,6 +1219,15 @@ export const deployText = {
   doneTitle: "Déploiement terminé.",
   doneDetail: (repository: string, environment: string) =>
     `${repository} est cloné sur ${environment} et son premier atelier tourne.`,
+  assigned: ({ orchestrator, already }: Assigned) => {
+    if (orchestrator === null) return "Ce poste n'a pas d'orchestrateur : aucun ne gère encore ce projet.";
+    const where = orchestrator === "local" ? "de ce poste" : `de ${orchestrator}`;
+    return already
+      ? `L'orchestrateur ${where} gère déjà un projet de ce nom : rien n'y change.`
+      : `L'orchestrateur ${where} gère ce projet.`;
+  },
+  notAssigned: "Aucun orchestrateur ne gère encore ce projet.",
+  assignAgain: "Confier à nouveau à l'orchestrateur",
   seeProjects: "Voir les projets",
   guide: "Ajouter un projet",
   keyTitle: "Ajoutez la clé de déploiement",
@@ -2189,6 +2199,15 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   too_many_attempts: () => "Le nombre d'essais permis est atteint.",
   tasks_running: () => "Des tâches de ce projet sont en cours : arrêtez-les d'abord, ou attendez qu'elles finissent.",
   project_not_assigned: () => "Ce projet n'est attribué à aucun orchestrateur.",
+  unknown_project: () => "Ce projet n'est pas cloné sur cet environnement.",
+  orchestrator_missing: (name) =>
+    `L'orchestrateur choisi pour un nouveau projet${name ? ` (${name})` : ""} n'existe plus. Choisissez-en un autre dans la configuration.`,
+  orchestrator_elsewhere: (name) =>
+    `Le projet est cloné sur ce poste, que l'orchestrateur choisi${name ? ` (${name})` : ""} ne peut pas joindre.`,
+  orchestrator_silent: (name) =>
+    `${name ?? "Un environnement"} ne répond pas : il gère peut-être déjà ce projet. Réessayez quand il répond.`,
+  orchestrator_unconfigured: (name) =>
+    `L'orchestrateur ${name ? `de ${name}` : "choisi"} ne connaît pas encore cet environnement. Lancez « spillway orchestrator configure », puis réessayez.`,
   project_already_assigned: () => "Un autre orchestrateur a déjà ce projet.",
   journal_unavailable: () => "Le journal ne peut pas être écrit : rien n'est lancé.",
   local_data: () => "Les données de l'application sur ce poste ne peuvent pas être lues ou écrites.",

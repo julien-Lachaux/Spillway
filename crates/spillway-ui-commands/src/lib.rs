@@ -5,6 +5,7 @@
 mod actions;
 mod app;
 mod approvals;
+mod assigning;
 mod briefs;
 mod dispatch;
 mod documentation;
