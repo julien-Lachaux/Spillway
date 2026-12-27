@@ -162,8 +162,9 @@ root**, so that it can be changed from the desktop application with the operator
   grants nothing. `trust.list` is a read, open to the agent account. None of them passes the
   gate of a remote orchestrator.
 - **Carry-over.** While that file does not exist, `SPILLWAY_TRUSTED_REPOS` in root's settings is the list:
-  updating an environment stops no agent. The first change starts from the setting, and the setting is
-  no longer read once the file exists. Reading both would bring back a repository whose trust was
+  updating an environment stops no agent. The first change starts from the setting, and is
+  refused while its value is invalid: its repositories would be lost without a word. The setting is no
+  longer read once the file exists. Reading both would bring back a repository whose trust was
   removed.
 - A file that cannot be read or relied on trusts nothing, and is never replaced by the setting.
   `environment check` (`isolation`) fails and says why. It also asks to remove a setting that is no longer

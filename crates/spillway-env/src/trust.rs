@@ -205,6 +205,19 @@ fn may_change(machine: &Machine, settings: &Settings, actor: Actor) -> Result<()
     }
 }
 
+/// The list of the setting, for a change that replaces it. Refused when it cannot be told: writing
+/// would lose, without a word, the repositories that are meant there.
+fn to_start_from(settings: &Settings) -> Result<Vec<String>, String> {
+    if !matches!(settings.source, Source::Read(_)) {
+        return Err("no readable settings file: run spillway-env setup".into());
+    }
+    let setting = Trusted::of_settings(settings);
+    match setting.problem {
+        Some(problem) => Err(format!("{problem}: correct the settings first")),
+        None => Ok(setting.repositories),
+    }
+}
+
 fn change_remote(
     machine: &Machine,
     settings: &Settings,
@@ -218,7 +231,7 @@ fn change_remote(
             let before = match before {
                 Some(bytes) => parse(&bytes)?,
                 // The repositories root trusted until now stay trusted.
-                None => Trusted::of_settings(settings).repositories,
+                None => to_start_from(settings)?,
             };
             serde_json::to_vec(&Given {
                 format: FORMAT,
@@ -233,18 +246,9 @@ fn change_local(machine: &Machine, change: Change, repository: &str) -> Result<(
     let store = local::store(machine)?;
     let _environment = store.lock_environment()?;
     let settings = Settings::load(machine);
-    let not_ready = |why: String| ContractError::new(ErrorCode::NotConfigured, why);
-    if !matches!(settings.source, Source::Read(_)) {
-        return Err(not_ready(
-            "no readable settings file: run spillway-env setup".into(),
-        ));
-    }
-    let before = Trusted::of_settings(&settings);
-    if let Some(problem) = before.problem {
-        // Writing the list would lose what the operator meant there.
-        return Err(not_ready(format!("{problem}: correct the settings first")));
-    }
-    let list = change.apply(before.repositories, repository).join(",");
+    let before = to_start_from(&settings)
+        .map_err(|why| ContractError::new(ErrorCode::NotConfigured, why))?;
+    let list = change.apply(before, repository).join(",");
     local::write_setting(
         machine,
         TRUSTED_REPOS,

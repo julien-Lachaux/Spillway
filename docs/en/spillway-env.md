@@ -446,8 +446,9 @@ nothing, and the `isolation` check says why.
 
 Until the operator account changes the list for the first time, `SPILLWAY_TRUSTED_REPOS` in root's
 settings is the list: `github.com/owner/repo`, comma-separated. That first change keeps the
-repositories of the setting. **From then on the setting is no longer read**, and the `isolation` check
-asks to remove it.
+repositories of the setting; if its value is invalid, the change is refused (`not_configured`) until
+root corrects it. **From then on the setting is no longer read**, and the `isolation` check asks to
+remove it.
 
 **On a local environment, the list is that setting**, which `trust add|remove --actor operator` writes. You and
 the agents share one account there: the list is a reminder, not a control.
