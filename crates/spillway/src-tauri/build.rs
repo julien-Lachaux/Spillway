@@ -98,6 +98,8 @@ const COMMANDS: &[&str] = &[
     "approvals",
     "approve",
     "task_lower_level",
+    "trusted_repositories",
+    "trust_change",
     "groups",
     "group_save",
     "group_sync",

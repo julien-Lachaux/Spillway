@@ -24,6 +24,7 @@ mod rules;
 mod settings;
 mod setup;
 mod snapshots;
+mod trust;
 mod watch;
 mod workflows;
 

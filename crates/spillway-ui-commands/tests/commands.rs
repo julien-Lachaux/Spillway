@@ -288,6 +288,11 @@ fn actions() -> Vec<(&'static str, Value)> {
         ),
         ("task_review", task),
         (
+            "trust_change",
+            json!({"environment": "dev-1", "repository": "github.com/acme/demo",
+                   "trusted": true, "passphrase": "x"}),
+        ),
+        (
             "task_lower_level",
             json!({"orchestrator": "dev-1", "task": "t1", "level": 4}),
         ),
@@ -439,6 +444,8 @@ fn actions_send_exactly_their_command() {
         .fleet
         .answer("dev-1", "repo.prepare", accepted_key(true));
     setup.fleet.answer("dev-1", "group.sync", json!({}));
+    let list = trusted(&["github.com/acme/demo"]);
+    setup.fleet.answer("dev-1", "trust.add", list);
     for (command, args) in actions() {
         setup.run(command, args);
     }
@@ -1938,6 +1945,100 @@ fn what_waits_needs_attention_until_it_is_approved() {
     assert_eq!(environments[0]["approvals"], json!([]));
     let waiting = &environments[1]["approvals"][0];
     assert_eq!(waiting["workspaces"], json!(["demo-feat"]));
+}
+
+/// What `trust.*` answers.
+fn trusted(repositories: &[&str]) -> Value {
+    json!({"repositories": repositories, "source": "operator", "shared": true, "problem": null})
+}
+
+#[test]
+fn the_trusted_repositories_are_shown_beside_the_clones_and_the_mode_of_their_agents() {
+    let setup = setup();
+    let args = json!({"environment": "dev-1"});
+    // An environment that does not know the command says so: nothing is guessed.
+    assert_ne!(setup.code("trusted_repositories", args.clone()), "");
+    let mut list = trusted(&["github.com/acme/old\u{1b}[2J"]);
+    list["problem"] = json!("not\u{1b}[2J readable");
+    setup.fleet.answer("dev-1", "trust.list", list);
+    let mut clone = sample()["repositories"][0].clone();
+    clone["project"] = json!("demo");
+    clone["forge"] = json!("github.com");
+    clone["remote"] = json!("github/acme/demo");
+    let clones = json!({"repositories": [clone]});
+    setup.fleet.answer("dev-1", "repo.list", clones);
+
+    let shown = setup.run("trusted_repositories", args.clone());
+    assert!(!shown.to_string().contains("\\u001b"), "{shown}");
+    let demo = json!({"repository": "github.com/acme/demo", "project": "demo", "trusted": false,
+                      "mode": null});
+    assert_eq!(shown["repositories"][0], demo);
+    assert_eq!(shown["repositories"][1]["project"], Value::Null);
+    assert_eq!(shown["repositories"][1]["trusted"], true);
+
+    let definition = json!({"project": "demo", "base": "main", "definition": "[agents]\nisolation = \"sandbox\"\n"});
+    setup
+        .fleet
+        .answer("dev-1", "project.definition", definition);
+    let shown = setup.run("trusted_repositories", args.clone());
+    assert_eq!(shown["repositories"][0]["mode"], "sandbox", "{shown}");
+
+    setup.fleet.silence("dev-1");
+    assert_eq!(
+        setup.code("trusted_repositories", args),
+        "unreachable"
+    );
+}
+
+#[test]
+fn a_repository_is_trusted_under_the_operator_account_and_the_journal_says_so() {
+    let setup = setup();
+    let repository = "github.com/acme/demo";
+    let change = |environment: &str, trusted: bool, passphrase: Option<&str>| {
+        json!({"environment": environment, "repository": repository, "trusted": trusted,
+               "passphrase": passphrase})
+    };
+    setup
+        .fleet
+        .answer("dev-1", "trust.add", trusted(&[repository]));
+    assert_eq!(
+        setup.code("trust_change", change("dev-1", true, None)),
+        "passphrase_required"
+    );
+    setup.fleet.world().wrong_passphrase = true;
+    assert_eq!(
+        setup.code("trust_change", change("dev-1", true, Some("no"))),
+        "passphrase_refused"
+    );
+    setup.fleet.world().wrong_passphrase = false;
+    let events = || setup.run("journal", json!({})).to_string();
+    assert!(!events().contains("repository-trusted"));
+
+    setup.run("trust_change", change("dev-1", true, Some("x")));
+    {
+        let world = setup.fleet.world();
+        let (environment, program, _, args) = &world.operator[0];
+        assert_eq!(
+            (environment.as_str(), *program, world.operator.len()),
+            ("dev-1", Program::Env, 1)
+        );
+        assert_eq!(args, &json!({"repository": repository}));
+        assert!(!world.sent.iter().any(|(_, c, _)| c == "trust.add"));
+    }
+    assert!(events().contains("repository-trusted"), "{}", events());
+
+    // An answer that does not say what was asked is not a success.
+    setup
+        .fleet
+        .answer("dev-1", "trust.remove", trusted(&[repository]));
+    setup.code("trust_change", change("dev-1", false, Some("x")));
+    assert!(!events().contains("repository-untrusted"));
+
+    // This workstation has one account: no key.
+    setup.fleet.answer("local", "trust.remove", trusted(&[]));
+    setup.run("trust_change", change("local", false, None));
+    assert_eq!(setup.fleet.sent("trust.remove").len(), 1);
+    assert!(events().contains("repository-untrusted"));
 }
 
 #[test]

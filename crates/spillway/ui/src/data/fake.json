@@ -1957,5 +1957,9 @@
       ],
       "fingerprint": "75a288c0d6898c5f7b054590845978a82a3ad79fcce3d43ff68a7501e5a91ee9"
     }
-  ]
+  ],
+  "trust": {
+    "local": ["github.com/acme/demo-cli", "github.com/acme/demo-lib"],
+    "dev-server-1": ["github.com/acme/demo-site", "github.com/acme/old-tool"]
+  }
 }

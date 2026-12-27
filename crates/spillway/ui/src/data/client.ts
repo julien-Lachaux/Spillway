@@ -70,6 +70,7 @@ import type {
   TaskState,
   ToApprove,
   TrackedTask,
+  Trust,
   Wanted,
   Workspace,
   Worktree,
@@ -218,6 +219,13 @@ export interface DataClient {
    * operator key for this batch, unless it is all on the workstation or `ssh-agent` holds the key.
    */
   approve(commands: ChosenCommand[], passphrase?: string): Promise<ApprovalResult>;
+  /** `trust.list` of an environment, beside its clones. */
+  trustedRepositories(environment: string): Promise<Trust>;
+  /**
+   * `trust.add` or `trust.remove`. On a remote environment it needs the operator key:
+   * `passphrase` opens it, unless `ssh-agent` holds it.
+   */
+  changeTrust(environment: string, repository: string, trusted: boolean, passphrase?: string): Promise<void>;
   /** Export on `from`, import and assign on `to`, release on `from`. */
   moveProject(project: string, from: string, to: string): Promise<void>;
   /** `project.stop`: refused while tasks are at work, unless `stopTasks`. */
@@ -325,6 +333,8 @@ export interface FakeData {
   approvals: ToApprove[];
   /** By `<project>/<rule>`. */
   rule_runs: Record<string, RulePass[]>;
+  /** Trusted repositories, by environment. */
+  trust: Record<string, string[]>;
   /** By project. */
   agents: Record<string, ProjectAgents>;
   runs: Record<string, Run[]>;
@@ -635,6 +645,20 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       const id = `github/github-rules/${project.id}/${since}`;
       return [{ id, severity, environment: "github", named: false, since, read: false, type: "github-rules", project: project.id, rules }];
     });
+  }
+
+  const trusts = (name: string, repository: string) => (all.trust[name] ?? []).includes(repository);
+  function trustOf(name: string): Trust {
+    const clones = (reachable(name).repositories ?? []).map((r) => {
+      const repository = r.remote.replace(/^github\//, `${r.forge}/`);
+      const mode = all.agents[r.project]?.mode ?? ("standard" as const);
+      return { repository, project: r.project, trusted: trusts(name, repository), mode };
+    });
+    const absent = (all.trust[name] ?? []).filter((t) => !clones.some((c) => c.repository === t));
+    return {
+      problem: null,
+      repositories: [...clones, ...absent.map((repository) => ({ repository, project: null, trusted: true, mode: null }))],
+    };
   }
 
   function reachable(name: string): EnvironmentSnapshot {
@@ -1147,6 +1171,13 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         if (!place) throw new Error("invalid_request");
         if (enabled && place.reason) throw new Error("invalid_state");
         Object.assign(place, { enabled, since: enabled ? new Date().toISOString() : null });
+      }),
+    trustedRepositories: (name) => answer(() => trustOf(name)),
+    changeTrust: (name, repository, trusted, passphrase) =>
+      answer(() => {
+        if (reachable(name).address !== null) unlock(passphrase);
+        const others = (all.trust[name] ?? []).filter((t) => t !== repository);
+        all.trust[name] = trusted ? [...others, repository] : others;
       }),
     rules: () => answer(() => collected(all.rules, (r) => r.orchestrator)),
     ruleRuns: (on, project, rule) =>

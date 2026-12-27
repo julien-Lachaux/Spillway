@@ -498,6 +498,7 @@ export type Fact =
   | { type: "environment-status"; status: EnvironmentStatus }
   | { type: "environment-updated"; from: string; to: string }
   | { type: "update-available"; version: string }
+  | { type: "repository-trusted" | "repository-untrusted"; repository: string }
   | { type: "workspace-created"; slug: string; project: string; branch: string; by: string }
   | { type: "workspace-state"; slug: string; project: string; branch: string; state: Workspace["state"]; code: string | null }
   | { type: "workspace-removed"; slug: string; project: string; branch: string }
@@ -878,6 +879,24 @@ export interface ModeChange {
   number: number;
   title: string;
   url: string;
+}
+
+/** One repository on the page of an environment: cloned there, trusted there, or both. */
+export interface TrustedRepository {
+  /** `github.com/owner/repo`. */
+  repository: string;
+  /** Its clone; `null`: trusted, and not on the environment. */
+  project: string | null;
+  trusted: boolean;
+  /** At its base branch; `null`: not known. */
+  mode: Isolation | "unknown" | null;
+}
+
+/** `trusted_repositories`: which agents may run without isolation on an environment. */
+export interface Trust {
+  /** Why the environment cannot use its list: nothing is trusted then. */
+  problem: string | null;
+  repositories: TrustedRepository[];
 }
 
 /** `agent_mode`: how the default branch on GitHub isolates the agents. */

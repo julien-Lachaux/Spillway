@@ -107,7 +107,7 @@ else keeps. No component gains a journal of its own.
 | passes of the rules | the orchestrator | `rule.runs` |
 | tasks closed as done, their pull request | the orchestrator | `event.list`, `task.show` |
 | runs | the queue of each runner | `run.list` |
-| workspaces, environments, projects of an environment, keys found revoked, versions, orchestrators and their projects | **the workstation** (table `event`) | the database |
+| workspaces, environments, projects of an environment, keys found revoked, trust given to a repository or taken back from the application, versions, orchestrators and their projects | **the workstation** (table `event`) | the database |
 
 How the workstation records:
 
@@ -226,6 +226,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
 | `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
 | `project_agents` | `environment`, `project` | `{base, defined, mode, agents}`: each agent of the catalogue, active or not and why; `mode`: `standard`, `sandbox`, `container`, or `unknown` for a value of `agents.isolation` this version does not know | `project.definition`, `spillway-project` catalogue |
+| `trusted_repositories` | `environment` | `{problem, repositories}`: each clone, then what is trusted and not there, `{repository, project, trusted, mode}`; `project` is `null` without a clone, `mode` is the one of `project_agents` or `null` when it is not known; `problem`: why the environment cannot use its list, nothing is trusted then | `trust.list`, `repo.list`, `project.definition` |
 | `approvals` | | `{items, skipped, missing}`: the commands that wait, with their files and what changed; what cannot be reviewed; the environments that did not say | `project.review` with `pending` and `contents` |
 | `key_check` | `environment`, `project` | `{state}`: `active`, `revoked` or `unknown` | `repo.check`, on request |
 | `key_show` | `environment`, `project` | `{title, public_key}`: the public half of the deploy key of a clone, to add on GitHub again | `repo.prepare`, without `rotate` |
@@ -261,6 +262,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_done` | `orchestrator`, `task` | as `spillway task done` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled`, `passphrase?` | `rule.enable`; under the operator account to turn a rule on at a remote orchestrator |
+| `trust_change` | `environment`, `repository` (`github.com/owner/repo`), `trusted`, `passphrase?` | `trust.add` or `trust.remove`, under the operator account on a remote environment; the change goes in the journal of the application |
 | `approve` | `commands` (`environment`, `project`, `command`, `fingerprint` of each), `passphrase?` | `project.approve`, once per environment; answers `{approved, failed}` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
 | `project_regroup` | `project`, `group` (`null`: none) | `repo.move` on every environment that has a clone, moved back when one refuses |

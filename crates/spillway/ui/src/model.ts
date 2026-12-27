@@ -46,6 +46,16 @@ export function launchedFrom(run: { task: string }, slug: string): boolean {
 }
 
 /** An environment whose roles are not known is taken to run workspaces. */
+/**
+ * Whether agents of the agent account can reach more there than their own project: a task at the highest
+ * level then needs isolation, even for a trusted repository. As `spillway-env` judges it.
+ */
+export function isShared(environment: EnvironmentSnapshot): boolean {
+  const roles = environment.info?.roles;
+  const alone = roles?.length === 1 && roles[0] === "dev" && environment.repositories?.length === 1;
+  return environment.address === null || !alone;
+}
+
 export function hasRole(environment: EnvironmentSnapshot, role: Role): boolean {
   const roles = environment.info?.roles;
   return roles ? roles.includes(role) : role === "dev";
