@@ -34,7 +34,11 @@ test("a delay of the pointer is counted on the clock of the page", async ({ page
   await restAt(page, 4, 20, 200);
   await restAt(page, 300, 20, 500);
   await expect(page.locator("output")).toHaveText("");
-  await restAt(page, 4, 20, 260);
+  // Real time passing over the delay changes nothing: the clock of the page is stopped.
+  await restAt(page, 4, 20, 200);
+  await page.waitForTimeout(120);
+  await expect(page.locator("output")).toHaveText("");
+  await restAt(page, 4, 20, 60);
   await expect(page.locator("output")).toHaveText("rested");
 });
 

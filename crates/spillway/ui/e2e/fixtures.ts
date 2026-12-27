@@ -85,12 +85,20 @@ export async function dragBy(page: Page, handle: Locator, dx: number, dy = 0): P
   await page.mouse.up();
 }
 
+const stopped = new WeakSet<Page>();
+
 /**
  * Leaves the pointer at a point of the window while `ms` pass on the clock of the page, so that a
  * delay is tested to the millisecond without waiting for it. `page.clock.install()` comes first,
- * before the page opens.
+ * before the page opens. The first call stops the clock, which would otherwise also follow the real
+ * time: from then on, only `page.clock` moves it.
  */
 export async function restAt(page: Page, x: number, y: number, ms: number): Promise<void> {
+  if (!stopped.has(page)) {
+    // A moment ahead: the clock cannot be paused in its past, and it is still running until here.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    stopped.add(page);
+  }
   await page.mouse.move(x, y);
   await page.clock.runFor(ms);
 }
