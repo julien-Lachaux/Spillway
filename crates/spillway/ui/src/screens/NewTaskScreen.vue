@@ -224,7 +224,7 @@ function leave(): void {
       <SelectBox v-bind="field" v-model="awaited" :options="projects.map((p) => ({ value: p.id, label: p.id }))" />
     </FormField>
   </div>
-  <TaskReadiness v-if="looked" :key="looked.id" :client="client" :project="looked" :orchestrators="orchestrators" :configuration="configuration" :mode="mode" :always="!target" />
+  <TaskReadiness v-if="looked" :class="{ below: targets.length === 0 && projects.length > 1 }" :key="looked.id" :client="client" :project="looked" :orchestrators="orchestrators" :configuration="configuration" :mode="mode" :always="!target" />
   <form v-if="targets.length > 0" :id="`${id}-form`" class="form" @submit.prevent="create">
     <p class="detail">{{ formText.taskLead }}</p>
     <div class="two">
