@@ -370,6 +370,10 @@ spillway-env agent show|stop <slug>
 spillway-env agent logs <slug> [--tail <n>]
 spillway-env workspace changes <slug> --base <ref>
 spillway-env provider check [--test] [--provider <name>]
+spillway-env provider show
+spillway-env provider set <name> --from <file|-> [--dry-run] --actor operator
+spillway-env provider set-key <name> --actor operator     # the key on standard input
+spillway-env provider remove <name> --actor operator
 ```
 
 En RPC, `agent.start` prend `slug`, `role`, `provider`, `model`, `brief` (64 Kio au plus), `attempt`, `timeout_seconds` (86400
@@ -407,11 +411,18 @@ command = ["/usr/local/bin/example-agent", "{model}", "{role}"]
 test = ["/usr/local/bin/example-agent", "--version"]   # optional
 quota = "40 requests a minute"                             # optional
 note = "Prompts are recorded"                              # optional
+
+[providers.example.models]                                 # optional
+"example/large@2026-01-01" = "large-1"
 ```
+
+`models` donne, par identifiant de la matrice, le nom sous lequel l'outil connaît le modèle : `{model}` devient ce
+nom. Un modèle absent de cette table est transmis tel que la matrice l'écrit. `SPILLWAY_MODEL` reste l'identifiant de
+la matrice.
 
 `quota` et `note` sont des mots de l'opérateur sur le fournisseur : l'application de bureau les affiche tels
 quels, et rien ne les interprète. Chacun tient en une ligne de 200 caractères au plus, et ne contient jamais de
-secret. Un `spillway-env` qui ne connaît pas ces clés refuse un fichier qui les contient : mettez-le à jour
+secret. Un `spillway-env` qui ne connaît pas ces clés, ou `models`, refuse un fichier qui les contient : mettez-le à jour
 d'abord.
 
 Le programme est un chemin absolu ou un nom de `/usr/local/bin`, `/usr/bin` ou `/bin` ; il n'y a pas de shell. Un argument qui
@@ -444,6 +455,34 @@ sont gardés), telles quelles : **non fiables**.
 commande `test` ; avec `--provider`, seulement celle de ce fournisseur ; les essais
 se font en même temps, et un essai de plus de 40 secondes ne répond pas), avec son `quota` et sa `note` quand le fichier
 les a.
+
+`provider show` les décrit, avec les noms de domaine d'`egress.toml`. Aucune clé n'est jamais montrée : seulement si le
+compte des agents peut lire son fichier. En RPC, `look_for` est une liste de programmes à trouver, qui ne sont pas lancés.
+
+**Les modifier.** Sur un environnement local, `provider set` écrit un fournisseur et laisse les autres lignes et les
+commentaires du fichier tels quels. Il lit un objet JSON, depuis un fichier ou l'entrée standard :
+
+```bash
+spillway-env provider set example --from - --actor operator <<'JSON'
+{"command": ["~/bin/example-agent", "--model", "{model}"],
+ "test": ["~/bin/example-agent", "status"],
+ "models": {"example/large@2026-01-01": "large-1"},
+ "container": {"program": "~/bin/example-agent", "command": ["/agent", "--model", "{model}"],
+               "key": "EXAMPLE_API_KEY", "key_file": "~/.config/spillway/keys/example"},
+ "domains": ["api.example.com"]}
+JSON
+```
+
+- `--dry-run` vérifie tout et donne les lignes exactes, sans les écrire.
+- `domains` s'ajoute à `egress.toml`. Aucun domaine n'est jamais retiré : un autre fournisseur peut en avoir besoin.
+- Une valeur qui ressemble à une clé est refusée. Une clé passe par `provider set-key`, qui la lit sur l'entrée
+  standard et l'écrit dans `~/.config/spillway/keys/<name>`, lisible par ce seul compte. Elle n'est dans aucun
+  argument, aucun journal, aucun dépôt.
+- `provider remove` supprime aussi ce fichier de clé, et laisse tout autre fichier.
+
+Sur un environnement distant, un fournisseur est une commande que les agents lancent, donc le fichier est à root : ces
+commandes répondent `not_permitted`, sauf `set --dry-run`, qui donne à root ce qu'il doit écrire. L'application de
+bureau ([Configuration › Fournisseurs de modèles](guide/tasks.md#fournisseurs-de-modèles)) montre les étapes.
 
 ### Dépôts fiables
 
@@ -1045,4 +1084,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: 576aa6bfb306b3b52986703c8e633f72def69e32 -->
+<!-- translates: 50076b32c85e0d09d25dc151d27d2aa7d8b3f3d7 -->

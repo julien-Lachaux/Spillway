@@ -1031,15 +1031,16 @@ fn a_project_is_stopped_and_started_on_its_orchestrator() {
 #[test]
 fn a_provider_that_was_not_tested_is_listed_as_such() {
     let setup = setup();
-    let provider = json!({"environment": "dev-1", "provider": "example",
+    let provider = json!({"provider": "example",
                           "configured": true, "responds": null});
     let listed = json!({"providers": [provider]});
-    setup.fleet.answer("dev-1", "provider.list", listed);
+    setup.fleet.answer("dev-1", "provider.check", listed);
     let read = setup.run("configuration", json!({}));
     assert_eq!(read["providers"][0]["provider"], "example");
+    assert_eq!(read["providers"][0]["environment"], "dev-1");
     assert_eq!(read["providers"][0]["responds"], Value::Null);
     setup.run("provider_test", json!({}));
-    let asked = setup.fleet.sent("provider.list");
+    let asked = setup.fleet.sent("provider.check");
     assert_eq!(asked.last().unwrap().1, json!({"test": true}));
 }
 
@@ -1693,11 +1694,11 @@ fn the_defaults_are_kept_and_forget_an_environment_that_leaves() {
 fn one_provider_can_be_tested_and_the_matrix_is_read_in_the_order_of_the_pick() {
     let s = setup();
     s.fleet
-        .answer("dev-1", "provider.list", json!({"providers": []}));
+        .answer("dev-1", "provider.check", json!({"providers": []}));
     s.run("provider_test", json!({"provider": "example"}));
     assert!(s
         .fleet
-        .sent("provider.list")
+        .sent("provider.check")
         .iter()
         .any(|(_, a)| *a == json!({"test": true, "provider": "example"})));
 
@@ -1725,13 +1726,69 @@ fn one_provider_can_be_tested_and_the_matrix_is_read_in_the_order_of_the_pick() 
 #[test]
 fn an_environment_that_gave_no_providers_is_named() {
     let s = setup();
-    let listed = json!({"providers": [], "unreachable": ["old-env", "old-env", "a\u{1b}b", 3]});
-    s.fleet.answer("dev-1", "provider.list", listed);
-    let answer = s.run("configuration", json!({}));
-    let named = answer["unanswered"].as_array().unwrap();
-    assert_eq!(named.len(), 2);
-    assert!(named.contains(&json!("old-env")));
-    assert!(!named.iter().any(|n| n.as_str().unwrap().contains('\u{1b}')));
+    s.fleet
+        .answer("local", "provider.check", json!({"providers": []}));
+    let refused = ErrorCode::NotConfigured;
+    s.fleet
+        .world()
+        .refused
+        .insert("provider.check".into(), refused);
+    assert_eq!(
+        s.run("configuration", json!({}))["unanswered"],
+        json!(["local", "dev-1"])
+    );
+    // No orchestrator is needed to know the providers.
+    s.fleet.world().refused.clear();
+    s.fleet.world().no_orchestrator.insert("dev-1".into());
+    let one =
+        json!({"providers": [{"provider": "a\u{1b}b", "configured": true, "responds": null}]});
+    s.fleet.answer("dev-1", "provider.check", one);
+    let read = s.run("configuration", json!({}));
+    assert_eq!(read["unanswered"], json!([]));
+    assert_eq!(read["providers"][0]["provider"], "a\\u{1b}b");
+}
+
+fn a_provider() -> Value {
+    json!({"provider": "example", "command": ["agent", "{model}"], "test": null,
+           "models": {"acme/one@1": "one"}, "quota": null, "note": null, "container": null,
+           "domains": ["api.example.com"]})
+}
+
+#[test]
+fn a_provider_is_previewed_then_saved_with_exactly_what_was_given() {
+    let s = setup();
+    let answer = |written: bool| {
+        json!({"written": written, "file": "/f", "section": "[providers.example]\nx\u{1b} = 1\n",
+               "egress_file": "/e", "domains_added": [], "egress": null})
+    };
+    s.fleet.answer("local", "provider.set", answer(false));
+    let args =
+        |write: bool| json!({"environment": "local", "wanted": a_provider(), "write": write});
+    let preview = s.run("provider_save", args(false));
+    assert_eq!(preview["section"], "[providers.example]\nx\\u{1b} = 1\n");
+    // An environment that says it only previewed did not save.
+    assert_ne!(s.code("provider_save", args(true)), "");
+    s.fleet.answer("local", "provider.set", answer(true));
+    s.run("provider_save", args(true));
+    let mut sent = a_provider();
+    sent["dry_run"] = json!(false);
+    assert_eq!(s.fleet.sent("provider.set").last().unwrap().1, sent);
+}
+
+#[test]
+fn a_key_is_sent_to_this_workstation_only_and_never_said_back() {
+    let s = setup();
+    s.fleet
+        .answer("local", "provider.set-key", json!({"key_file": "/k"}));
+    let key = |environment: &str| json!({"environment": environment, "provider": "example", "key": "k-1"});
+    assert_eq!(s.run("provider_key", key("local")), Value::Null);
+    let sent = json!({"provider": "example", "key": "k-1"});
+    assert_eq!(s.fleet.sent("provider.set-key"), [("local".into(), sent)]);
+    assert_eq!(s.code("provider_key", key("dev-1")), "not_permitted");
+    assert_eq!(s.fleet.sent("provider.set-key").len(), 1);
+    let wrong = json!({"environment": "local", "provider": "example", "key": {"k-1": 1}});
+    let error = s.app.dispatch("provider_key", wrong).unwrap_err();
+    assert!(!format!("{error:?}").contains("k-1"));
 }
 
 #[test]

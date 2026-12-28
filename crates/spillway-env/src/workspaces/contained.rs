@@ -21,7 +21,7 @@ use spillway_engine::{
 };
 use spillway_project::definition::agent_settings;
 
-use super::provider::{self, Contained};
+use super::provider::{self, Contained, Provider};
 use super::store::{create_private_dir, write_atomically};
 use super::{engine_error, project, Context};
 use crate::egress::Domains;
@@ -99,7 +99,8 @@ impl Isolation {
 /// What the operator set for the isolated agents of a provider, checked: the same in a container and
 /// in a sandbox.
 pub(super) struct Provided {
-    provider: Contained,
+    provider: Provider,
+    contained: Contained,
     pub program: PathBuf,
     pub key: Option<Vec<u8>>,
     /// The list of domain names of the gateway.
@@ -111,14 +112,18 @@ impl Provided {
     /// The wrapper, and the command of the provider.
     pub fn argv(&self, model: &str, role: &str) -> Vec<String> {
         let variable = match self.key {
-            Some(_) => self.provider.key.clone().unwrap_or_default(),
+            Some(_) => self.contained.key.clone().unwrap_or_default(),
             None => String::new(),
         };
         let mut argv: Vec<String> = ["/bin/sh", "-c", WRAPPER, "spillway"]
             .map(str::to_string)
             .to_vec();
         argv.push(variable);
-        argv.extend(provider::arguments(&self.provider.command, model, role));
+        argv.extend(provider::arguments(
+            &self.contained.command,
+            self.provider.model(model),
+            role,
+        ));
         argv
     }
 }
@@ -128,9 +133,9 @@ pub(super) fn provided(
     provider_name: &str,
 ) -> Result<Provided, ContractError> {
     let machine = context.machine;
-    let provider = provider::load(machine, context.settings.kind)?
+    let (provider, contained) = provider::load(machine, context.settings.kind)?
         .remove(provider_name)
-        .and_then(|p| p.container)
+        .and_then(|mut p| p.container.take().map(|c| (p, c)))
         .ok_or_else(|| {
             not_configured(format!(
                 "the project isolates its agents, and this environment does not say how \
@@ -138,9 +143,9 @@ pub(super) fn provided(
                  (providers.toml, [providers.{provider_name}.container])"
             ))
         })?;
-    let program = program(machine, &context.root, &provider.program)?;
+    let program = program(machine, &context.root, &contained.program)?;
     let key =
-        match &provider.key_file {
+        match &contained.key_file {
             Some(file) => Some(read_bounded(file, MAX_KEY_BYTES).map_err(|e| {
                 not_configured(format!("cannot read the key of {provider_name}: {e}"))
             })?),
@@ -154,6 +159,7 @@ pub(super) fn provided(
     ])?;
     Ok(Provided {
         provider,
+        contained,
         program,
         key,
         list: list(machine, context.settings.kind)?,
@@ -169,7 +175,7 @@ pub struct Ready {
 }
 
 /// `role` in a container of this environment, or what the operator has to do first.
-pub async fn ready(
+pub(super) async fn ready(
     context: &Context<'_>,
     engine: &dyn ContainerEngine,
     isolation: &Isolation,
@@ -232,14 +238,17 @@ pub fn copy_this_program(folder: &Path) -> io::Result<PathBuf> {
     Ok(path)
 }
 
-/// The operator's list of domain names, valid. Without the file, nothing is reachable. It is
-/// beside the settings: on a remote environment, in a folder of root.
-fn list(machine: &Machine, kind: Kind) -> Result<String, ContractError> {
-    let path = match kind {
+/// Beside the settings: on a remote environment, in a folder of root.
+pub fn list_path(machine: &Machine, kind: Kind) -> Option<PathBuf> {
+    match kind {
         Kind::Remote => Some(machine.path(REMOTE_LIST)),
         Kind::Local => machine.in_home(LOCAL_LIST),
-    };
-    let Some(path) = path else {
+    }
+}
+
+/// The operator's list of domain names, valid. Without the file, nothing is reachable.
+pub fn list(machine: &Machine, kind: Kind) -> Result<String, ContractError> {
+    let Some(path) = list_path(machine, kind) else {
         return Ok(String::new());
     };
     let wrong = |why: &str| not_configured(format!("cannot use {}: {why}", path.display()));
@@ -377,7 +386,7 @@ impl Drop for Given<'_> {
 
 /// Run the agent to its end, give its output to `each` line by line, and remove its container. An
 /// error: it could not run, or something of it may still be there.
-pub async fn run(
+pub(super) async fn run(
     context: &Context<'_>,
     engine: &dyn ContainerEngine,
     ready: Ready,

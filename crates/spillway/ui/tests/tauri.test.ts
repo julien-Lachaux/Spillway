@@ -69,6 +69,22 @@ test("the agents invoke their commands, and give the pull request alone", async 
   ]);
 });
 
+test("the providers invoke their commands", async () => {
+  const invoke = vi.fn(async () => undefined);
+  const client = tauriClient(invoke);
+  const wanted = { provider: "a", command: ["a"], test: null, models: {}, quota: null, note: null, container: null, domains: [] };
+  await client.providerSettings("local", ["a"]);
+  await client.saveProvider("local", wanted, false);
+  await client.saveProviderKey("local", "a", "made up");
+  await client.removeProvider("local", "a");
+  expect(invoke.mock.calls).toEqual([
+    ["provider_settings", { environment: "local", look_for: ["a"] }],
+    ["provider_save", { environment: "local", wanted, write: false }],
+    ["provider_key", { environment: "local", provider: "a", key: "made up" }],
+    ["provider_remove", { environment: "local", provider: "a" }],
+  ]);
+});
+
 test("the trusted repositories invoke their commands", async () => {
   const invoke = vi.fn(async () => undefined);
   const client = tauriClient(invoke);

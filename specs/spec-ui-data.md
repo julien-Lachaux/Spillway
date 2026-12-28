@@ -225,8 +225,12 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `local_now` | | `{workspaces, orchestrator, tasks}` of the workstation alone, each `null` when it did not say; `null` when the workstation did not answer the last collection, or before the first | `workspace.list`, orchestrator `status`, `task.list`, without any connection |
 | `activity` | | events, newest first | orchestrator `event.list` |
 | `journal` | | `{items, missing, unreadable: [{environment, lines}]}`: 2000 lines at most, newest first; each is `{environment, at}` with an `entry`, an `event` or a `pass`. `unreadable`: how many attempt lines the environment or this client could not read | `journal.export`, database, orchestrator `rule.runs` |
-| `configuration` | | thresholds, shortcuts, providers, `unanswered` (environments that gave none), `welcome`, `defaults`, `notifications`, `version` (the client's) | client settings, `provider.list` |
-| `provider_test` | `provider?` | as `configuration` | `provider.list` with `test: true` |
+| `configuration` | | thresholds, shortcuts, providers, `unanswered` (environments that gave none), `welcome`, `defaults`, `notifications`, `version` (the client's) | client settings, `provider.check` of every development environment |
+| `provider_test` | `provider?` | as `configuration` | `provider.check` with `test: true` |
+| `provider_settings` | `environment`, `look_for` | the providers as their file says them, never a key | `provider.show` |
+| `provider_save` | `environment`, `wanted`, `write` | `{written, file, section, egress_file, domains_added, egress}`; without `write`, what would be written | `provider.set` |
+| `provider_key` | `environment`, `provider`, `key` | nothing; refused before it is sent to a remote environment | `provider.set-key` |
+| `provider_remove` | `environment`, `provider` | nothing | `provider.remove` |
 | `model_matrix` | | `{levels, models, public_projects, level_5_projects, level_5_agents, problem}`, the models in the order of the pick, each with its `private_code` | the workstation's `routing.toml` |
 | `latest_release` | | `{latest}`, `null` when none is published | the public list of releases |
 | `environment_update` | `environment`, `version` | `{pending}`; refused unless `version` is stable and newer | `environment.request-update` |

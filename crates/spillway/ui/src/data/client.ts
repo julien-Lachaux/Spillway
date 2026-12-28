@@ -58,6 +58,10 @@ import type {
   Preflight,
   ProjectAgents,
   ProjectGroup,
+  DescribedProvider,
+  ProviderChange,
+  ProviderSettings,
+  WantedProvider,
   ProjectRules,
   Publication,
   PublicationRecap,
@@ -134,8 +138,16 @@ export interface DataClient {
   changeAgentMode(repository: string, isolation: Isolation, image: string | null): Promise<ModeChange | null>;
   /** What is not given is kept. */
   saveConfiguration(change: Partial<Settings>): Promise<Configuration>;
-  /** `provider.list` with `test: true`: the providers' own test commands run, or one's only. */
+  /** `provider.check` with `test: true`: the providers' own test commands run, or one's only. */
   testProviders(provider?: string): Promise<Configuration>;
+  /** `provider.show`; `lookFor`: programs to find there, never run. */
+  providerSettings(environment: string, lookFor: string[]): Promise<ProviderSettings>;
+  /** `provider.set`. Without `write`, only says what would be written: a remote environment allows no more. */
+  saveProvider(environment: string, wanted: WantedProvider, write: boolean): Promise<ProviderChange>;
+  /** `provider.set-key`, on a local environment only. The key is never read back. */
+  saveProviderKey(environment: string, provider: string, key: string): Promise<void>;
+  /** `provider.remove`, with the key that Spillway wrote for it. */
+  removeProvider(environment: string, provider: string): Promise<void>;
   /** The matrix of the workstation's `routing.toml`. */
   modelMatrix(): Promise<ModelMatrix>;
   /** The newest stable release published; `null`: none is. */
@@ -382,6 +394,10 @@ export interface FakeData {
   agentTexts: Record<string, Partial<AgentTexts>>;
   /** By `owner/repo`; without one, the CI has no job. */
   reviews: Record<string, Omit<RequiredReviews, "defaults" | "asked">>;
+  /** The providers as their files say them, by environment; the others are made up from `configuration`. */
+  described: Record<string, DescribedProvider[]>;
+  /** The programs installed, by environment. */
+  installed: Record<string, { name: string; path: string }[]>;
   /** The checks before a deployment that fail: the code of each, and its subject. */
   refused: Partial<Record<Preflight, [code: string, subject?: string]>>;
   /** By repository, when it is not complete. */
@@ -432,6 +448,8 @@ const defaults = {
     problem: null,
   },
   access: [installed],
+  described: {},
+  installed: { local: [{ name: "~/.local/bin/claude", path: "/home/me/.local/bin/claude" }] },
   settings,
   reviews,
   refused: {},
@@ -447,6 +465,20 @@ const defaults = {
     },
   },
 } as unknown as FakeData;
+
+/** The lines of a provider, as the environment writes them. */
+function sectionOf({ provider, models, container, ...own }: Omit<WantedProvider, "domains">): string {
+  const table = (path: string, values: object) => {
+    const lines = Object.entries(values).filter(([, value]) => value !== null);
+    const key = (name: string) => (/^[\w-]+$/.test(name) ? name : JSON.stringify(name));
+    return [`[${path}]`, ...lines.map(([name, value]) => `${key(name)} = ${JSON.stringify(value)}`)].join("\n") + "\n";
+  };
+  const at = `providers.${provider}`;
+  const parts = [table(at, own)];
+  if (Object.keys(models).length) parts.push(table(`${at}.models`, models));
+  if (container) parts.push(table(`${at}.container`, container));
+  return parts.join("\n");
+}
 
 /** A made-up curve that ends on the last sample, with one gap. */
 function curve(end: EnvironmentSnapshot, from: string, to: string, step: number): History {
@@ -740,6 +772,23 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       problem: null,
       repositories: [...clones, ...absent.map((repository) => ({ repository, project: null, trusted: true, mode: null }))],
     };
+  }
+
+  /** What the isolated agents may reach, by environment. */
+  const domains: Record<string, string[]> = {};
+  const providersFolder = (local: boolean) => (local ? "/home/me/.config/spillway" : "/etc/spillway");
+  function describedOn(name: string): DescribedProvider[] {
+    return (all.described[name] ??= all.configuration.providers
+      .filter((p) => p.environment === name)
+      .map(({ provider, quota, note }) => ({
+        provider,
+        command: ["example-agent", "--model", "{model}"],
+        test: ["example-agent", "status"],
+        models: {},
+        quota: quota ?? null,
+        note: note ?? null,
+        container: null,
+      })));
   }
 
   function reachable(name: string): EnvironmentSnapshot {
@@ -1270,6 +1319,62 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
           one.responds = provider === undefined || one.provider === provider ? one.configured : null;
         }
         return configuration;
+      }),
+    providerSettings: (name, lookFor) =>
+      answer(() => {
+        const editable = reachable(name).address === null;
+        const folder = providersFolder(editable);
+        const found = (all.installed[name] ?? []).filter((one) => lookFor.includes(one.name));
+        return {
+          file: `${folder}/providers.toml`,
+          editable,
+          account: editable ? "me" : "agent",
+          egress_file: `${folder}/egress.toml`,
+          egress_problem: null,
+          domains: domains[name] ?? [],
+          keys_folder: `${folder}/keys`,
+          providers: describedOn(name),
+          found,
+        };
+      }),
+    // A provider named `refused` is one the environment does not take.
+    saveProvider: (name, { domains: more, container, ...wanted }, write) =>
+      answer(() => {
+        const editable = reachable(name).address === null;
+        if (write && !editable) throw new CommandFailure("not_permitted");
+        if (wanted.provider === "refused") {
+          throw new CommandFailure("invalid_request", "`command` holds what looks like a key");
+        }
+        const folder = providersFolder(editable);
+        const added = more.filter((d) => !domains[name]?.includes(d));
+        const whole = [...(domains[name] ?? []), ...added];
+        if (write) {
+          domains[name] = whole;
+          const list = describedOn(name).filter((p) => p.provider !== wanted.provider);
+          const isolated = container && { ...container, program_found: true, key_readable: container.key_file ? true : null };
+          all.described[name] = [...list, { ...wanted, container: isolated }];
+          const { provider, quota, note } = wanted;
+          const row = { provider, environment: name, configured: true, responds: null, quota, note };
+          configuration.providers = [...configuration.providers.filter((p) => p.provider !== provider || p.environment !== name), row];
+        }
+        return {
+          written: write,
+          file: `${folder}/providers.toml`,
+          section: sectionOf({ ...wanted, container }),
+          egress_file: `${folder}/egress.toml`,
+          domains_added: added,
+          egress: added.length ? `domains = ${JSON.stringify(whole)}\n` : null,
+        };
+      }),
+    saveProviderKey: (name) =>
+      answer(() => {
+        if (reachable(name).address !== null) throw new CommandFailure("not_permitted");
+      }),
+    removeProvider: (name, provider) =>
+      answer(() => {
+        if (reachable(name).address !== null) throw new CommandFailure("not_permitted");
+        all.described[name] = describedOn(name).filter((p) => p.provider !== provider);
+        configuration.providers = configuration.providers.filter((p) => p.provider !== provider || p.environment !== name);
       }),
     groups: () => answer(() => all.groups),
     // An environment named `*refusing*` refuses every group.

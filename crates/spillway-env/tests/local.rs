@@ -514,3 +514,181 @@ fn the_trusted_repositories_are_a_setting_that_only_the_operator_changes() {
     failure(&operator("add", demo), "not_configured");
     assert_eq!(m.settings(), wrong);
 }
+
+const PROVIDERS: &str = ".config/spillway/providers.toml";
+
+/// Under `provider.*`, as the operator.
+fn as_operator(m: &Machine, command: &str, args: Value) -> Output {
+    let request = json!({"contract": 1, "command": command, "actor": "operator", "args": args});
+    let mut child = m.command(&["rpc"]).stdin(Stdio::piped()).spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(request.to_string().as_bytes()).unwrap();
+    drop(stdin);
+    child.wait_with_output().unwrap()
+}
+
+fn mode(path: PathBuf) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[test]
+fn a_provider_is_previewed_added_tested_changed_and_removed() {
+    let m = Machine::new();
+    data(&m.cli(&["setup", "--operator", "Jane Doe", "--json"]));
+    m.write(
+        m.home(PROVIDERS),
+        "# mine\n[providers.other]\ncommand = [\"other\"]\n",
+    );
+    m.program("agent", "exit 0");
+    write_executable(
+        &m.home(".local/bin/tool"),
+        "#!/bin/sh\ntouch \"$HOME/ran\"\n",
+    );
+    let look = json!({"look_for": ["agent", "~/.local/bin/tool", "not-there"]});
+    let empty = data(&m.rpc("provider.show", look));
+    // Installed, and not declared: found, never run.
+    assert_eq!(empty["found"][1]["name"], "~/.local/bin/tool");
+    assert_eq!(empty["found"][1]["path"], json!(m.home(".local/bin/tool")));
+    assert_eq!(empty["found"].as_array().unwrap().len(), 2);
+    assert!(!m.home("ran").exists());
+    assert_eq!(empty["editable"], true);
+    assert_eq!(empty["providers"][0]["provider"], "other");
+
+    let mut provider = json!({
+        "provider": "example", "command": ["agent", "--model", "{model}"], "test": ["agent"],
+        "models": {"acme/one@1": "one-1"}, "quota": null, "note": "Prompts are recorded",
+        "container": {"program": "~/agent", "command": ["/agent", "{model}"],
+                      "key": "EXAMPLE_KEY", "key_file": "~/.config/spillway/keys/example"},
+        "domains": ["api.example.com"], "dry_run": true,
+    });
+    // A preview says all of it, writes nothing, and is open to any actor.
+    let before = m.read(m.home(PROVIDERS));
+    let preview = data(&m.rpc("provider.set", provider.clone()));
+    assert_eq!(preview["written"], false);
+    assert_eq!(preview["domains_added"], json!(["api.example.com"]));
+    assert_eq!(m.read(m.home(PROVIDERS)), before);
+    assert!(!m.home(".config/spillway/egress.toml").exists());
+
+    provider["dry_run"] = json!(false);
+    failure(&m.rpc("provider.set", provider.clone()), "not_permitted");
+    let done = data(&as_operator(&m, "provider.set", provider.clone()));
+    assert_eq!(done["section"], preview["section"]);
+    let after = m.read(m.home(PROVIDERS));
+    assert!(after.starts_with(&before), "{after}");
+    assert!(
+        after.contains(preview["section"].as_str().unwrap().trim()),
+        "{after}"
+    );
+    assert_eq!(mode(m.home(PROVIDERS)), 0o600);
+    assert_eq!(
+        m.read(m.home(".config/spillway/egress.toml")).trim(),
+        "domains = [\"api.example.com\"]"
+    );
+
+    let key = "not-a-real-key-0123456789";
+    let container =
+        |m: &Machine| data(&m.rpc("provider.show", json!({})))["providers"][0]["container"].clone();
+    assert_eq!(container(&m)["key_readable"], false);
+    let kept = json!({"provider": "example", "key": format!("{key}\n")});
+    failure(&m.rpc("provider.set-key", kept.clone()), "not_permitted");
+    data(&as_operator(&m, "provider.set-key", kept));
+    let file = m.home(".config/spillway/keys/example");
+    assert_eq!(
+        (m.read(file.clone()).as_str(), mode(file.clone())),
+        (key, 0o600)
+    );
+    let shown = data(&m.rpc("provider.show", json!({})));
+    assert_eq!(container(&m)["key_readable"], true);
+    // Neither the answer nor the journal of the calls holds the key.
+    assert!(!shown.to_string().contains(key));
+    let journal = m.read(m.home(".local/state/spillway/calls.jsonl"));
+    assert!(
+        journal.contains("provider.set-key") && !journal.contains(key),
+        "{journal}"
+    );
+    assert!(!journal.contains("--model"), "{journal}");
+
+    let tested = data(&m.rpc(
+        "provider.check",
+        json!({"test": true, "provider": "example"}),
+    ));
+    assert_eq!(tested["providers"][0]["responds"], true);
+
+    // Another change replaces the provider whole, and adds no domain twice.
+    provider["note"] = Value::Null;
+    let changed = data(&as_operator(&m, "provider.set", provider));
+    assert_eq!(changed["domains_added"], json!([]));
+    assert!(!m.read(m.home(PROVIDERS)).contains("recorded"));
+
+    failure(
+        &m.rpc("provider.remove", json!({"provider": "example"})),
+        "not_permitted",
+    );
+    let gone = data(&as_operator(
+        &m,
+        "provider.remove",
+        json!({"provider": "example"}),
+    ));
+    assert_eq!(gone["key_removed"], true);
+    assert!(!file.exists());
+    assert_eq!(m.read(m.home(PROVIDERS)), before);
+    let again = as_operator(&m, "provider.remove", json!({"provider": "example"}));
+    failure(&again, "invalid_request");
+}
+
+#[test]
+fn a_provider_and_its_key_go_through_the_command_line_without_being_arguments() {
+    let m = Machine::new();
+    data(&m.cli(&["setup", "--operator", "Jane Doe", "--json"]));
+    let described = m.path("example.json");
+    m.write(described.clone(), r#"{"command": ["agent", "{model}"]}"#);
+    let from = described.display().to_string();
+    let preview = m.cli(&["provider", "set", "example", "--from", &from, "--dry-run"]);
+    let text = String::from_utf8_lossy(&preview.stdout).into_owned();
+    assert!(text.contains("[providers.example]"), "{text}");
+    assert!(!m.home(PROVIDERS).exists());
+    let operator = ["--actor", "operator", "--json"];
+    data(
+        &m.cli(
+            &[
+                &["provider", "set", "example", "--from", &from][..],
+                &operator,
+            ]
+            .concat(),
+        ),
+    );
+    assert!(m.read(m.home(PROVIDERS)).contains("[providers.example]"));
+
+    let mut child = m
+        .command(&[&["provider", "set-key", "example"][..], &operator].concat())
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"abc\n").unwrap();
+    data(&child.wait_with_output().unwrap());
+    assert_eq!(m.read(m.home(".config/spillway/keys/example")), "abc");
+    data(&m.cli(&[&["provider", "remove", "example"][..], &operator].concat()));
+    failure(
+        &m.cli(&["provider", "set", "example", "--json"]),
+        "invalid_request",
+    );
+}
+
+#[test]
+fn a_file_that_cannot_be_used_is_not_overwritten() {
+    let m = Machine::new();
+    data(&m.cli(&["setup", "--operator", "Jane Doe", "--json"]));
+    let args = json!({"provider": "example", "command": ["agent"]});
+    for broken in [
+        "providers = 3\n",
+        "[providers.x]\ncommand = []\n",
+        "not toml",
+    ] {
+        m.write(m.home(PROVIDERS), broken);
+        failure(
+            &as_operator(&m, "provider.set", args.clone()),
+            "not_configured",
+        );
+        assert_eq!(m.read(m.home(PROVIDERS)), broken);
+    }
+}

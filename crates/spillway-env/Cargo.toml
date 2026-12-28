@@ -25,6 +25,8 @@ spillway-project = { path = "../spillway-project" }
 # The engine is asynchronous; checks run side by side, each with a time limit.
 tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
 toml = "1"
+# Changes one provider in the file of the operator, whose other lines and comments stay.
+toml_edit = "0.25"
 
 [target.'cfg(unix)'.dependencies]
 # The effective user id, and killing a process group, without unsafe code.

@@ -111,6 +111,10 @@ const COMMANDS: &[&str] = &[
     "group_sync",
     "orchestrator_start",
     "orchestrator_stop",
+    "provider_settings",
+    "provider_save",
+    "provider_key",
+    "provider_remove",
     "desktop",
     "notification_test",
 ];

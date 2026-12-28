@@ -571,7 +571,7 @@ export interface Configuration {
     quota?: string | null;
     note?: string | null;
   }[];
-  /** Environments that gave no providers to their orchestrator. */
+  /** Environments that did not give their providers. */
   unanswered?: string[];
   welcome: Welcome;
   /** An environment name, or empty: the workstation, and the first environment with room. */
@@ -968,6 +968,62 @@ export interface AgentMode {
 }
 
 /** `model_matrix`: the workstation's `routing.toml`, the models in the order of the pick. */
+/** The providers of one environment, as its `providers.toml` says them (`provider.show`). */
+export interface ProviderSettings {
+  file: string;
+  /** The operator's own file; otherwise root changes it. */
+  editable: boolean;
+  /** Whom the agents run as there: a key must be readable by it. */
+  account: string | null;
+  egress_file: string;
+  /** Why the list of the domains cannot be used. */
+  egress_problem: string | null;
+  /** What the isolated agents may reach, every provider together. */
+  domains: string[];
+  keys_folder: string;
+  providers: DescribedProvider[];
+  /** Of the programs asked for, those that are there: installed, declared or not. */
+  found: { name: string; path: string }[];
+}
+
+export interface DescribedProvider {
+  provider: string;
+  command: string[];
+  test: string[] | null;
+  /** By identifier of the matrix, the name the tool gives the model. */
+  models: Record<string, string>;
+  quota: string | null;
+  note: string | null;
+  container: (ProviderContainer & { program_found: boolean; /** `null`: it needs none. */ key_readable: boolean | null }) | null;
+}
+
+/** For the sandbox and the containers, which see neither the programs nor the logins of the account. */
+export interface ProviderContainer {
+  program: string;
+  command: string[];
+  /** The variable that gives the agent the content of `key_file`. */
+  key: string | null;
+  key_file: string | null;
+}
+
+export interface WantedProvider extends Omit<DescribedProvider, "container"> {
+  container: ProviderContainer | null;
+  /** Added to those the environment already allows. */
+  domains: string[];
+}
+
+/** What is written, or would be. */
+export interface ProviderChange {
+  written: boolean;
+  file: string;
+  /** The lines of the provider, in TOML. */
+  section: string;
+  egress_file: string;
+  domains_added: string[];
+  /** The whole new text of `egress_file`; `null`: it does not change. */
+  egress: string | null;
+}
+
 export interface ModelMatrix {
   levels: { number: number; meaning: string }[];
   models: {

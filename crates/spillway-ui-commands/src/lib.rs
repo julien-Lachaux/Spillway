@@ -18,6 +18,7 @@ mod groups;
 mod mode;
 mod news;
 mod open;
+mod providers;
 mod publication;
 mod reads;
 mod reviews;
