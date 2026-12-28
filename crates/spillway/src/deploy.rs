@@ -21,7 +21,7 @@ use crate::client::{self, Environment, Problem};
 use crate::environments;
 use crate::failure::{coded, failed, of, usage, Failure};
 use crate::github::{self, Token};
-use crate::{brief, identity, own_key, programs, release};
+use crate::{brief, identity, own_key, programs, proposal, release};
 
 const FIRST_BRANCH: &str = "first-workspace";
 /// The files named by a failure; the others are counted.
@@ -41,6 +41,8 @@ pub trait Report {
 /// Where a deployment that did not fail stands.
 pub enum Outcome {
     Done(Workspace),
+    /// Done without a first workspace: these fields, needed to start one, are still to be decided.
+    Undecided(Vec<String>),
     /// The key is to be added by hand; the deployment is then run again.
     Key(PreparedKey),
 }
@@ -639,6 +641,39 @@ fn cloned_project(environment: &Environment, full: &str, actor: &Actor) -> Resul
         })
 }
 
+/// What the operator chose to decide later and no workspace starts without. Only to spare an
+/// attempt that fails for sure: when GitHub does not tell, the environment does.
+fn undecided(full: &str, branch: Option<&str>) -> Vec<String> {
+    let text = token().and_then(|token| {
+        // The first workspace may be on a branch that is there already, with its own definition.
+        let own = proposal::on_branch(&token, full, branch.unwrap_or(FIRST_BRANCH))?;
+        match own {
+            None => proposal::found(&token, full),
+            own => Ok(own),
+        }
+    });
+    text.ok().flatten().map_or(Vec::new(), |t| undecided_in(&t))
+}
+
+fn undecided_in(text: &str) -> Vec<String> {
+    let Ok(tree) = spillway_project::brief::read_draft(text) else {
+        return Vec::new();
+    };
+    spillway_project::brief::points(&tree)
+        .iter()
+        .filter(|point| point.key.starts_with("/workspace/"))
+        .map(|point| plain(&point.key[1..].replace('/', ".")))
+        .collect()
+}
+
+/// Why there is no first workspace.
+fn say_undecided(fields: &[String], report: &mut dyn Report) {
+    report.note(&format!(
+        "no workspace is started: still to be decided in the definition: {}",
+        fields.join(", ")
+    ));
+}
+
 fn workspace_step(
     environment: &Environment,
     project: &str,
@@ -703,11 +738,23 @@ pub fn deploy(
 
     deployment.next = Step::Workspace;
     save(&deployment)?;
-    let workspace = workspace_step(environment, &project, branch, actor, report)?;
+    let left = undecided(full, branch);
+    let outcome = if left.is_empty() {
+        Outcome::Done(workspace_step(
+            environment,
+            &project,
+            branch,
+            actor,
+            report,
+        )?)
+    } else {
+        say_undecided(&left, report);
+        Outcome::Undecided(left)
+    };
     deployment.next = Step::Done;
     save(&deployment)?;
     client::refresh(environment, actor);
-    Ok(Outcome::Done(workspace))
+    Ok(outcome)
 }
 
 /// What one step left.
@@ -716,8 +763,10 @@ pub struct Stepped {
     pub next: Step,
     /// The deploy key to add by hand. With the step `clone`, it is there but cannot write.
     pub key: Option<PreparedKey>,
-    /// Once the last step is done.
+    /// Once the last step is done, unless it was passed.
     pub workspace: Option<Workspace>,
+    /// Why the last step was passed: the fields still to be decided that a workspace needs.
+    pub undecided: Vec<String>,
 }
 
 /// Run the next step of a deployment that [`begin`] or [`create`] recorded, and that one only.
@@ -740,6 +789,7 @@ pub fn step(
         next: deployment.next,
         key: None,
         workspace: None,
+        undecided: Vec::new(),
     };
     match deployment.next {
         Step::Adopt => {
@@ -769,7 +819,13 @@ pub fn step(
         }
         Step::Workspace => {
             let project = cloned_project(environment, full, actor)?;
-            stepped.workspace = Some(workspace_step(environment, &project, None, actor, report)?);
+            stepped.undecided = undecided(full, None);
+            if stepped.undecided.is_empty() {
+                let started = workspace_step(environment, &project, None, actor, report)?;
+                stepped.workspace = Some(started);
+            } else {
+                say_undecided(&stepped.undecided, report);
+            }
             stepped.next = Step::Done;
         }
         Step::Done => unreachable!("filtered above"),
@@ -943,5 +999,26 @@ mod tests {
             found.2,
             "spillway-project init failed: Fetching. | no answer"
         );
+    }
+
+    #[test]
+    fn only_what_a_workspace_needs_keeps_it_from_starting() {
+        let definition = |rest: &str| {
+            format!("schema_version = 1\nlanguages = \"to-be-decided\"\n[project]\nname = \"demo\"\n{rest}")
+        };
+        let left = |rest: &str| undecided_in(&definition(rest));
+        assert!(left("").is_empty());
+        assert!(left("[workspace]\nup = [\"true\"]\n").is_empty());
+        assert!(left("[tests.unit]\ntool = \"to-be-decided\"\n").is_empty());
+        assert_eq!(
+            left("[workspace]\nup = \"to-be-decided\"\ndown = \"to-be-decided\"\n").len(),
+            2
+        );
+        assert_eq!(
+            left("[workspace.containers.app]\nimage = \"to-be-decided\"\n"),
+            ["workspace.containers.app.image"]
+        );
+        // The environment says what is wrong with it.
+        assert!(undecided_in("not = [toml").is_empty());
     }
 }

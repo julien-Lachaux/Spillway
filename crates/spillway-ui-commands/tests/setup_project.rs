@@ -420,6 +420,7 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
     let stepped = run("project_step", of.clone()).unwrap();
     assert_eq!(stepped["next"], "done");
     assert_eq!(stepped["url"], "https://demo.localhost");
+    assert_eq!(stepped["undecided"], json!([]));
     assert_eq!(run("deployments", json!({})).unwrap()[0]["next"], "done");
     assert_eq!(
         refused(&app, "project_step", of.clone()).0,
@@ -429,6 +430,25 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
     // The repository was asked for once after the refusal.
     let creations = home.read("calls").matches(creation).count();
     assert_eq!(creations, 2);
+
+    // The start command is to be decided: done all the same, and said.
+    api(
+        &home,
+        "GET api.github.com/repos/octo/demo/contents/.spillway/project.toml",
+        200,
+        // `workspace.up = "to-be-decided"`, as GitHub gives a file.
+        json!({"type": "file", "encoding": "base64", "content": "c2NoZW1hX3ZlcnNpb24gPSAxCmxhbmd1YWdlcyA9IFsiQyJdCltwcm9qZWN0XQpuYW1lID0gImRlbW8iClt3b3Jrc3BhY2VdCnVwID0gInRvLWJlLWRlY2lkZWQiCg=="}),
+    );
+    let started = home.read("requests").matches("workspace.up").count();
+    run("project_deploy", of.clone()).unwrap();
+    let mut last = json!(null);
+    while last["next"] != "done" {
+        last = run("project_step", of.clone()).unwrap();
+    }
+    assert_eq!(last["undecided"], json!(["workspace.up"]));
+    assert_eq!(last["url"], json!(null));
+    let requests = home.read("requests");
+    assert_eq!(requests.matches("workspace.up").count(), started);
 
     // Deployed again from the start, then abandoned: only the list changes.
     assert_eq!(run("project_deploy", of.clone()).unwrap()["next"], "adopt");

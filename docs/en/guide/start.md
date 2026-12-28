@@ -53,7 +53,8 @@ through four steps:
 2. **Clé de déploiement**: the environment makes a key, which you
    [add on GitHub](repository.md#add-the-deploy-key).
 3. **Clonage sur l'environnement**.
-4. **Premier atelier**: a first workspace.
+4. **Premier atelier**: a first workspace. When you left its start command to decide later, the deployment
+   ends without it: choose **Compléter la définition**, merge the pull request, then create a workspace.
 
 The project then goes to the orchestrator chosen in **Configuration > Orchestrateur**, this computer by
 default. If that is not possible, the deployment is still done: the application says why and offers

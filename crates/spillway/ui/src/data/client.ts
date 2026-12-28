@@ -556,13 +556,14 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
   }
 
   /**
-   * The key is to be added the first time; the clone of a repository named `*flaky*` fails once.
+   * The key is to be added the first time; the clone of a repository named `*flaky*` fails once,
+   * and one named `*undecided*` has no start command yet.
    */
   function step(environment: string, repository: string): DeploymentStep {
     reachable(environment);
     const found = find(environment, repository);
     if (!found || found.next === "done") throw new Error("invalid_request");
-    const done: DeploymentStep = { ...found, key: null, url: null, notes: [] };
+    const done: DeploymentStep = { ...found, key: null, url: null, undecided: [], notes: [] };
     if (found.next === "adopt") {
       done.notes = ["adopting Spillway 0.1.0"];
       found.next = "key";
@@ -578,6 +579,9 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         throw new Error("cannot clone (failed)");
       }
       found.next = "workspace";
+    } else if (repository.includes("undecided")) {
+      done.undecided = ["workspace.up"];
+      found.next = "done";
     } else {
       done.url = `https://${repository.split("/")[1]}-first-workspace.dev.example.com`;
       found.next = "done";

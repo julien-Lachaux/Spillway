@@ -567,7 +567,7 @@ lists with its own code, over the same calls.
 | `deployments` | | `[{repository, environment, next}]`, `next` being `adopt`, `key`, `clone`, `workspace` or `done` |
 | `project_create` | `environment`, `name`, `owner?`, `public`, `brief?` | `{repository, environment, next, notes}`; creates the repository once every check passes, runs no step. `brief`: with the definition of its brief, which needs `owner` |
 | `project_deploy` | `environment`, `repository` (`owner/repo`) | the same, for an existing repository or a deployment that stopped; runs no step |
-| `project_step` | `environment`, `repository` | `{repository, environment, next, key, url, notes}`; runs the next step only |
+| `project_step` | `environment`, `repository` | `{repository, environment, next, key, url, undecided, notes}`; runs the next step only |
 | `project_assign` | `environment`, `repository` | `{orchestrator, already}`; gives a deployed project to `defaults.orchestrator`, the workstation when empty (`project.assign`). `already`: an orchestrator managed a project of this name, nothing changed. `orchestrator` is `null` when the workstation has none and no other was chosen |
 | `project_abandon` | `environment`, `repository` | nothing; takes the deployment off the list |
 | `briefs` | | `[{repository, environment, public, step}]`: the creations set aside |
@@ -729,7 +729,7 @@ runs the recorded next step and advances only if it succeeds:
 | `adopt` | checks the administration right, then `spillway-project init`, unless already adopted |
 | `key` | checks the right again, then `repo.prepare`; stays the next step until GitHub accepts the key |
 | `clone` | `repo.clone`; with a key that cannot write, stays the next step and gives the `key` to add again |
-| `workspace` | finds the clone with `repo.list`, then `workspace.up` |
+| `workspace` | finds the clone with `repo.list`, then `workspace.up`; passed when a field of `workspace` is still `to-be-decided` in the definition: the deployment is done, and `undecided` names the fields |
 
 The view shows one state per step (to do, running, done, failed, key to add) and calls
 `project_step` until the deployment is done, a step fails or the key is to be added. A failed step is

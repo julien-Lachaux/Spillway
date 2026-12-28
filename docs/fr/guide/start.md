@@ -52,7 +52,9 @@ ensuite par quatre étapes :
 2. **Clé de déploiement** : l'environnement fabrique une clé, que vous
    [ajoutez sur GitHub](repository.md#ajouter-la-clé-de-déploiement).
 3. **Clonage sur l'environnement**.
-4. **Premier atelier**.
+4. **Premier atelier** : un premier atelier. Si vous avez laissé sa commande de démarrage à décider plus
+   tard, le déploiement se termine sans lui : choisissez **Compléter la définition**, fusionnez la pull
+   request, puis créez un atelier.
 
 Le projet va ensuite à l'orchestrateur choisi dans **Configuration > Orchestrateur**, celui de ce poste
 par défaut. Si ce n'est pas possible, le déploiement reste terminé : l'application dit pourquoi et propose
@@ -94,4 +96,4 @@ La page d'un projet dit quand sa définition manque ou garde des points à déci
 
 Créez un [atelier](workspaces.md) par branche ou par ticket. Un seul agent travaille dans un atelier à
 la fois. Pour confier un travail à un agent, créez une [tâche](tasks.md).
-<!-- translates: 73ff0d0ddb797eca366dcca0846434e8c8c7dcd2 -->
+<!-- translates: 50708ddb075e6c61770aec00d3af47a7fb2ed3f5 -->

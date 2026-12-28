@@ -1285,8 +1285,11 @@ export const deployText = {
   abandon: "Abandonner le déploiement",
   kept: "Les étapes déjà terminées sont conservées.",
   doneTitle: "Déploiement terminé.",
-  doneDetail: (repository: string, environment: string) =>
-    `${repository} est cloné sur ${environment} et son premier atelier tourne.`,
+  doneDetail: (repository: string, environment: string, started: boolean) =>
+    `${repository} est cloné sur ${environment}${started ? " et son premier atelier tourne" : ""}.`,
+  noWorkspace: "Aucun atelier n'est démarré.",
+  undecided: (fields: string[]) =>
+    `Il reste à décider dans la définition du projet : ${fields.join(", ")}. Une fois la définition complétée et fusionnée, créez le premier atelier.`,
   assigned: ({ orchestrator, already }: Assigned) => {
     if (orchestrator === null) return "Ce poste n'a pas d'orchestrateur : aucun ne gère encore ce projet.";
     const where = orchestrator === "local" ? "de ce poste" : `de ${orchestrator}`;
