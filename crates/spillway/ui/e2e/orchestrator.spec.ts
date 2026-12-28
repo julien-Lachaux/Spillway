@@ -20,5 +20,6 @@ test("stops the orchestrator of the workstation, and starts it again from a new 
   expect(await axeViolations(page)).toEqual([]);
   await steps.getByRole("button", start).press("Enter");
   await expect(page.getByRole("button", { name: "Créer la tâche" })).toBeVisible();
-  await expect(steps).toHaveCount(0);
+  // What is still missing for this project stays above the form.
+  await expect(steps.getByRole("listitem").filter({ hasText: "Un orchestrateur en marche" })).toContainText("Prêt");
 });

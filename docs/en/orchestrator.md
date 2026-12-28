@@ -14,6 +14,7 @@ publication. The workstation publishes it (below).
 | Command | What it does |
 | --- | --- |
 | `serve` | Runs until stopped. The only process that writes the state. Refuses to run as root. |
+| `serve --attached` | The same, until its standard input is closed: how the desktop application starts it, so that it ends with it. |
 | `service install\|remove\|status` | `serve` as a systemd user service. |
 | `rpc` | Reads one JSON request on stdin, writes one JSON result line. |
 | `version` | Name, version and contracts, as one line of JSON. |
@@ -21,7 +22,8 @@ publication. The workstation publishes it (below).
 
 `spillway-orchestrator service install` runs `serve` as a systemd user service (no root), which
 starts with the session and restarts after a failure; `service remove` and `service status`. On a
-server, `loginctl enable-linger` keeps it running without a login.
+server, `loginctl enable-linger` keeps it running without a login. On the workstation, start it from the
+[application](desktop.md) instead: it then never works while nobody is there.
 
 ## Requests
 

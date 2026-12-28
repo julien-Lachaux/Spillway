@@ -220,7 +220,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `list_runs`, `list_worktrees` | `environment` | reading | `run.list`, `worktree.list`, last state |
 | `list_routes` | `environment` | routes | `route.list` |
 | `containers`, `logs` | `environment`, `slug` | usage, lines | `workspace.stats`, `workspace.logs` |
-| `orchestrators` | | processes and per-project place | orchestrator `status` |
+| `orchestrators` | | processes and per-project place | orchestrator `status`; the workstation is asked whatever its roles say, as soon as it has the program |
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `activity` | | events, newest first | orchestrator `event.list` |
 | `journal` | | `{items, missing, unreadable: [{environment, lines}]}`: 2000 lines at most, newest first; each is `{environment, at}` with an `entry`, an `event` or a `pass`. `unreadable`: how many attempt lines the environment or this client could not read | `journal.export`, database, orchestrator `rule.runs` |
@@ -275,7 +275,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `group_save` | `name`, `description`, `context` (`owner/repo`, `<forge>/<owner>/<repo>` or null), `create` | `group.set` on every `dev` environment; answers `{environment, error, removed_key}` for each, and fails when none did it. `name_taken` for a new group whose name a group or project has |
 | `group_sync` | `environment`, `group`, `context` (as shown) | `repo.prepare`, then `group.sync` once the forge accepts the key; answers the key to add (`page`, `title`, `public_key`, `fingerprint`), or null when done. `values_differ` unless every environment that says something says this context |
 | `project_stop` | `orchestrator`, `project`, `stop_tasks` | `project.stop`; `stop_tasks` is what the operator agreed to |
-| `orchestrator_start` | none | `spillway-orchestrator serve --attached` on the workstation, after `environment.request-roles` when it lacks the role. It ends with the application: nothing works unattended on a workstation (operator decision, 2026-12-26). One that runs already is left as it is |
+| `orchestrator_start` | none | `spillway-orchestrator serve --attached` on the workstation, after `environment.request-roles` when its program is missing (the role brings it). It ends with the application: nothing works unattended on a workstation (operator decision, 2026-12-26). One that runs already is left as it is |
 | `orchestrator_stop` | none | ends the one this application started (`own` in `orchestrators`); `orchestrator_not_ours` for another |
 | `project_start` | `orchestrator`, `project` | `project.start` |
 | `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `defaults?`, `notifications?`, `ssh_agent?` | client settings; what is not given is kept |
