@@ -17,7 +17,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 103] = [
+pub const COMMANDS: [&str; 104] = [
     "list_environments",
     "attention",
     "notices",
@@ -40,6 +40,7 @@ pub const COMMANDS: [&str; 103] = [
     "task_retry",
     "task_approve",
     "task_review",
+    "workspaces_on_github",
     "task_publication_recap",
     "task_publish",
     "task_publication",
@@ -552,6 +553,7 @@ impl<F: Fleet> App<F> {
             | "deployments"
             | "rules"
             | "approvals"
+            | "workspaces_on_github"
             | "latest_release"
             | "groups"
             | "briefs" => {
@@ -581,6 +583,7 @@ impl<F: Fleet> App<F> {
                     "rules" => result(self.rules()),
                     "latest_release" => result(self.latest_release()),
                     "approvals" => result(self.approvals()),
+                    "workspaces_on_github" => result(self.workspaces_on_github()),
                     "groups" => result(self.groups()),
                     "briefs" => result(self.briefs()),
                     _ => result(self.configuration()),

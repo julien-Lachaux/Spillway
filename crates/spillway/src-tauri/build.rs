@@ -23,6 +23,7 @@ const COMMANDS: &[&str] = &[
     "task_retry",
     "task_approve",
     "task_review",
+    "workspaces_on_github",
     "task_publication_recap",
     "task_publish",
     "task_publication",

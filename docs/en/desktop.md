@@ -83,6 +83,9 @@ checks its list of commands, its permissions, its content security policy and it
   takes at once; "Seuils d'alerte" can give an environment thresholds of its own. "Affichage" zooms the
   whole window, from 80 to 200 %, and sets its main colour among seven; the next start keeps both. A state
   that would be taken for the colour chosen changes its own; the logo stays pink.
+- The name of a branch opens its page on GitHub, on the page of a workspace, on that of a task and in
+  "Restes sans application". Where the name opens the workspace, "GitHub" is beside it. A branch that
+  GitHub does not have says so, and one of another forge stays a text.
 - A workspace has the tabs "Informations" and "Journaux". The page of an environment or a project
   checks a deploy key on request; the rotation command is shown, not run.
 - "Documentation" holds the guide and the glossary, in English and French: they are part of the

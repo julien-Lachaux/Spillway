@@ -48,6 +48,7 @@ import type {
   NewWorkspace,
   Notice,
   OfferedEnvironment,
+  OnGithub,
   Orchestrator,
   Owner,
   Passed,
@@ -180,6 +181,8 @@ export interface DataClient {
   stopTask(orchestrator: string, task: string): Promise<void>;
   retryTask(orchestrator: string, task: string): Promise<void>;
   /** What publishing a reviewed task would send. */
+  /** By `<environment>/<slug>`, asked of GitHub; `null`: it is not linked or does not answer. */
+  workspacesOnGithub(): Promise<Record<string, OnGithub> | null>;
   publicationRecap(orchestrator: string, task: string): Promise<PublicationRecap>;
   /** From this workstation to GitHub. Answers at the end, with the number of the pull request. */
   publishTask(orchestrator: string, task: string, title: string, commit: string): Promise<number>;
@@ -341,6 +344,8 @@ export interface FakeData {
   trust: Record<string, string[]>;
   /** By project. */
   agents: Record<string, ProjectAgents>;
+  /** By `<environment>/<slug>`. */
+  on_github: Record<string, OnGithub> | null;
   runs: Record<string, Run[]>;
   worktrees: Record<string, Worktree[]>;
   routes: Record<string, Route[]>;
@@ -1053,6 +1058,17 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       task.pull_request = { number: 42, title, state: "open" };
       return 42;
     },
+    workspacesOnGithub: () =>
+      answer(() => {
+        if (all.on_github !== undefined) return all.on_github;
+        const listed = environments.flatMap(({ name, workspaces }) => (workspaces ?? []).map(({ slug }) => ({ name: name!, slug })));
+        return Object.fromEntries(
+          listed.map(({ name, slug }) => {
+            const ahead = worktrees[name]?.find((t) => t.workspace === slug)?.ahead ?? null;
+            return [`${name}/${slug}`, { branch: ahead !== null, pull_request: null }];
+          }),
+        );
+      }),
     publication: (orchestrator, task) => answer(() => publications.get(`${orchestrator}/${task}`) ?? null),
     syncTask: (orchestrator, id) =>
       answer(() => {

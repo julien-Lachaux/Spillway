@@ -17,6 +17,7 @@ use std::process::{Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use serde::Serialize;
 use serde_json::{json, Value};
 use spillway_routing::plain;
 
@@ -574,6 +575,101 @@ pub fn open_pull_request(
     }
 }
 
+/// What GitHub has of a branch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OnGithub {
+    /// The branch is there. It is often erased once its pull request is merged.
+    pub branch: bool,
+    /// Of those opened from this branch, the open one, else the last one.
+    pub pull_request: Option<PullRequest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PullRequest {
+    pub number: u64,
+    pub title: String,
+    pub state: PullRequestState,
+    /// Its last commit. A branch may have gone on, or its name may be used again, since a merge.
+    pub commit: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PullRequestState {
+    Draft,
+    Open,
+    Merged,
+    Closed,
+}
+
+impl PullRequest {
+    /// One item of a list of pull requests: there, `merged_at` tells a merge.
+    fn read(found: &Value) -> Option<Self> {
+        let state = match found["state"].as_str()? {
+            "open" if found["draft"] == true => PullRequestState::Draft,
+            "open" => PullRequestState::Open,
+            "closed" if found["merged_at"].is_string() => PullRequestState::Merged,
+            "closed" => PullRequestState::Closed,
+            _ => return None,
+        };
+        Some(Self {
+            number: found["number"].as_u64()?,
+            title: plain(found["title"].as_str()?),
+            state,
+            commit: plain(found["head"]["sha"].as_str()?),
+        })
+    }
+
+    fn is_open(&self) -> bool {
+        matches!(self.state, PullRequestState::Draft | PullRequestState::Open)
+    }
+}
+
+/// A name of a branch inside an address: it comes from a repository.
+fn encoded(name: &str) -> String {
+    name.bytes().fold(String::new(), |mut all, b| {
+        if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) {
+            all.push(char::from(b));
+        } else {
+            all += &format!("%{b:02X}");
+        }
+        all
+    })
+}
+
+/// Ask GitHub for `branch` of `repository` (`owner/name`) and its pull request.
+pub fn branch_on_github(token: &Token, repository: &str, branch: &str) -> Result<OnGithub, String> {
+    let owner = repository.split('/').next().unwrap_or_default();
+    let branch = encoded(branch);
+    // The most recent first.
+    let query = format!("state=all&head={owner}:{branch}&per_page={PER_PAGE}");
+    let answer = get(token, &format!("/repos/{repository}/pulls?{query}"))?;
+    let Some(listed) = answer.body.as_array().filter(|_| answer.status == 200) else {
+        return Err(answer.why());
+    };
+    let mut found: Vec<_> = listed.iter().filter_map(PullRequest::read).collect();
+    let chosen = found.iter().position(PullRequest::is_open).unwrap_or(0);
+    let pull_request = (chosen < found.len()).then(|| found.swap_remove(chosen));
+    // GitHub closes a pull request whose branch is erased.
+    if pull_request.as_ref().is_some_and(PullRequest::is_open) {
+        return Ok(OnGithub {
+            branch: true,
+            pull_request,
+        });
+    }
+    let answer = get(
+        token,
+        &format!("/repos/{repository}/git/ref/heads/{branch}"),
+    )?;
+    match answer.status {
+        200 | 404 => Ok(OnGithub {
+            branch: answer.status == 200,
+            pull_request,
+        }),
+        _ => Err(answer.why()),
+    }
+}
+
 /// `open`, `merged` or `closed`.
 pub fn pull_request_state(
     token: &Token,
@@ -868,6 +964,40 @@ mod tests {
             assert!(Token::new(bad).is_none(), "{bad:?}");
         }
         assert_eq!(quoted("a\"\\\nb"), r#""a\"\\ b""#);
+    }
+
+    #[test]
+    fn a_pull_request_says_what_became_of_it() {
+        let item = |state: &str, draft: bool, merged_at: Value| {
+            let found = json!({"number": 7, "title": "A\u{1b}[2J", "state": state, "draft": draft,
+                "merged_at": merged_at, "head": {"sha": "abc"}});
+            PullRequest::read(&found).unwrap()
+        };
+        for (state, draft, merged_at, expected) in [
+            ("open", true, Value::Null, PullRequestState::Draft),
+            ("open", false, Value::Null, PullRequestState::Open),
+            (
+                "closed",
+                false,
+                json!("2026-01-01T00:00:00Z"),
+                PullRequestState::Merged,
+            ),
+            ("closed", true, Value::Null, PullRequestState::Closed),
+        ] {
+            let read = item(state, draft, merged_at);
+            assert_eq!((read.state, read.commit.as_str()), (expected, "abc"));
+            assert!(!read.title.contains('\u{1b}'));
+        }
+        assert_eq!(PullRequest::read(&json!({"message": "Not Found"})), None);
+    }
+
+    #[test]
+    fn a_branch_stays_a_name_in_an_address() {
+        assert_eq!(encoded("feat/a-b_c.1"), "feat/a-b_c.1");
+        assert_eq!(
+            encoded("a&state=open#?%é"),
+            "a%26state%3Dopen%23%3F%25%C3%A9"
+        );
     }
 
     #[test]
