@@ -55,7 +55,7 @@ macro_rules! commands {
         )*
 
         fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-            tauri::generate_handler![$($name),*, desktop, notification_test, quit]
+            tauri::generate_handler![$($name),*, desktop, notification_test, quit, quit_shown]
         }
     };
 }
@@ -193,6 +193,11 @@ async fn quit(app: AppHandle, core: State<'_, Core>, stop: bool) -> Result<(), C
     }
     app.exit(0);
     Ok(())
+}
+
+#[tauri::command]
+fn quit_shown(state: State<'_, Arc<Desktop>>) {
+    state.quit_shown();
 }
 
 async fn blocking<T: Send + 'static>(

@@ -143,6 +143,8 @@ export interface DataClient {
   testNotification(): Promise<void>;
   /** Quits the application. `stop`: its orchestrator and the agents at work here first; when one cannot be, it stays. */
   quit(stop: boolean): Promise<void>;
+  /** Says that the question asked before quitting is shown: without it, the application quits. */
+  quitShown(): Promise<void>;
   // Actions. Each answers once done and fails with the code of the refusal. None is possible on
   // an environment that cannot be reached.
   /** `workspace.up`: a new workspace, or one started again. Answers with its slug. */
@@ -1522,6 +1524,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     desktop: () => answer(() => ({ tray: true, paused: false })),
     testNotification: () => answer(() => undefined),
     quit: () => answer(() => undefined),
+    quitShown: () => answer(() => undefined),
     saveConfiguration: (change) => answer(() => (configuration = { ...configuration, ...change })),
     listEnvironments: () => answer(() => environments),
     attention: () =>

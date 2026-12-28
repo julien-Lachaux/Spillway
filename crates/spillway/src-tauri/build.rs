@@ -110,6 +110,7 @@ const COMMANDS: &[&str] = &[
     "desktop",
     "notification_test",
     "quit",
+    "quit_shown",
 ];
 
 fn main() {
