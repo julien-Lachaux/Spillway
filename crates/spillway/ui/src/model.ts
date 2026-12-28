@@ -93,6 +93,9 @@ export function executionEnvironment({ orchestrator, task }: TrackedTask): strin
   return task.environment === "local" ? orchestrator : task.environment;
 }
 
+/** Whether the orchestrator still has something to do with a task: a failed one is never taken again. */
+export const atWork = ({ task }: TrackedTask) => task.state !== "done" && task.state !== "failed";
+
 /** The workspace where a task's work can be tried: the review's, else the task's own. */
 export function taskWorkspace(tracked: TrackedTask, environments: EnvironmentSnapshot[]) {
   const slug = tracked.task.review?.workspace ?? tracked.task.workspace;

@@ -100,7 +100,7 @@ sa version.
   récapitulatif est envoyé, depuis ce poste et avec votre accès à GitHub ; personne ne l'a relu, et Spillway ne
   fusionne jamais. Quand votre app n'a pas le droit d'ouvrir des pull requests, « Créer sur GitHub » ouvre la
   page de GitHub. Une tâche publie elle-même son travail : rien n'est proposé ici avant qu'elle soit
-  terminée.
+  terminée ou en échec.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
   une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
 - « Documentation » contient le guide et le glossaire, en anglais et en français : ils font partie de
@@ -380,4 +380,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 070568495cc6a6aa48d744a21d24ca172a7c8544 -->
+<!-- translates: 31931aa8ebeba20dcf8bbc73230bd3fc32625160 -->
