@@ -105,6 +105,34 @@
           "items": { "$ref": "#/$defs/relativePath" },
           "examples": [["compose.yaml", ".spillway/scripts"]]
         },
+        "env_file": {
+          "description": "Environment file that Spillway fills in at each start of a workspace, so that two workspaces of the project never share a name or a port. For the tools that people and agents run in the worktree. Spillway only writes its own block of the file and keeps the rest. Omit when the project needs no name or port of its own per workspace.",
+          "type": "object",
+          "required": ["path", "variables"],
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "description": "The file, relative to the repository root. Git must ignore it, and its folder must be in the repository. Do not name it in `up`, `down` or `reads`: its content differs in each workspace.",
+              "$ref": "#/$defs/relativePath",
+              "examples": [".env"]
+            },
+            "variables": {
+              "description": "Variables to write. In a value, `{slug}` is the workspace's slug, `{name}` is `ws-<slug>` (the prefix of its containers, volumes and networks), `{host}` and `{url}` are its address (empty without a running application), and `{port:<label>}` is a free port of the environment, kept until the workspace is removed: the same label gives the same port, at most 20 labels. No other brace, no quote, no backslash. Names in upper case; the SPILLWAY_ prefix is reserved. Never put secrets here.",
+              "type": "object",
+              "maxProperties": 50,
+              "propertyNames": {
+                "pattern": "^[A-Z_][A-Z0-9_]{0,63}$",
+                "not": { "pattern": "^SPILLWAY_" }
+              },
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 1024,
+                "pattern": "^([^{}'\"\\\\\\u0000-\\u001f\\u007f]|\\{(slug|name|host|url|port:[a-z][a-z0-9-]{0,30})\\})*$"
+              },
+              "examples": [{ "STACK_NAME": "{name}", "DB_PORT": "{port:db}", "DB_URL": "postgres://localhost:{port:db}/app" }]
+            }
+          }
+        },
         "limits": {
           "description": "Limits of each container of this project's workspaces, when the environment's own values do not suit it. Declare only the ones that must differ: each one replaces the environment's value (1 CPU, 512m, 256 PIDs unless the environment sets others). They are per container, not a total for the workspace.",
           "type": "object",

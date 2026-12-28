@@ -215,7 +215,8 @@ avertissement, et le workspace démarre :
   pour un autre dépôt : déclarez `runs.project_name`.
 
 Un projet dont les hooks choisissent entre un run local et le runner lit `SPILLWAY_RUNNER` dans sa commande `up` et écrit ce dont
-ses propres outils ont besoin, par exemple une ligne dans son `.env`. Spillway n'écrit aucun fichier du projet.
+ses propres outils ont besoin, par exemple une ligne dans son `.env`. Spillway n'écrit aucun fichier du projet, sauf son bloc
+du [fichier d'environnement](#fichier-denvironnement-dun-workspace) que le projet déclare.
 
 Un worktree dont le `.spillway/lock.toml` épingle un Spillway plus récent que ce `spillway-env` est refusé
 (`project_requires_newer`) par `up`, `agent start`, `workspace.tests-start` et `workspace.changes` : mettez à jour
@@ -226,6 +227,44 @@ Un worktree dont le `.spillway/lock.toml` épingle un Spillway plus récent que 
 
 Le compte opérateur (`SPILLWAY_OPERATOR_USER`, `spillway-operator` par défaut) ne lance ni agent ni commande de projet : sous
 ce compte, `up`, `down`, `agent start` et `workspace tests-start` répondent `not_permitted`.
+
+### Fichier d'environnement d'un workspace
+
+Les personnes et les agents lancent des outils dans le worktree : une base de test, un serveur de développement. Deux
+workspaces d'un même projet leur donneraient le même nom et le même port. Le projet déclare le fichier que lisent ses outils,
+et `up` le remplit pour chaque workspace :
+
+```toml
+[workspace.env_file]
+path = ".env"                     # ignored by Git
+
+[workspace.env_file.variables]    # the names your tools read
+STACK_NAME = "{name}"
+TEST_DB_PORT = "{port:test-db}"
+TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
+```
+
+| Dans une valeur | Devient |
+| --- | --- |
+| `{slug}`, `{name}` | le slug, et `ws-<slug>` : ce qui est nommé ainsi est supprimé par `down` |
+| `{host}`, `{url}` | l'adresse du workspace, vide sans application |
+| `{port:<étiquette>}` | un port libre entre 20000 et 29999 ; la même étiquette donne le même port |
+
+- Le fichier est écrit à chaque `up`, avant la commande du projet, et aussi pour un workspace qui n'est qu'un worktree.
+  Spillway remplace son propre bloc, entre deux lignes de commentaire, et garde le reste. Une variable redéfinie après le bloc
+  l'emporte dans la plupart des outils.
+- Un workspace garde ses ports jusqu'au `down` ; aucun autre workspace de l'environnement ne les reçoit. Spillway ne les
+  réserve pas face aux autres programmes : il vérifie seulement que rien n'y écoute quand il les choisit. 20 étiquettes au plus.
+- **Les conteneurs du workspace ne publient toujours aucun port** : `up` le refuse. Ces ports servent à ce qui est lancé
+  ensuite dans le worktree. Faites-le écouter sur `127.0.0.1` seulement.
+- Git doit ignorer le fichier, et son dossier doit exister dans le dépôt. Un lien est refusé.
+- Ne nommez pas le fichier dans `up`, `down` ou `reads` : leur approbation couvre le contenu des fichiers, et celui-ci diffère
+  dans chaque workspace. Les variables ne sont pas non plus données à ces commandes comme variables d'environnement ; un outil
+  qui lit le fichier les trouve.
+- **Aucun secret ici** : la définition est commitée.
+
+`up` échoue avec `not_configured` quand une de ces règles n'est pas respectée. Un `spillway-env` antérieur à
+`workspace.env_file` refuse la définition : mettez d'abord à jour les environnements.
 
 ### Ce que les conteneurs d'un workspace ne peuvent pas prendre
 
@@ -992,4 +1031,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: b3169029f86372c0b54ab5cf80fbd9608a6f144e -->
+<!-- translates: 0800cab0b63ed92410eb0b9b3084a872877eddbe -->

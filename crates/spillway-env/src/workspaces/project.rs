@@ -11,7 +11,7 @@ use semver::Version;
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::workspace::{ApplicableLimits, LimitOrigin};
 use spillway_engine::{DeclaredLimits, ResourceLimits};
-use spillway_project::definition::{self, Level, Severity, WorkspaceContainer};
+use spillway_project::definition::{self, EnvFile, Level, Severity, WorkspaceContainer};
 
 use super::store::canonical;
 use crate::machine::read_bounded;
@@ -102,6 +102,8 @@ pub struct Definition {
     pub limits: DeclaredLimits,
     /// For an isolated project, instead of `up` and `down`.
     pub containers: BTreeMap<String, WorkspaceContainer>,
+    /// To fill in for each workspace.
+    pub env_file: Option<EnvFile>,
 }
 
 impl Definition {
@@ -172,8 +174,11 @@ fn parse_definition(text: &str) -> Result<Definition, ContractError> {
     let number = |v: &toml::Value| v.as_float().or_else(|| v.as_integer().map(|n| n as f64));
     let containers = definition::workspace_containers(text)
         .map_err(|_| broken("workspace.containers cannot be read".into()))?;
+    let env_file = definition::workspace_env_file(text)
+        .map_err(|_| broken("workspace.env_file cannot be read".into()))?;
     Ok(Definition {
         containers,
+        env_file,
         up: argv("up")?,
         down: argv("down")?,
         reads: argv("reads")?.unwrap_or_default(),
