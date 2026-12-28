@@ -5,6 +5,14 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.9.1
+
+The bar of the window stays at the top of a very narrow or short window. No token changes.
+
+- Dialog 1.0.3: it never goes under that bar, whose other buttons it hides.
+- HelpPanel 1.0.4: it starts under that bar there too.
+- Steps 1.0.5: the guided steps hide the way back when it has a line of its own.
+
 ## 1.9.0
 
 One bar at the top, which is the bar of the window.

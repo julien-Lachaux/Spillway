@@ -500,7 +500,7 @@
   },
   "Steps": {
     "kind": "complex",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "status": "stable",
     "parts": [
       "Button",
@@ -580,7 +580,7 @@
   },
   "Dialog": {
     "kind": "complex",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "status": "stable",
     "parts": [
       "Button",
@@ -651,7 +651,7 @@
   },
   "HelpPanel": {
     "kind": "complex",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "status": "stable",
     "parts": [
       "Button"
