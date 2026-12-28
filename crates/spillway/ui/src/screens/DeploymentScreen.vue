@@ -18,7 +18,7 @@ import type { DataClient } from "../data/client";
 import type { Assigned, Deployment, DeploymentStep } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { href } from "../route";
-import { briefText, checksText, deployText, ownKeyText, text } from "../strings";
+import { briefText, checksText, deployText, ownKeyText, ownOrchestratorText, text } from "../strings";
 import StateSign from "../components/StateSign.vue";
 
 const props = defineProps<{ client: DataClient; environment: string; repository: string }>();
@@ -43,6 +43,16 @@ const undecided = ref<string[]>([]);
 /** Where the project went once deployed, or why nowhere: the deployment is done either way. */
 const assigned = ref<Assigned | null>(null);
 const unassigned = ref<Explained | null>(null);
+/** The orchestrator of this workstation is what is missing: it can be started from here. */
+const startable = computed(
+  () =>
+    (assigned.value !== null && assigned.value.orchestrator === null) ||
+    (unassigned.value?.code === "orchestrator_stopped" && unassigned.value.subject === "local"),
+);
+async function startAndAssign(): Promise<void> {
+  await props.client.startOrchestrator();
+  await assign();
+}
 /** The key to add, kept while its guide is open even once GitHub accepts it. */
 const key = ref<DeploymentStep["key"]>(null);
 const guide = ref(false);
@@ -247,7 +257,11 @@ onMounted(async () => {
     <p><strong>{{ deployText.noWorkspace }}</strong> {{ deployText.undecided(undecided) }}</p>
     <a class="btn primary" :href="href('brief', repository)">{{ briefText.complete }}</a>
   </BaseBanner>
-  <BaseBanner v-if="done && unassigned" split severity="warning" role="alert">
+  <BaseBanner v-if="done && startable" split severity="warning">
+    <p><strong>{{ deployText.notAssigned }}</strong> {{ deployText.startDetail }}</p>
+    <ActionButton :label="deployText.startAndAssign" :done="ownOrchestratorText.started" tone="primary" :action="startAndAssign" />
+  </BaseBanner>
+  <BaseBanner v-else-if="done && unassigned" split severity="warning" role="alert">
     <div>
       <p><strong>{{ deployText.notAssigned }}</strong> {{ unassigned.text }}</p>
       <p v-if="unassigned.detail"><TechnicalDetail :words="unassigned.detail" /></p>

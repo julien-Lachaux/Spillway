@@ -249,6 +249,31 @@ fn a_created_task_is_kept_and_read_back() {
 }
 
 #[test]
+fn attached_it_ends_when_its_input_closes_and_says_that_it_is_stopped() {
+    let home = Home::new();
+    let mut child = home
+        .command("serve")
+        .arg("--attached")
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut first = String::new();
+    BufReader::new(child.stderr.take().unwrap())
+        .read_line(&mut first)
+        .unwrap();
+    assert!(first.starts_with("serving "), "{first}");
+    assert_eq!(home.ok("status", json!({}))["state"], "running");
+    drop(child.stdin.take());
+    assert!(child.wait().unwrap().success());
+    assert_eq!(home.ok("status", json!({}))["state"], "stopped");
+    for args in [&["--other"][..], &["--attached", "more"]] {
+        let o = home.command("serve").args(args).output().unwrap();
+        assert_eq!(o.status.code(), Some(2), "{args:?}");
+    }
+}
+
+#[test]
 fn each_refusal_has_its_code_and_writes_nothing() {
     let home = Home::new();
     let _serve = home.serve();

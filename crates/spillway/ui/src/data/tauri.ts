@@ -37,6 +37,8 @@ export function tauriClient(invoke: Invoke): DataClient {
     notices: () => call("notices"),
     projects: () => call("projects"),
     orchestrators: () => call("orchestrators"),
+    startOrchestrator: () => call("orchestrator_start"),
+    stopOrchestrator: () => call("orchestrator_stop"),
     tasks: () => call("tasks"),
     activity: () => call("activity"),
     journal: () => call("journal"),

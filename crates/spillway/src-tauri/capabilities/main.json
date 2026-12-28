@@ -108,6 +108,8 @@
     "allow-groups",
     "allow-group-save",
     "allow-group-sync",
+    "allow-orchestrator-start",
+    "allow-orchestrator-stop",
     "allow-desktop",
     "allow-notification-test",
     "core:window:allow-minimize",

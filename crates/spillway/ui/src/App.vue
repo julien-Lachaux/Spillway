@@ -892,7 +892,7 @@ watch(route, async () => {
           :orchestrators="orchestrators"
           :rules="rules"
           :part="route.part"
-          :version="configuration?.version ?? null"
+          :configuration="configuration"
           :groups="groups.map((g) => g.name)"
           @read="readIssues"
         />
@@ -970,9 +970,9 @@ watch(route, async () => {
         <NewTaskScreen
           v-else-if="creating.list === 'tasks'"
           :client="client"
-          :orchestrators="orchestrators ?? []"
+          :orchestrators="orchestrators"
           :projects="linkedProjects"
-          :default-environment="configuration?.defaults?.execution"
+          :configuration="configuration"
         />
         <EditGroupScreen
           v-else-if="creating.list === 'groups'"

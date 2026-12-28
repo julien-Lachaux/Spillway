@@ -1,10 +1,13 @@
 //! How the commands reach the environments. [`SshFleet`] is the client's own list and transport;
 //! the tests use a made-up one.
 
+use std::process::Command;
+
 use serde_json::{Map, Value};
 use spillway::client::{Environment, Problem};
 use spillway::environments::{self, Entry, LOCAL};
 use spillway::operator::{self, Key, Refused, Unlock};
+use spillway::programs;
 use spillway::transport::Program;
 use spillway::versions;
 use spillway_common::envelope::VersionInfo;
@@ -53,6 +56,9 @@ pub trait Fleet: Send + Sync {
 
     /// A web address, already checked, in the browser of the workstation.
     fn open_url(&self, url: &str) -> Result<(), String>;
+
+    /// The orchestrator of the workstation, that ends once its standard input is closed.
+    fn orchestrator(&self) -> Result<Command, String>;
 }
 
 /// Directly for the local environment, over SSH with its confirmed host key for the others.
@@ -161,5 +167,22 @@ impl Fleet for SshFleet {
 
     fn open_url(&self, url: &str) -> Result<(), String> {
         crate::open::in_browser(url)
+    }
+
+    fn orchestrator(&self) -> Result<Command, String> {
+        let name = Program::Orchestrator.name();
+        let path = programs::find(name).map_err(|trouble| trouble.of(name).message)?;
+        // It looks for `spillway-env` in the `PATH`, which a desktop may not have set: both are
+        // found as the application finds them.
+        let env = programs::find(Program::Env.name())
+            .map_err(|trouble| trouble.of(Program::Env.name()).message)?;
+        let own = [&env, &path].map(|p| p.parent().map(Into::into).unwrap_or_default());
+        let known = std::env::var_os("PATH").unwrap_or_default();
+        let search = own.into_iter().chain(std::env::split_paths(&known));
+        let search = std::env::join_paths(search).map_err(|e| e.to_string())?;
+        let mut command = Command::new(path);
+        programs::quiet(&mut command);
+        command.args(["serve", "--attached"]).env("PATH", search);
+        Ok(command)
     }
 }

@@ -6,6 +6,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use spillway::client::Problem;
+use spillway::environments::LOCAL;
+use spillway::programs;
 use spillway::transport::Program;
 use spillway_common::environment::{History, Role};
 use spillway_common::workspace::{ContainerUsage, LogEntry, Route, Worktree};
@@ -51,6 +53,8 @@ pub(crate) struct Orchestrator {
     pub projects: Vec<String>,
     /// Those of `projects` the operator stopped, alone.
     stopped: Vec<String>,
+    /// This application started it: it stops it, and ends with it.
+    own: bool,
 }
 
 /// An entry of `event.list`.
@@ -156,13 +160,6 @@ pub(crate) struct Run {
     source: String,
 }
 
-/// The named environments that host an orchestrator, as last known.
-pub(crate) fn hosts(all: &[Snapshot]) -> impl Iterator<Item = (&str, &Snapshot)> {
-    all.iter()
-        .filter(|s| s.has_role(Role::Orchestrator))
-        .filter_map(|s| Some((s.name.as_deref()?, s)))
-}
-
 /// The list under `key` of an orchestrator's answer.
 pub(crate) fn list(mut data: Value, key: &str) -> Option<Vec<Value>> {
     match data.get_mut(key).map(Value::take) {
@@ -187,6 +184,25 @@ pub(crate) fn argument(name: &str, value: impl Into<Value>) -> Map<String, Value
 }
 
 impl<F: Fleet> App<F> {
+    /// The named environments that host an orchestrator, as last known. The workstation runs its
+    /// own whatever its roles say, as the command line has it: it only needs the program.
+    pub(crate) fn hosts<'a>(&self, all: &'a [Snapshot]) -> Vec<(&'a str, &'a Snapshot)> {
+        all.iter()
+            .filter_map(|s| Some((s.name.as_deref()?, s)))
+            .filter(|(name, s)| {
+                s.has_role(Role::Orchestrator)
+                    || (*name == LOCAL && s.status == Status::Ok && self.has_orchestrator())
+            })
+            .collect()
+    }
+
+    /// Whether the program is on this workstation, at any version.
+    pub(crate) fn has_orchestrator(&self) -> bool {
+        let program = Program::Orchestrator;
+        !matches!(self.fleet.version(LOCAL, program),
+            Err(Problem::Unreachable(silence)) if programs::is_missing(&silence.why, program.name()))
+    }
+
     pub(crate) fn list_environments(&self) -> Result<Vec<Snapshot>, CommandError> {
         Ok(self.environments()?.to_vec())
     }
@@ -254,7 +270,7 @@ impl<F: Fleet> App<F> {
                 items: Vec::new(),
                 missing: Vec::new(),
             };
-            for (name, snapshot) in hosts(&environments) {
+            for (name, snapshot) in self.hosts(&environments) {
                 match (snapshot.status == Status::Ok)
                     .then(|| self.tasks_of(name))
                     .flatten()
@@ -318,44 +334,49 @@ impl<F: Fleet> App<F> {
 
     pub(crate) fn orchestrators(&self) -> Result<Vec<Orchestrator>, CommandError> {
         let environments = self.environments()?;
-        let all = hosts(&environments).map(|(name, snapshot)| {
-            let answer = (snapshot.status == Status::Ok)
-                .then(|| {
-                    let version = self.fleet.version(name, Program::Orchestrator).ok()?;
-                    let status = self
-                        .fleet
-                        .call(name, Program::Orchestrator, "status", Map::new())
-                        .ok()?;
-                    Some((version.version, status))
-                })
-                .flatten();
-            let mut found = Orchestrator {
-                environment: name.into(),
-                state: "unknown".into(),
-                since: None,
-                version: None,
-                projects: Vec::new(),
-                stopped: Vec::new(),
-            };
-            if let Some((version, status)) = answer {
-                let text = |key: &str| status.get(key).and_then(Value::as_str).map(String::from);
-                found.version = Some(version);
-                found.since = text("since");
-                if let Some(state @ ("running" | "stopped")) = text("state").as_deref() {
-                    found.state = state.into();
-                }
-                for project in list(status.clone(), "projects").unwrap_or_default() {
-                    let Some(name) = project.get("project").and_then(Value::as_str) else {
-                        continue;
-                    };
-                    found.projects.push(name.into());
-                    if project.get("stopped_at").is_some_and(Value::is_string) {
-                        found.stopped.push(name.into());
+        let all = self
+            .hosts(&environments)
+            .into_iter()
+            .map(|(name, snapshot)| {
+                let answer = (snapshot.status == Status::Ok)
+                    .then(|| {
+                        let version = self.fleet.version(name, Program::Orchestrator).ok()?;
+                        let status = self
+                            .fleet
+                            .call(name, Program::Orchestrator, "status", Map::new())
+                            .ok()?;
+                        Some((version.version, status))
+                    })
+                    .flatten();
+                let mut found = Orchestrator {
+                    environment: name.into(),
+                    state: "unknown".into(),
+                    since: None,
+                    version: None,
+                    projects: Vec::new(),
+                    stopped: Vec::new(),
+                    own: name == LOCAL && self.serves(),
+                };
+                if let Some((version, status)) = answer {
+                    let text =
+                        |key: &str| status.get(key).and_then(Value::as_str).map(String::from);
+                    found.version = Some(version);
+                    found.since = text("since");
+                    if let Some(state @ ("running" | "stopped")) = text("state").as_deref() {
+                        found.state = state.into();
+                    }
+                    for project in list(status.clone(), "projects").unwrap_or_default() {
+                        let Some(name) = project.get("project").and_then(Value::as_str) else {
+                            continue;
+                        };
+                        found.projects.push(name.into());
+                        if project.get("stopped_at").is_some_and(Value::is_string) {
+                            found.stopped.push(name.into());
+                        }
                     }
                 }
-            }
-            found
-        });
+                found
+            });
         let all: Vec<Orchestrator> = all.collect();
         self.record_orchestrators(&all)?;
         Ok(all)
@@ -394,7 +415,7 @@ impl<F: Fleet> App<F> {
             items: Vec::new(),
             missing: Vec::new(),
         };
-        for (name, snapshot) in hosts(&environments) {
+        for (name, snapshot) in self.hosts(&environments) {
             let events = (snapshot.status == Status::Ok)
                 .then(|| self.events_of(name))
                 .flatten();
@@ -486,7 +507,9 @@ impl<F: Fleet> App<F> {
         let settings = settings::load(&self.config)?;
         let environments = self.environments()?;
         let mut unanswered = BTreeSet::new();
-        let providers: Vec<Provider> = hosts(&environments)
+        let providers: Vec<Provider> = self
+            .hosts(&environments)
+            .into_iter()
             .filter(|(_, s)| s.status == Status::Ok)
             .filter_map(|(name, _)| {
                 self.fleet.version(name, Program::Orchestrator).ok()?;

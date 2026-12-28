@@ -477,6 +477,8 @@ export interface Orchestrator {
   projects: string[];
   /** Those of `projects` that were stopped, alone. */
   stopped: string[];
+  /** This application started it: it stops it, and ends with it. */
+  own: boolean;
 }
 
 export interface Activity {

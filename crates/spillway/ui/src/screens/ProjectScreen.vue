@@ -15,13 +15,14 @@ import KeyCheck from "../components/KeyCheck.vue";
 import RegroupProject from "../components/RegroupProject.vue";
 import RequiredReviews from "../components/RequiredReviews.vue";
 import ProjectTrust from "../components/ProjectTrust.vue";
+import TaskReadiness from "../components/TaskReadiness.vue";
 import TrustButton from "../components/TrustButton.vue";
 import RepositorySetup from "../components/RepositorySetup.vue";
 import StatePill from "../components/StatePill.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import { dateTime } from "../format";
 import type { DataClient } from "../data/client";
-import type { Collected, Orchestrator, ProjectRules } from "../data/types";
+import type { Collected, Configuration, Orchestrator, ProjectRules } from "../data/types";
 import { agentHref, atLeast, commandText, managedName, rulesOf, type Project } from "../model";
 import { useLoad } from "../load";
 import { repositoriesOf, useRepository } from "../repository";
@@ -37,8 +38,8 @@ const props = defineProps<{
   rules: Collected<ProjectRules> | null;
   /** What a link asked for on this page. */
   part: string | null;
-  /** The client's own version, once known. */
-  version: string | null;
+  /** `null` until it is read. */
+  configuration: Configuration | null;
   /** Every known group. */
   groups: string[];
 }>();
@@ -73,9 +74,10 @@ const commands = computed(() => {
 });
 const minimums = computed(() => [...new Set(repositories.value.flatMap((r) => r.min_version ?? []))]);
 /** `null`: nothing to compare, or not comparable. */
+const version = computed(() => props.configuration?.version ?? null);
 const satisfied = computed(() => {
-  if (!props.version || minimums.value.length === 0) return null;
-  const results = minimums.value.map((minimum) => atLeast(props.version!, minimum));
+  if (!version.value || minimums.value.length === 0) return null;
+  const results = minimums.value.map((minimum) => atLeast(version.value!, minimum));
   if (results.includes(false)) return false;
   return results.includes(null) ? null : true;
 });
@@ -129,6 +131,7 @@ const rows = computed(() =>
   <BaseBanner v-if="commands === 'notDeclared'" severity="info">
     <p><strong>{{ projectText.noCommandTitle }}</strong> {{ projectText.noCommandDetail }}</p>
   </BaseBanner>
+  <TaskReadiness :client="client" :project="project" :orchestrators="orchestrators" :configuration="configuration" :mode="mode" here />
   <BaseCard as="div" class="summary">
     <dl>
       <dt>{{ text.group }}</dt>

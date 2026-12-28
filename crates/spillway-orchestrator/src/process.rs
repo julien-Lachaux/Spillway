@@ -90,7 +90,15 @@ pub fn rpc() -> ExitCode {
     ExitCode::from(status)
 }
 
-pub fn serve() -> ExitCode {
+/// `attached`: end with the program that holds the standard input, however that one ends. Nothing
+/// is undone: the state is in the files, and the sessions of the agents are not its children.
+pub fn serve(attached: bool) -> ExitCode {
+    if attached {
+        std::thread::spawn(|| {
+            let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+            std::process::exit(0);
+        });
+    }
     match store().and_then(|store| listen(&store)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(f) => {
