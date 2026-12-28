@@ -4,6 +4,8 @@ export interface AppWindow {
   toggleMaximize(): Promise<void>;
   close(): Promise<void>;
   isMaximized(): Promise<boolean>;
+  /** Draws the whole view larger or smaller, as a browser does; 1 is its own size. */
+  setZoom(factor: number): Promise<void>;
 }
 
 /**
@@ -24,5 +26,8 @@ export function fakeWindow(): AppWindow {
       window.dispatchEvent(new Event("resize"));
     },
     isMaximized: async () => maximized,
+    setZoom: async (factor) => {
+      document.documentElement.dataset.zoom = String(factor);
+    },
   };
 }

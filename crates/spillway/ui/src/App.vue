@@ -52,6 +52,7 @@ import OrchestratorScreen from "./screens/OrchestratorScreen.vue";
 import TaskScreen from "./screens/TaskScreen.vue";
 import TasksScreen from "./screens/TasksScreen.vue";
 import { useShortcuts } from "./shortcuts";
+import { displayKey, useDisplay } from "./display";
 import EditGroupScreen from "./screens/EditGroupScreen.vue";
 import GroupScreen from "./screens/GroupScreen.vue";
 import GroupsScreen from "./screens/GroupsScreen.vue";
@@ -81,12 +82,16 @@ import { newsOf } from "./news";
 import { useRefresh } from "./refresh";
 import SidebarBar from "./components/SidebarBar.vue";
 import WindowControls from "./components/WindowControls.vue";
+import ZoomNote from "./components/ZoomNote.vue";
 import { fakeWindow, type AppWindow } from "./data/window";
 import SplitHandle from "./components/SplitHandle.vue";
 import { ICONS, MAX, useSidebar } from "./sidebar";
 import { useToasts } from "./toasts";
 
 const props = withDefaults(defineProps<{ client: DataClient; frame?: AppWindow }>(), { frame: fakeWindow });
+const display = useDisplay(props.frame);
+provide(displayKey, display);
+const { zoom, said: zoomSaid } = display;
 
 const placeTitles = {
   welcome: text.welcome,
@@ -1007,5 +1012,6 @@ watch(route, async () => {
     @close="closeHelp"
     @section="helpInSection"
   />
+  <ZoomNote :zoom="zoom" :shown="zoomSaid" />
   <CommandPalette v-model:open="palette" :entries="entries" />
 </template>

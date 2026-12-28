@@ -305,6 +305,34 @@
       ]
     }
   },
+  "ZoomNote": {
+    "kind": "basic",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [],
+    "files": [
+      "src/components/ZoomNote.vue"
+    ],
+    "selectors": [
+      ".zoom-note"
+    ],
+    "summary": {
+      "fr": "Le nouveau zoom de la fenêtre, écrit un instant par-dessus l’écran.",
+      "en": "The new zoom of the window, written for a moment over the screen."
+    },
+    "rules": {
+      "fr": [
+        "Seulement quand la molette ou le clavier change le zoom : dans les réglages, la valeur est déjà sous les yeux.",
+        "Il se pose sous la barre de la fenêtre, au-dessus d’un dialogue, et laisse passer le pointeur.",
+        "Il est annoncé aux lecteurs d’écran, sans prendre le focus."
+      ],
+      "en": [
+        "Only when the wheel or the keys change the zoom: in the settings, the value is in sight already.",
+        "It sits under the bar of the window, above a dialog, and lets the pointer through.",
+        "A screen reader says it; it never takes the focus."
+      ]
+    }
+  },
   "NavItem": {
     "kind": "basic",
     "version": "1.3.0",

@@ -13,4 +13,5 @@ export const Versions = screen("Versions", "#/configuration/versions");
 export const Limits = screen("Limites", "#/configuration/limits");
 export const Alerts = screen("Alertes", "#/configuration/alerts");
 export const News = screen("Notifications", "#/configuration/notifications");
+export const Display = screen("Affichage", "#/configuration/display");
 export const Shortcuts = screen("Raccourcis", "#/configuration/shortcuts");

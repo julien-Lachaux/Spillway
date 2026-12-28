@@ -1310,6 +1310,28 @@ body:has(.guided) :is(.topbar > :not(.logotype, .window-controls), .sidebar-bar 
   box-shadow: var(--shadow-float);
 }
 
+/* Above everything, a dialog included; the pointer goes through it. */
+.zoom-note {
+  position: fixed;
+  z-index: 60;
+  top: calc(var(--titlebar-h) + 14px);
+  left: 50%;
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.zoom-note span {
+  display: block;
+  padding: 8px 16px;
+  border: 1px solid var(--color-brand);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  box-shadow: var(--neon);
+  font: var(--type-strong);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .toasts {
   position: fixed;
   right: 0.75rem;
