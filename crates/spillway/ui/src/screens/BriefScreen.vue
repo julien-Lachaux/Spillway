@@ -8,6 +8,7 @@ import BaseButton from "../components/BaseButton.vue";
 import BaseCard from "../components/BaseCard.vue";
 import BriefOutcome from "../components/BriefOutcome.vue";
 import BriefPoints from "../components/BriefPoints.vue";
+import DialogAction from "../components/DialogAction.vue";
 import FailureNote from "../components/FailureNote.vue";
 import FormField from "../components/FormField.vue";
 import GuidedSteps from "../components/GuidedSteps.vue";
@@ -251,7 +252,7 @@ onMounted(() =>
           <h1 ref="heading" tabindex="-1"><span v-if="position && reading" class="visually-hidden">{{ position }} :</span> {{ reading ? say.titles[step] : say.opening }}</h1>
 
           <template v-if="!reading"></template>
-          <form v-else-if="step === 'idea'" class="form" @submit.prevent="next">
+          <form v-else-if="step === 'idea'" :id="`${id}-form`" class="form" @submit.prevent="next">
             <p class="say">{{ say.ideaLead }}</p>
             <FormField
               :label="say.idea"
@@ -275,19 +276,27 @@ onMounted(() =>
                 <StateSign level="warning" /> {{ say.suspicious(suspicious) }}
               </p>
             </div>
-            <p class="actions">
-              <BaseButton type="submit" large look="primary" :unavailable="busy !== ''">{{ guidedText.next }}</BaseButton>
+            <DialogAction>
+              <template #back>
+                <BaseButton v-if="at > 0" look="ghost" :unavailable="busy !== ''" @click="previous">{{ guidedText.previous }}</BaseButton>
+                <span class="detail" aria-hidden="true">{{ position }}</span>
+              </template>
               <BaseButton v-if="creation" large :unavailable="busy !== ''" :aria-describedby="`${id}-skip`" @click="create(false)">{{ say.skip }}</BaseButton>
-            </p>
+              <BaseButton type="submit" :form="`${id}-form`" large look="primary" :unavailable="busy !== ''">{{ guidedText.next }}</BaseButton>
+            </DialogAction>
             <p v-if="creation" :id="`${id}-skip`" class="detail">{{ say.skipDetail }}</p>
           </form>
 
           <template v-else-if="step === 'prompt'">
             <p class="say">{{ say.promptLead }}</p>
-            <p class="actions">
-              <BaseButton v-if="form.copied" ref="main" large look="primary" :unavailable="busy !== ''" @click="next">{{ say.haveAnswer }}</BaseButton>
+            <DialogAction>
+              <template #back>
+                <BaseButton v-if="at > 0" look="ghost" :unavailable="busy !== ''" @click="previous">{{ guidedText.previous }}</BaseButton>
+                <span class="detail" aria-hidden="true">{{ position }}</span>
+              </template>
               <BaseButton large :look="!form.copied ? 'primary' : undefined" :unavailable="busy !== ''" @click="copyPrompt">{{ form.copied ? say.copyAgain : say.copyPrompt }}</BaseButton>
-            </p>
+              <BaseButton v-if="form.copied" ref="main" large look="primary" :unavailable="busy !== ''" @click="next">{{ say.haveAnswer }}</BaseButton>
+            </DialogAction>
             <div role="status"><p v-if="said" class="guided-status">{{ said }}</p></div>
             <details :open="shown" @toggle="shown = ($event.target as HTMLDetailsElement).open">
               <summary>{{ say.seeCopied }}</summary>
@@ -295,7 +304,7 @@ onMounted(() =>
             </details>
           </template>
 
-          <form v-else-if="step === 'answer'" class="form" @submit.prevent="result?.defined ? next() : check()">
+          <form v-else-if="step === 'answer'" :id="`${id}-form`" class="form" @submit.prevent="result?.defined ? next() : check()">
             <p class="say">{{ say.answerLead }}</p>
             <BaseCard v-if="problems.length">
               <p role="alert" class="reason">{{ say.toCorrect(problems.length) }}</p>
@@ -306,7 +315,7 @@ onMounted(() =>
                 </li>
               </ul>
               <p class="actions">
-                <BaseButton ref="main" large look="primary" @click="copy(reading.correction ?? '', say.correctionCopied)">{{ say.copyCorrection }}</BaseButton>
+                <BaseButton ref="main" @click="copy(reading.correction ?? '', say.correctionCopied)">{{ say.copyCorrection }}</BaseButton>
               </p>
               <details>
                 <summary>{{ say.seeCorrection }}</summary>
@@ -331,37 +340,47 @@ onMounted(() =>
                 :aria-invalid="refused !== '' || (result !== null && !result.defined)"
               />
             </FormField>
-            <p class="actions">
-              <BaseButton v-if="result?.defined" ref="main" type="submit" large look="primary" :unavailable="busy !== ''">{{ guidedText.next }}</BaseButton>
-              <BaseButton v-else type="submit" large :look="!problems.length ? 'primary' : undefined" :unavailable="busy !== ''">{{ say.check }}</BaseButton>
-            </p>
+            <DialogAction>
+              <template #back>
+                <BaseButton v-if="at > 0" look="ghost" :unavailable="busy !== ''" @click="previous">{{ guidedText.previous }}</BaseButton>
+                <span class="detail" aria-hidden="true">{{ position }}</span>
+              </template>
+              <BaseButton v-if="result?.defined" ref="main" type="submit" :form="`${id}-form`" large look="primary" :unavailable="busy !== ''">{{ guidedText.next }}</BaseButton>
+              <BaseButton v-else type="submit" :form="`${id}-form`" large look="primary" :unavailable="busy !== ''">{{ say.check }}</BaseButton>
+            </DialogAction>
             <div role="status">
               <p v-if="result?.defined" class="guided-status" data-state="checked"><span class="ok" aria-hidden="true">✓</span> {{ say.valid(result.points.length) }}</p>
               <p v-else-if="said" class="guided-status">{{ said }}</p>
             </div>
           </form>
 
-          <form v-else-if="step === 'points'" @submit.prevent="next">
+          <form v-else-if="step === 'points'" :id="`${id}-form`" @submit.prevent="next">
             <p class="say">{{ reading.points.length ? say.pointsLead : say.noPoint }}</p>
             <BriefPoints ref="points" v-model="form.decisions" :points="reading.points" :refused="reading.refused" />
-            <p class="actions"><BaseButton type="submit" large look="primary" :unavailable="busy !== ''">{{ guidedText.next }}</BaseButton></p>
+            <DialogAction>
+              <template #back>
+                <BaseButton v-if="at > 0" look="ghost" :unavailable="busy !== ''" @click="previous">{{ guidedText.previous }}</BaseButton>
+                <span class="detail" aria-hidden="true">{{ position }}</span>
+              </template>
+              <BaseButton type="submit" :form="`${id}-form`" large look="primary" :unavailable="busy !== ''">{{ guidedText.next }}</BaseButton>
+            </DialogAction>
           </form>
 
           <template v-else>
             <BriefOutcome :reading="reading" />
-            <p class="actions">
+            <DialogAction>
+              <template #back>
+                <BaseButton v-if="at > 0" look="ghost" :unavailable="busy !== ''" @click="previous">{{ guidedText.previous }}</BaseButton>
+                <span class="detail" aria-hidden="true">{{ position }}</span>
+              </template>
               <BaseButton large look="primary" :unavailable="busy !== ''" @click="creation ? create(true) : propose()">{{ creation ? projectFormText.create : say.propose }}</BaseButton>
-            </p>
+            </DialogAction>
           </template>
 
           <p v-if="busy" role="status" class="detail">{{ busy }}</p>
           <p v-if="failure"><FailureNote :failure="failure" /></p>
           <!-- Only the pull request pushes: a creation asks for it on the screen of its deployment. -->
           <LockedKey :client="client" :failure="failure" @opened="propose" />
-          <p v-if="reading" class="guided-foot">
-            <BaseButton v-if="at > 0" look="ghost" :unavailable="busy !== ''" @click="previous">{{ guidedText.previous }}</BaseButton>
-            <span class="detail" aria-hidden="true">{{ position }}</span>
-          </p>
         </div>
       </div>
     </template>

@@ -5,6 +5,13 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.11.1
+
+The main button of a dialog or of guided steps has one place: at the bottom right, always in sight. No token changes.
+
+- Dialog 1.0.4: its footer stays in sight when the content scrolls, and what goes back is at its left.
+- Steps 1.0.6: the buttons of the guided steps are in a bar at the bottom of the window, and the page starts from the top.
+
 ## 1.11.0
 
 The main colour can be chosen among seven. Pink stays the default, and the logo stays pink.

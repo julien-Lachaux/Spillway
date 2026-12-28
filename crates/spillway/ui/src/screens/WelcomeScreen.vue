@@ -120,68 +120,70 @@ async function finish(skipped: WelcomeStep[]): Promise<void> {
 
 <template>
   <main class="wizard">
-    <div class="wizard-inner">
-      <div class="title-line">
-        <!-- The title names the product. -->
-        <img class="symbol" :src="symbol" alt="" />
-        <h1 ref="title" tabindex="-1">{{ wizardText.title }}</h1>
-        <BaseButton id="help-button" look="ghost" class="help-button" :name="text.helpName" :aria-expanded="help" :aria-controls="help ? 'help-panel' : undefined" @click="emit('help')">
-          <SectionIcon screen="docs" />{{ text.help }}
-        </BaseButton>
-      </div>
-      <p class="detail">{{ wizardText.about }}</p>
-      <ol class="progress" :aria-label="wizardText.progress">
-        <li v-for="(id, index) in ids" :key="id" :class="{ current: index === at, done: done[id] }" :aria-current="index === at ? 'step' : undefined">
-          <span class="detail">{{ wizardText.step(index + 1) }}{{ note(id) ? ` · ${note(id)}` : "" }}</span>
-          <span>{{ wizardText.steps[id].short }}</span>
-        </li>
-      </ol>
-
-      <BaseCard :aria-labelledby="headingId">
-        <h2 :id="headingId" ref="heading" tabindex="-1">{{ wizardText.steps[current].title }}</h2>
-        <p class="detail">{{ wizardText.steps[current].detail }}</p>
-
-        <template v-if="current === 'environment'">
-          <ul class="known">
-            <li v-for="environment in environments" :key="environmentName(environment)">
-              <strong>{{ environmentName(environment) }}</strong>
-              <StatusBadge :status="environment.status" />
-            </li>
-          </ul>
-          <p><a class="btn" :href="href('add-environment')" @click="leaveAt('environment')">{{ text.addEnvironment }}</a></p>
-        </template>
-
-        <template v-else-if="current === 'github'">
-          <p role="status">
-            <template v-if="login === undefined">{{ text.githubChecking }}</template>
-            <template v-else-if="login">{{ text.githubLinked(login) }}</template>
-          </p>
-          <GithubApp :client="client" heading="h3" :setup="setup" @finish="go(2)" />
-        </template>
-
-        <template v-else>
-          <p v-if="blocked && !done.project">
-            <BaseButton unavailable :aria-describedby="reasonId">{{ text.newProject }}</BaseButton>
-            <span :id="reasonId" class="detail"> {{ blocked }}</span>
-          </p>
-          <p v-else><a class="btn" :href="href('new-project')">{{ text.newProject }}</a></p>
-        </template>
-      </BaseCard>
-
-      <p v-if="failure" role="alert" class="reason">{{ text.saveFailed }}</p>
-      <div class="wizard-foot">
-        <BaseButton v-if="at > 0" look="ghost" @click="go(at - 1)">{{ wizardText.previous }}</BaseButton>
-        <div class="actions">
-          <template v-if="at < 2">
-            <BaseButton v-if="!done[current]" look="ghost" @click="skip">{{ text.skipStep }}</BaseButton>
-            <BaseButton look="primary" @click="go(at + 1)">{{ wizardText.next }}</BaseButton>
-          </template>
-          <template v-else>
-            <BaseButton v-if="!done.project" look="ghost" @click="finish(passing())">{{ wizardText.finishWithout }}</BaseButton>
-            <BaseButton look="primary" @click="finish([...welcome.skipped])">{{ wizardText.finish }}</BaseButton>
-          </template>
+    <div class="wizard-scroll">
+      <div class="wizard-inner">
+        <div class="title-line">
+          <!-- The title names the product. -->
+          <img class="symbol" :src="symbol" alt="" />
+          <h1 ref="title" tabindex="-1">{{ wizardText.title }}</h1>
+          <BaseButton id="help-button" look="ghost" class="help-button" :name="text.helpName" :aria-expanded="help" :aria-controls="help ? 'help-panel' : undefined" @click="emit('help')">
+            <SectionIcon screen="docs" />{{ text.help }}
+          </BaseButton>
         </div>
+        <p class="detail">{{ wizardText.about }}</p>
+        <ol class="progress" :aria-label="wizardText.progress">
+          <li v-for="(id, index) in ids" :key="id" :class="{ current: index === at, done: done[id] }" :aria-current="index === at ? 'step' : undefined">
+            <span class="detail">{{ wizardText.step(index + 1) }}{{ note(id) ? ` · ${note(id)}` : "" }}</span>
+            <span>{{ wizardText.steps[id].short }}</span>
+          </li>
+        </ol>
+
+        <BaseCard :aria-labelledby="headingId">
+          <h2 :id="headingId" ref="heading" tabindex="-1">{{ wizardText.steps[current].title }}</h2>
+          <p class="detail">{{ wizardText.steps[current].detail }}</p>
+
+          <template v-if="current === 'environment'">
+            <ul class="known">
+              <li v-for="environment in environments" :key="environmentName(environment)">
+                <strong>{{ environmentName(environment) }}</strong>
+                <StatusBadge :status="environment.status" />
+              </li>
+            </ul>
+            <p><a class="btn" :href="href('add-environment')" @click="leaveAt('environment')">{{ text.addEnvironment }}</a></p>
+          </template>
+
+          <template v-else-if="current === 'github'">
+            <p role="status">
+              <template v-if="login === undefined">{{ text.githubChecking }}</template>
+              <template v-else-if="login">{{ text.githubLinked(login) }}</template>
+            </p>
+            <GithubApp :client="client" heading="h3" :setup="setup" @finish="go(2)" />
+          </template>
+
+          <template v-else>
+            <p v-if="blocked && !done.project">
+              <BaseButton unavailable :aria-describedby="reasonId">{{ text.newProject }}</BaseButton>
+              <span :id="reasonId" class="detail"> {{ blocked }}</span>
+            </p>
+            <p v-else><a class="btn" :href="href('new-project')">{{ text.newProject }}</a></p>
+          </template>
+        </BaseCard>
+
+        <p v-if="failure" role="alert" class="reason">{{ text.saveFailed }}</p>
       </div>
+    </div>
+    <div class="step-bar">
+      <p>
+        <span class="back"><BaseButton v-if="at > 0" look="ghost" @click="go(at - 1)">{{ wizardText.previous }}</BaseButton></span>
+        <template v-if="at < 2">
+          <BaseButton v-if="!done[current]" look="ghost" @click="skip">{{ text.skipStep }}</BaseButton>
+          <BaseButton look="primary" @click="go(at + 1)">{{ wizardText.next }}</BaseButton>
+        </template>
+        <template v-else>
+          <BaseButton v-if="!done.project" look="ghost" @click="finish(passing())">{{ wizardText.finishWithout }}</BaseButton>
+          <BaseButton look="primary" @click="finish([...welcome.skipped])">{{ wizardText.finish }}</BaseButton>
+        </template>
+      </p>
     </div>
   </main>
 </template>

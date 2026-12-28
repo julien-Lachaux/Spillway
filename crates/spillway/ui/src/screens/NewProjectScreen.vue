@@ -6,6 +6,7 @@ import { computed, nextTick, onMounted, reactive, ref, useId, useTemplateRef, wa
 import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
 import ChoiceCard from "../components/ChoiceCard.vue";
+import DialogAction from "../components/DialogAction.vue";
 import FailureNote from "../components/FailureNote.vue";
 import FormField from "../components/FormField.vue";
 import GithubRepositoryPicker from "../components/GithubRepositoryPicker.vue";
@@ -146,12 +147,12 @@ onMounted(async () => {
     <BaseBanner severity="warning">
       <p><strong>{{ say.accountTitle }}</strong> {{ say.accountDetail }}</p>
     </BaseBanner>
-    <p><a class="btn primary" :href="href('link-github')">{{ text.linkGithub }}</a></p>
+    <DialogAction><a class="btn primary" :href="href('link-github')">{{ text.linkGithub }}</a></DialogAction>
   </template>
 
   <WorkstationKey v-else-if="key" :client="client" :task="key.task" :file="key.file" @back="go('checks')" @done="go('checks')" />
 
-  <form v-else class="form" @submit.prevent="step === 'checks' ? start() : next()">
+  <form v-else :id="`${id}-form`" class="form" @submit.prevent="step === 'checks' ? start() : next()">
     <p v-if="step !== 'checks'" class="detail">{{ creates ? say.createLead : say.linkLead }}</p>
     <h2 :id="`${id}-step`" ref="heading" tabindex="-1">{{ creates || step !== "what" ? say.step[step] : say.chooseRepository }}</h2>
 
@@ -224,15 +225,17 @@ onMounted(async () => {
 
     <p v-if="gone && step !== 'what' && !busy" :id="`${id}-gone`" role="alert" class="reason">{{ say.environmentGone(form.environment) }}</p>
     <p v-if="busy" role="status">{{ creates ? briefText.keeping : say.starting }}</p>
-    <p class="actions">
-      <BaseButton v-if="step === 'where'" @click="go('what')">{{ say.back }}</BaseButton>
-      <BaseButton v-if="step === 'checks'" :unavailable="busy" @click="busy || go('where')">{{ say.back }}</BaseButton>
-      <BaseButton v-if="step !== 'checks'" type="submit" look="primary" :aria-describedby="gone && step === 'where' ? `${id}-gone` : undefined">{{ say.next }}</BaseButton>
+    <DialogAction>
+      <template #back>
+        <BaseButton v-if="step === 'where'" @click="go('what')">{{ say.back }}</BaseButton>
+        <BaseButton v-if="step === 'checks'" :unavailable="busy" @click="busy || go('where')">{{ say.back }}</BaseButton>
+      </template>
+      <BaseButton v-if="step !== 'checks'" type="submit" :form="`${id}-form`" look="primary" :aria-describedby="gone && step === 'where' ? `${id}-gone` : undefined">{{ say.next }}</BaseButton>
       <template v-else>
         <BaseButton v-if="!ready" look="primary" :unavailable="running" @click="checks?.run()">{{ say.again }}</BaseButton>
-        <BaseButton v-else type="submit" look="primary" :unavailable="busy || gone" :aria-describedby="gone && !busy ? `${id}-gone` : undefined">{{ creates ? briefText.describe : say.deploy }}</BaseButton>
+        <BaseButton v-else type="submit" :form="`${id}-form`" look="primary" :unavailable="busy || gone" :aria-describedby="gone && !busy ? `${id}-gone` : undefined">{{ creates ? briefText.describe : say.deploy }}</BaseButton>
       </template>
-    </p>
+    </DialogAction>
   </form>
   <p v-if="failure"><FailureNote :failure="failure" /></p>
 </template>

@@ -18,6 +18,7 @@ import { onMounted, useTemplateRef } from "vue";
 import { guidedText } from "../strings";
 import BaseButton from "./BaseButton.vue";
 import CopyButton from "./CopyButton.vue";
+import DialogAction from "./DialogAction.vue";
 import TechnicalDetail from "./TechnicalDetail.vue";
 import StateSign from "./StateSign.vue";
 
@@ -97,7 +98,26 @@ function lookAgain(): void {
           </li>
         </ol>
       </template>
-      <p class="actions">
+      <div role="status">
+        <div v-if="status" class="guided-status" :data-state="state">
+          <span v-if="state === 'waiting'" class="spinner" aria-hidden="true"></span>
+          <span v-else-if="state === 'checked'" class="ok" aria-hidden="true">✓</span>
+          <StateSign v-else-if="state === 'failed'" level="danger" />
+          <div>
+            {{ status }}
+            <div v-if="state === 'waiting' && external" class="detail">{{ guidedText.comeBack }}</div>
+            <div v-if="detail"><TechnicalDetail :words="detail" /></div>
+            <div v-if="state === 'failed' && $slots.remedy"><slot name="remedy" /></div>
+          </div>
+        </div>
+      </div>
+      <DialogAction>
+        <template #back>
+          <BaseButton v-if="previous" look="ghost" @click="emit('previous')">{{ guidedText.previous }}</BaseButton>
+          <span v-if="position" class="detail" aria-hidden="true">{{ position }}</span>
+        </template>
+        <BaseButton v-if="state === 'opened' && external" large look="ghost" @click="emit('act')">{{ guidedText.again }}</BaseButton>
+        <BaseButton v-if="state === 'failed' && check" large look="ghost" @click="lookAgain">{{ check }}</BaseButton>
         <!-- One button for every state: it keeps the focus when the state changes. -->
         <BaseButton
           ref="button"
@@ -112,26 +132,7 @@ function lookAgain(): void {
           <template v-else-if="state === 'failed' && !external">{{ guidedText.retry }}</template>
           <template v-else>{{ action }}<span v-if="external" aria-hidden="true"> ↗</span></template>
         </BaseButton>
-        <BaseButton v-if="state === 'opened' && external" large look="ghost" @click="emit('act')">{{ guidedText.again }}</BaseButton>
-        <BaseButton v-if="state === 'failed' && check" large look="ghost" @click="lookAgain">{{ check }}</BaseButton>
-      </p>
-      <div role="status">
-        <div v-if="status" class="guided-status" :data-state="state">
-          <span v-if="state === 'waiting'" class="spinner" aria-hidden="true"></span>
-          <span v-else-if="state === 'checked'" class="ok" aria-hidden="true">✓</span>
-          <StateSign v-else-if="state === 'failed'" level="danger" />
-          <div>
-            {{ status }}
-            <div v-if="state === 'waiting' && external" class="detail">{{ guidedText.comeBack }}</div>
-            <div v-if="detail"><TechnicalDetail :words="detail" /></div>
-            <div v-if="state === 'failed' && $slots.remedy"><slot name="remedy" /></div>
-          </div>
-        </div>
-      </div>
-      <p v-if="previous || position" class="guided-foot">
-        <BaseButton v-if="previous" look="ghost" @click="emit('previous')">{{ guidedText.previous }}</BaseButton>
-        <span v-if="position" class="detail" aria-hidden="true">{{ position }}</span>
-      </p>
+      </DialogAction>
     </div>
     <slot name="picture" />
   </div>

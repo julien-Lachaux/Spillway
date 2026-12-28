@@ -2079,17 +2079,70 @@ td .badge.work {
   max-width: none;
 }
 
+/* The footer of a dialog, across it: the main button is the last one, at the right. It stays in
+   sight when the content scrolls. */
 .dialog-actions {
+  position: sticky;
+  bottom: -14px;
+  z-index: 1;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
-}
-
-/* The footer of a form, across the dialog. */
-.form-dialog .dialog-actions {
   margin: 12px -18px -14px;
   padding: 10px 18px;
   border-top: 1px solid var(--color-divider);
+  background: var(--color-surface);
+}
+
+/* What goes back is at the left, away from what goes on. */
+.dialog-actions > .back,
+.step-bar .back {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+}
+
+/* The focus is never under the footer. */
+.dialog {
+  scroll-padding-bottom: 50px;
+}
+
+/* The same footer for steps over the whole window: it does not move from one to the next. */
+.step-bar {
+  flex: none;
+  padding: 10px 24px;
+  border-top: 1px solid var(--color-divider);
+  background: var(--color-surface);
+}
+
+.step-bar > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 1140px;
+  min-height: 36px;
+  margin: 0 auto;
+}
+
+/* In sight too when the whole page scrolls, in a small window. */
+.wizard .step-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+
+html:has(.wizard) {
+  scroll-padding-bottom: 72px;
+}
+
+.wizard .step-bar > p {
+  max-width: 700px;
 }
 
 .statusbar {
@@ -2789,6 +2842,14 @@ td kbd + .detail {
 
 /* First launch: the whole window, without the shell. */
 .wizard {
+  display: flex;
+  padding: 0;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.wizard-scroll {
   box-sizing: border-box;
   flex: 1;
   min-height: 0;
@@ -2843,18 +2904,6 @@ td kbd + .detail {
   justify-content: space-between;
   gap: 10px;
   padding: 3px 0;
-}
-
-.wizard-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 14px;
-}
-
-.wizard-foot .actions {
-  margin-left: auto;
 }
 
 .wizard h1 {
@@ -3394,9 +3443,16 @@ progress::-webkit-progress-value {
   background: var(--color-bg);
 }
 
+.guided-frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .guided-scroll {
   flex: 1;
-  min-width: 0;
+  min-height: 0;
   display: flex;
   justify-content: center;
   overflow: auto;
@@ -3420,7 +3476,7 @@ progress::-webkit-progress-value {
 
 .guided-inner {
   width: min(1140px, 100%);
-  margin: auto 0;
+  align-self: flex-start;
   display: grid;
   grid-template-columns: 190px minmax(0, 1fr);
   gap: 28px 36px;
@@ -3617,15 +3673,6 @@ progress::-webkit-progress-value {
   to {
     transform: rotate(1turn);
   }
-}
-
-.guided-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin: 22px 0 0;
 }
 
 /* A project described with a brief. */
