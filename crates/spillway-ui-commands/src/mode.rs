@@ -88,13 +88,14 @@ impl<F: Fleet> App<F> {
         &self,
         repository: &str,
         agent: &str,
+        read: Option<&str>,
         content: Option<&str>,
     ) -> Result<Requested, CommandError> {
         let repository = deploy::full_name(repository)?;
         linked()?;
         let _one = lock(&self.mode_change);
         Ok(Requested {
-            pull_request: agents::write(repository, agent, content)?,
+            pull_request: agents::write(repository, agent, read, content)?,
         })
     }
 }

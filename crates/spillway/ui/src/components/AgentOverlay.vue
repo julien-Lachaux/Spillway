@@ -60,7 +60,7 @@ async function send(): Promise<void> {
   let number: number | null = null;
   try {
     await perform(async () => {
-      const request = await props.client.changeAgentText(props.repository, props.agent, own.value.trim() || null);
+      const request = await props.client.changeAgentText(props.repository, props.agent, read.value?.project ?? null, own.value.trim() || null);
       number = request?.number ?? null;
       if (request) emit("opened", request);
     }, () => (number === null ? words.unchanged : words.done(number)));

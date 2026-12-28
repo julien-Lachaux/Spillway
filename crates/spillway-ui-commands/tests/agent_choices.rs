@@ -58,7 +58,7 @@ fn git(home: &Home, folder: &str, args: &[&str]) -> String {
 /// The repository, on GitHub and where the client clones it from.
 fn project(home: &Home) {
     home.write("seed/.spillway/project.toml", DEFINITION);
-    home.write("seed/.claude/agents/spillway-fixer.md", PROVIDED);
+    home.write("seed/.spillway/agents/fixer.md", PROVIDED);
     home.write("seed/.spillway/overlays/fixer.md", OURS);
     git(home, "seed", &["init", "--quiet", "-b", "main"]);
     git(home, "seed", &["add", "."]);
@@ -88,7 +88,7 @@ fn project(home: &Home) {
     );
     api(
         home,
-        &contents(".claude/agents/spillway-fixer.md"),
+        &contents(".spillway/agents/fixer.md"),
         200,
         file(PROVIDED),
     );
@@ -103,6 +103,12 @@ fn project(home: &Home) {
         &contents(".spillway/overlays"),
         200,
         json!([{"name": "fixer.md", "type": "file"}, {"name": "dev-back.md", "type": "symlink"}]),
+    );
+    api(
+        home,
+        &contents(".spillway/agents"),
+        200,
+        json!([{"name": "fixer.md", "type": "file"}]),
     );
     api(home, PULLS, 200, json!([]));
     api(home, OPENED, 201, json!({"number": 7, "title": "chore: x"}));
@@ -134,7 +140,10 @@ fn agents_are_chosen_and_customised_by_pull_requests() {
     let app = home.app();
     let of = json!({"repository": "octo/demo"});
     let choose = |active: Value| json!({"repository": "octo/demo", "active": active});
-    let write = |agent: &str, content: Option<&str>| json!({"repository": "octo/demo", "agent": agent, "content": content});
+    let write = |agent: &str, content: Option<&str>| {
+        let read = (agent == "fixer").then_some(OURS);
+        json!({"repository": "octo/demo", "agent": agent, "read": read, "content": content})
+    };
 
     let read = app.dispatch("agent_choices", of.clone()).unwrap();
     let agents = read["agents"].as_array().unwrap();
@@ -149,6 +158,16 @@ fn agents_are_chosen_and_customised_by_pull_requests() {
         (&read["pending"], &read["pending_texts"]),
         (&Value::Null, &json!({}))
     );
+
+    // Written from what is no longer there.
+    for read in [Value::Null, json!("- Older.\n")] {
+        let mut stale = write("fixer", Some("- Mine."));
+        stale["read"] = read;
+        assert_eq!(
+            refused(&app, "agent_text_change", stale).0,
+            "overlay_changed"
+        );
+    }
 
     // Refused, or nothing to do: nothing is pushed.
     for (command, args, code) in [
@@ -231,7 +250,7 @@ fn agents_are_chosen_and_customised_by_pull_requests() {
             json!({"repository": "octo/demo", "agent": "fixer"})
         )
         .unwrap(),
-        json!({"provided": PROVIDED, "provided_path": ".claude/agents/spillway-fixer.md",
+        json!({"provided": PROVIDED, "provided_path": ".spillway/agents/fixer.md",
                "project": OURS, "project_path": ".spillway/overlays/fixer.md", "elsewhere": false})
     );
     for (agent, content, wanted) in [
@@ -266,6 +285,36 @@ fn agents_are_chosen_and_customised_by_pull_requests() {
     assert_eq!(
         pushed(&home, "spillway/agent-text-fixer-").1,
         "D\t.spillway/overlays/fixer.md\n"
+    );
+
+    // A project that has not moved its definitions yet: they are read where they are.
+    let former = ".claude/agents/spillway-fixer.md";
+    let listed =
+        json!([{"name": "mine.md", "type": "file"}, {"name": "spillway-fixer.md", "type": "file"}]);
+    assert_eq!(
+        app.dispatch("agent_choices", of.clone()).unwrap()["former"],
+        false
+    );
+    api(&home, &contents(".spillway/agents"), 404, json!({}));
+    api(
+        &home,
+        &contents(".spillway/agents/fixer.md"),
+        404,
+        json!({}),
+    );
+    api(&home, &contents(".claude/agents"), 200, listed);
+    api(&home, &contents(former), 200, file(PROVIDED));
+    let read = app.dispatch("agent_choices", of.clone()).unwrap();
+    assert_eq!(read["former"], true);
+    let found = app
+        .dispatch(
+            "agent_text",
+            json!({"repository": "octo/demo", "agent": "fixer"}),
+        )
+        .unwrap();
+    assert_eq!(
+        (&found["provided"], &found["provided_path"]),
+        (&json!(PROVIDED), &json!(former))
     );
 
     // One change of each kind at a time; those of other agents go on.

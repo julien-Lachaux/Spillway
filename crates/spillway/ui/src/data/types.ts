@@ -900,6 +900,8 @@ export interface AgentSettings {
     /** The project adds instructions to it. */
     customised: boolean;
   }[];
+  /** Its definitions are still in `.claude/agents/`, where an earlier Spillway put them. */
+  former: boolean;
   /** Of the list of the active agents. */
   pending: PullRequest | null;
   /** Of the instructions, by agent. */

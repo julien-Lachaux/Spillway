@@ -490,6 +490,8 @@ struct OfAgent {
 struct WriteAgent {
     repository: String,
     agent: String,
+    /// What was there when it was opened.
+    read: Option<String>,
     content: Option<String>,
 }
 
@@ -739,7 +741,12 @@ impl<F: Fleet> App<F> {
             }
             "agent_text_change" => {
                 let a: WriteAgent = arguments(args)?;
-                result(self.agent_text_change(&a.repository, &a.agent, a.content.as_deref()))
+                result(self.agent_text_change(
+                    &a.repository,
+                    &a.agent,
+                    a.read.as_deref(),
+                    a.content.as_deref(),
+                ))
             }
             "github_repositories" => {
                 let a: Listing = arguments(args)?;

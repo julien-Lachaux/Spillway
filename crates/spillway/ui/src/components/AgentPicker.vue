@@ -16,7 +16,9 @@ import ChoiceCard from "./ChoiceCard.vue";
 import FailureNote from "./FailureNote.vue";
 import LockedKey from "./LockedKey.vue";
 
-const props = defineProps<{ client: DataClient; project: string; repository: string; settings: AgentSettings; rules: Rule[] }>();
+const given = defineProps<{ client: DataClient; project: string; repository: string; settings: AgentSettings; rules: Rule[] }>();
+// As it opened: what is read again meanwhile must not pass for a choice of the operator.
+const props = { ...given };
 const emit = defineEmits<{ opened: [request: PullRequest]; close: []; left: [] }>();
 
 const id = useId();
@@ -63,7 +65,9 @@ async function send(): Promise<void> {
   let number: number | null = null;
   try {
     await perform(async () => {
-      const request = await props.client.changeAgents(props.repository, { ...chosen });
+      // Only these: another change may have been merged since this was read.
+      const changed = Object.fromEntries([...off.value, ...on.value].map((key) => [key, chosen[key]!]));
+      const request = await props.client.changeAgents(props.repository, changed);
       number = request?.number ?? null;
       if (request) emit("opened", request);
     }, () => (number === null ? words.unchanged : words.done(number)));
