@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient, type FakeData } from "../src/data/client";
+import fake from "../src/data/fake.json";
 import type { BranchPullRequest, OnGithub, WorkspaceBranch } from "../src/data/types";
 import { axeViolations } from "./axe";
 import { mount, unmountAll } from "./mount";
@@ -40,7 +41,7 @@ describe("the pull request of a workspace", () => {
     const title = within(dialog).getByRole("textbox", { name: "Titre de la pull request" }) as HTMLInputElement;
     await within(dialog).findByText(COMMIT.slice(0, 7));
     expect(title.value).toBe("Refuse an expired session at sign-in");
-    for (const words of ["2 fichiers non commités ne partiront pas", "n'est pas passé par une tâche", "Ce dépôt est public"])
+    for (const words of ["2 fichiers non commités ne partiront pas", "aucune tâche n'a fait relire ce commit", "Ce dépôt est public"])
       expect(dialog.textContent).toContain(words);
     expect(publish).not.toHaveBeenCalled();
     expect(await axeViolations()).toEqual([]);
@@ -78,6 +79,39 @@ describe("the pull request of a workspace", () => {
     expect(await page.findByText(/c'est elle qui publiera ce travail/)).toBeTruthy();
     expect(page.queryByRole("button", CREATE)).toBeNull();
     expect(page.queryByRole("button", { name: "Relire le récapitulatif" })).toBeNull();
+  });
+
+  it.each(["done", "failed"] as const)("is offered once its task is %s", async (state) => {
+    const tasks = structuredClone(fake.tasks) as FakeData["tasks"];
+    const mine = tasks.find((t) => t.task.workspace === "demo-site-feat-search")!;
+    mine.task.state = state;
+    const place = "#/workspaces/dev-server-1%2Fdemo-site-feat-search";
+    mount(fakeClient({ tasks }), place);
+    expect(await page.findByRole("button", CREATE)).toBeTruthy();
+    expect(page.queryByText(/c'est elle qui publiera/)).toBeNull();
+
+    // Another one took the workspace after it.
+    unmountAll();
+    const next = structuredClone(mine);
+    Object.assign(next.task, { id: "t-next", state: "running" });
+    mount(fakeClient({ tasks: [...tasks, next] }), place);
+    expect(await page.findByText(/c'est elle qui publiera/)).toBeTruthy();
+    expect(page.queryByRole("button", CREATE)).toBeNull();
+  });
+
+  it("says when a task it cannot read may be at work", async () => {
+    const words = "travaille peut-être dans cet atelier";
+    const client = fakeClient();
+    const { items } = await client.tasks();
+    client.tasks = async () => ({ items, missing: [] });
+    expect((await card({}, client)).textContent).not.toContain(words);
+    unmountAll();
+    client.tasks = async () => ({ items, missing: ["dev-server-2"] });
+    const shown = await card({}, client);
+    expect(shown.textContent).toContain("Les tâches de dev-server-2");
+    expect(shown.textContent).toContain(words);
+    expect(within(shown).getByRole("button", CREATE)).toBeTruthy();
+    expect(await axeViolations()).toEqual([]);
   });
 
   it("leaves by GitHub when the permission is missing, the branch being sent", async () => {

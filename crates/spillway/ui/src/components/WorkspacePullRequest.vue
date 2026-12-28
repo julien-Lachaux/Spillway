@@ -25,7 +25,15 @@ import WorkstationKey from "./WorkstationKey.vue";
 const POLL_MS = 1000;
 
 /** One per workspace: it is keyed by it. */
-const props = defineProps<{ client: DataClient; environment: string; workspace: Workspace; task: TrackedTask | null }>();
+const props = defineProps<{
+  client: DataClient;
+  environment: string;
+  workspace: Workspace;
+  /** The task at work in it: the task reviews and publishes this work. */
+  task: TrackedTask | null;
+  /** The environments whose tasks could not all be read. */
+  unread: string[];
+}>();
 
 const perform = usePerform();
 const removal = useRemoval();
@@ -46,7 +54,7 @@ const stop = computed(() => {
 /** What stopped the last try no longer matters once a pull request is open, or a task at work. */
 const shown = computed(() => {
   const open = request.value?.state === "open" || request.value?.state === "draft";
-  return stop.value && (open || byTask.value) ? null : publication.value;
+  return stop.value && (open || props.task) ? null : publication.value;
 });
 const forbidden = computed(() => publication.value?.failure?.code === "github_forbidden");
 const compare = computed(() => {
@@ -55,8 +63,6 @@ const compare = computed(() => {
   const there = found?.pushed || publication.value?.step === "pull_request";
   return found && there ? comparePage(found.repository, found.base, found.branch) : null;
 });
-/** Work of a task still at it: the task reviews and publishes it. */
-const byTask = computed(() => props.task !== null && props.task.task.state !== "done");
 /** The branch went on after its merge. */
 const wentOn = computed(
   () => request.value?.state === "merged" && !!branch.value && branch.value.commit !== request.value.commit,
@@ -185,11 +191,11 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
       <h2 id="workspace-pull-request" ref="heading" tabindex="-1">{{ words.title }}</h2>
       <template v-if="request">
         <p class="request"><PullRequestLink :repository="repository" :request="request" /> <span>{{ request.title }}</span></p>
-        <p v-if="!byTask || request.state !== 'closed'" class="detail">{{ wentOn ? words.wentOn : words.detail[request.state] }}</p>
+        <p v-if="!task || request.state !== 'closed'" class="detail">{{ wentOn ? words.wentOn : words.detail[request.state] }}</p>
         <p v-if="request.state === 'merged' && branch?.uncommitted" class="reason">{{ words.keeps(branch.uncommitted) }}</p>
       </template>
-      <p v-if="byTask && canCreate">{{ words.byTask }} <a class="inline" :href="href('tasks', `${task!.orchestrator}/${task!.task.id}`)">{{ words.seeTask }}</a></p>
-      <template v-if="canCreate && !byTask">
+      <p v-if="task && canCreate">{{ words.byTask }} <a class="inline" :href="href('tasks', `${task.orchestrator}/${task.task.id}`)">{{ words.seeTask }}</a></p>
+      <template v-if="canCreate && !task">
         <p v-if="branch === undefined" role="status" class="detail">{{ words.loading }}</p>
         <p v-else-if="branch === null" class="detail">{{ words.unknown }}</p>
         <p v-else-if="isBase">{{ words.onBase(branch.base) }}</p>
@@ -202,7 +208,8 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
             <template v-if="branch.commits !== null">{{ words.ahead(branch.commits, branch.base) }}</template>{{ " " }}
             <template v-if="branch.pushed !== null">{{ branch.pushed ? words.pushed : onGithub?.branch ? words.behind : words.notPushed }}</template>
           </p>
-          <p v-if="branch.uncommitted !== 0" class="uncommitted"><StateSign level="warning" /> {{ words.uncommitted(branch.uncommitted) }}</p>
+          <p v-if="branch.uncommitted !== 0" class="caution"><StateSign level="warning" /> {{ words.uncommitted(branch.uncommitted) }}</p>
+          <p v-if="unread.length" class="caution"><StateSign level="warning" /> {{ words.unread(unread.join(", ")) }}</p>
         </template>
       </template>
       <p v-if="request?.state === 'merged' && branch && !wentOn && branch.uncommitted === 0" class="publish-actions">
@@ -215,7 +222,7 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
           :action="() => client.workspaceDown(environment, workspace.slug)"
         />
       </p>
-      <p v-if="canCreate && !byTask && branch && !isBase && branch.commits !== 0" class="publish-actions">
+      <p v-if="canCreate && !task && branch && !isBase && branch.commits !== 0" class="publish-actions">
         <BaseButton @click="asking = true">{{ words.create }}</BaseButton>
       </p>
     </template>
@@ -254,7 +261,7 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
   gap: 8px;
 }
 
-.uncommitted {
+.caution {
   color: var(--color-warning);
 }
 </style>

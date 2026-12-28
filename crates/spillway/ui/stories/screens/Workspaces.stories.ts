@@ -44,6 +44,7 @@ export const Workflows = screen("Créer une pull request : workflows modifiés",
   data: { branches: { [README]: { workflows: true } } },
   then: [create],
 });
+export const TasksUnread = screen("Pull request, tâches d’un environnement non lues", login, { scenario: "unreachable" });
 export const ByTask = screen("Pull request fermée, tâche encore en cours", "#/workspaces/dev-server-1%2Fdemo-site-feat-search", {
   data: { on_github: { "dev-server-1/demo-site-feat-search": request(41, "Search by category", "closed") } },
 });
