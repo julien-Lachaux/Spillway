@@ -27,7 +27,8 @@ use super::git::Git;
 use super::project::{self, Definition, Project};
 use super::store::{canonical, create_private_dir, Record};
 use super::{
-    application, engine_error, internal, read, route, run_settings, runtime, Context, Output,
+    application, engine_error, env_file, internal, read, route, run_settings, runtime, Context,
+    Output,
 };
 use crate::machine::{Machine, SEARCH_PATH};
 use crate::repo;
@@ -317,7 +318,8 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
         record.url = None;
         record.warnings.clear();
         record.limits = None;
-        return Ok(());
+        // Its tools run in the worktree all the same.
+        return env_file::prepare(context, record, &definition).await;
     }
 
     let remote = context.settings.kind == Kind::Remote;
@@ -338,6 +340,7 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
         ));
     }
     record.url = Some(context.settings.url(&host));
+    env_file::prepare(context, record, &definition).await?;
     // Read before the command: it must not change what its containers are checked against.
     let (limits, applicable) = environment_limits(context, &definition, isolated)?;
     record.limits = Some(limits);

@@ -234,7 +234,8 @@ there is a warning, and the workspace starts:
 
 A project whose hooks choose between a local run and the runner reads `SPILLWAY_RUNNER` in its `up`
 command and writes what its own tools need, for example a line in its `.env`. Spillway writes no file
-of the project.
+of the project, except its block of the [environment file](#environment-file-of-a-workspace) that the
+project declares.
 
 A worktree whose `.spillway/lock.toml` pins a newer Spillway than this `spillway-env` is refused
 (`project_requires_newer`) by `up`, `agent start`, `workspace.tests-start` and
@@ -247,6 +248,50 @@ keep working.
 The operator account (`SPILLWAY_OPERATOR_USER`, default `spillway-operator`) runs no agent and no
 project command: under it, `up`, `down`, `agent start` and `workspace tests-start` answer
 `not_permitted`.
+
+### Environment file of a workspace
+
+People and agents run tools in the worktree: a test database, a development server. Two workspaces of
+one project would give them the same name and the same port. The project declares the file its tools
+read, and `up` fills it in for each workspace:
+
+```toml
+[workspace.env_file]
+path = ".env"                     # ignored by Git
+
+[workspace.env_file.variables]    # the names your tools read
+TEST_STACK = "{slug}-test"
+TEST_DB_PORT = "{port:test-db}"
+TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
+```
+
+| In a value | Becomes |
+| --- | --- |
+| `{slug}` | the slug, for the name of what is started afterwards |
+| `{name}` | `ws-<slug>`, for the containers, volumes and networks of the application: `up` checks them and `down` removes them |
+| `{host}`, `{url}` | the address of the workspace, empty without an application |
+| `{port:<label>}` | a free port between 20000 and 29999; the same label gives the same port |
+
+- The file is written at each `up`, before the project's command, and also for a workspace that is a
+  worktree only. Spillway replaces its own block, between two comment lines, and keeps the rest. A
+  variable set again after the block wins in most tools.
+- A workspace keeps its ports until `down`; no other workspace of the environment gets them. Spillway
+  does not reserve them against other programs: it only checks that nothing listens there when it
+  chooses them. At most 20 labels.
+- **The containers of the workspace still publish no port.** These ports are for what is started
+  afterwards in the worktree. Make it listen on `127.0.0.1` only.
+- **Do not name a container that publishes a port after `{name}`**: the next `up` would take it for one
+  of the workspace's, refuse it (`posture_violation`) and stop it. Use `{slug}-test`, for example.
+  `down` does not remove such a container, nor its volumes and networks: whoever started them, person
+  or agent, removes them before `down`.
+- Git must ignore the file, and its folder must exist in the repository. A link is refused.
+- Do not name the file in `up`, `down` or `reads`: their approval covers the content of the files, and
+  this one differs in each workspace. The variables are not given to these commands as environment
+  variables either; a tool that reads the file finds them.
+- **No secret there**: the definition is committed.
+
+`up` fails with `not_configured` when one of these rules is not met. A `spillway-env` that predates
+`workspace.env_file` refuses the definition: update the environments first.
 
 ### What a workspace's containers may not take
 

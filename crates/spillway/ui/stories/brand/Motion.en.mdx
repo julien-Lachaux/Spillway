@@ -1,0 +1,26 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Brand guide/Motion" />
+
+# Motion
+
+A movement shows where something comes from or that something is at work. Nothing moves for decoration.
+
+## The hidden menu
+
+- The pointer resting 250 ms on the left edge brings it: it slides in 180 ms over the screen, which does not move.
+- 350 ms after the pointer left it, or with Escape, it goes in 240 ms. It is seen leaving; it leaves the keyboard and the screen readers only once out of sight.
+
+## The neons lighting
+
+- The tube of the current entry lights up on arrival on a screen: two flashes in 0.9 s, under the limit of three per second.
+- The pictures light up with it: the screen shown and the unread notifications.
+- When the menu comes from the edge, it arrives first, then its neons light.
+
+## A read under way
+
+The refresh picture turns in 0.35 s, at least one whole turn.
+
+## Reduced motion
+
+When the system asks to reduce it, nothing slides, flashes or turns: the final state shows at once. The delay on the edge stays.

@@ -1007,6 +1007,7 @@
       "task_failed": true,
       "review": true,
       "approval": true,
+      "commands": true,
       "run_failed": true,
       "threshold": true,
       "unreachable": true,

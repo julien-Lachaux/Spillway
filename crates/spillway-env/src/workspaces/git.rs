@@ -378,6 +378,17 @@ impl<'a> Git<'a> {
             .ok_or_else(|| failure(format!("git rev-list: {}", done.stderr)))
     }
 
+    /// Whether Git ignores this file of the worktree; not one that it tracks.
+    pub async fn is_ignored(&self, worktree: &Path, path: &str) -> Result<bool, ContractError> {
+        let args = ["check-ignore", "--quiet", "--", path];
+        let done = self.local(worktree, &args).await?;
+        match done.code {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => Err(failure(format!("git check-ignore: {}", done.stderr))),
+        }
+    }
+
     /// Number of changed or untracked files.
     pub async fn dirty_files(&self, worktree: &Path) -> Result<u32, ContractError> {
         let args = ["status", "--porcelain", "--untracked-files=all"];

@@ -106,8 +106,11 @@ it. The application reads the environments every 2 minutes for that, window clos
 - It also asks GitHub every 10 minutes what became of the open pull requests of the tasks, whatever you
   chose here. Merged, the task ends; closed without merge, it waits for you in **À traiter**. It never
   merges, and an answer that does not come changes nothing.
-- An alert says what happened and names the environment or the project, never a title, a branch or a
-  message: it can be shown on a locked screen. The detail is in the window.
+- An alert says what happened and names the environment or the project, never a title, a branch, a
+  command or a message: it can be shown on a locked screen. The detail is in the window.
+- When a command waits for your approval, the alert names the environment only. It comes once for the
+  same command, and again when its content changes. "Une commande attend votre accord" turns it off;
+  the command stays in **À traiter**.
 - The icon of the notification area shows how many tasks are at work and what waits for you. Its menu
   opens the window, pauses the alerts until the application ends, and quits.
 - Closing the window leaves the application in the background while the icon is shown. Without the

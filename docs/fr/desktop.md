@@ -109,8 +109,11 @@ l'essayer. L'application lit pour cela les environnements toutes les 2 minutes, 
 - Elle demande aussi à GitHub toutes les 10 minutes ce que deviennent les pull requests ouvertes des tâches,
   quels que soient vos choix ici. Fusionnée, la tâche se termine ; fermée sans fusion, elle vous attend dans
   **À traiter**. Elle ne fusionne jamais, et une réponse qui n'arrive pas ne change rien.
-- Une alerte dit ce qui s'est passé et nomme l'environnement ou le projet, jamais un titre, une branche ou un
-  message : elle peut s'afficher sur un écran verrouillé. Le détail est dans la fenêtre.
+- Une alerte dit ce qui s'est passé et nomme l'environnement ou le projet, jamais un titre, une branche, une
+  commande ou un message : elle peut s'afficher sur un écran verrouillé. Le détail est dans la fenêtre.
+- Quand une commande attend votre accord, l'alerte ne nomme que l'environnement. Elle vient une fois pour la
+  même commande, et de nouveau quand son contenu change. « Une commande attend votre accord » la désactive ;
+  la commande reste dans **À traiter**.
 - L'icône de la zone de notification montre combien de tâches sont en cours et ce qui vous attend. Son menu
   ouvre la fenêtre, met les alertes en pause jusqu'à la fin de l'application, et quitte.
 - Fermer la fenêtre laisse l'application en arrière-plan tant que l'icône est affichée. Sans l'icône, fermer
@@ -350,4 +353,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 5ce73ddffca644d0c092fdf953450e15922d2ef3 -->
+<!-- translates: 266ffe21534a0d90fe1d42836ba002cd46dc3069 -->

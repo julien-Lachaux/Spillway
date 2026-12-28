@@ -372,6 +372,62 @@ test("the window is still dragged under the palette and a form, which stay open"
   await expect(dialog).toBeVisible();
 });
 
+// What is left of a window of 1280×800, then of the smallest one, at 200 %.
+for (const [width, height] of [[640, 400], [400, 300]] as const) {
+  test(`the bar of the window stays at the top of ${width}×${height}, over the menu`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const controls = page.locator(".window-controls");
+    /** In the corner, on the first line, and the one that a press reaches. */
+    const inCorner = async () => {
+      const box = (await controls.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(44);
+      expect(await page.evaluate(() => document.documentElement.clientWidth) - box.x - box.width).toBeLessThanOrEqual(12);
+      for (const button of await controls.locator("button").all()) await button.click({ trial: true });
+      expect(await gripped(page)).toBe(true);
+    };
+    // A screen of the menu, then one with the way back, which takes a line of its own.
+    for (const hash of ["#/overview", "#/approvals"]) {
+      await open(page, hash);
+      await inCorner();
+      const menu = (await page.locator("#sidebar").boundingBox())!;
+      expect(menu.y).toBeGreaterThanOrEqual(43);
+      await page.evaluate(() => window.scrollTo(0, 10_000));
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+      await inCorner();
+    }
+
+    // The dialog starts under the bar, with the page at its top and scrolled.
+    await open(page, "#/tasks/new");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await inCorner();
+    expect((await dialog.boundingBox())!.y).toBeGreaterThanOrEqual(43);
+    expect(await axeViolations(page)).toEqual([]);
+    await page.mouse.click(width / 2, 20);
+    await expect(dialog).toBeVisible();
+
+    // What a dialog hides of the bar takes the focus back.
+    await open(page, "#/overview");
+    await page.locator("#help-button").focus();
+    await page.keyboard.press("Control+k");
+    await expect(dialog).toBeVisible();
+    await inCorner();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#help-button")).toBeFocused();
+
+    await open(page, "#/link-github");
+    await page.getByRole("button", { name: "Reprendre la configuration" }).press("Enter");
+    await expect(page.locator(".guided")).toBeVisible();
+    await inCorner();
+    const bar = (await page.locator(".topbar").boundingBox())!;
+    expect((await page.locator(".guided").boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+
+    await open(page, "#/welcome");
+    await inCorner();
+  });
+}
+
 test("the guided steps leave of the bar what drags and closes the window", async ({ page }) => {
   await open(page, "#/link-github");
   await page.getByRole("button", { name: "Reprendre la configuration" }).press("Enter");

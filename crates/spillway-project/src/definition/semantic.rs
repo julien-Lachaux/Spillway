@@ -3,6 +3,7 @@
 
 use serde_json::Value;
 
+use super::env_file::EnvFile;
 use super::files::FileStatus;
 use super::Catalog;
 use super::{secrets, Context, Problem, Report, Severity, MAX_BYTES, TO_BE_DECIDED};
@@ -32,6 +33,7 @@ pub(super) fn check(tree: &Value, context: &Context<'_>, report: &mut Report<'_>
     }
     isolation(tree, context, report);
     workspace_containers(tree, report);
+    env_file(tree, report);
     secrets::check_tree(tree, report);
     env_template(tree, context, report);
     test_image(tree, report);
@@ -264,6 +266,28 @@ fn workspace_containers(tree: &Value, report: &mut Report<'_>) {
             "workspace_up_unused",
             "agents are isolated, so this command does not run on the environment",
             "declare the application in workspace.containers",
+        );
+    }
+}
+
+fn env_file(tree: &Value, report: &mut Report<'_>) {
+    let workspace = &tree["workspace"];
+    let Ok(file) = serde_json::from_value::<EnvFile>(workspace["env_file"].clone()) else {
+        return; // Absent, or reported by the schema.
+    };
+    let words = |key: &str| -> Vec<String> {
+        let items = workspace[key].as_array().into_iter().flatten();
+        items
+            .filter_map(|i| i.as_str().map(str::to_string))
+            .collect()
+    };
+    let reads = words("reads");
+    if file.is_covered(&words("up"), &reads) || file.is_covered(&words("down"), &reads) {
+        report.error(
+            &owned(&["workspace", "env_file", "path"]),
+            "env_file_covered",
+            "the approval of workspace.up or workspace.down would cover this file, which differs in each workspace",
+            "take it out of the command's arguments and of workspace.reads",
         );
     }
 }

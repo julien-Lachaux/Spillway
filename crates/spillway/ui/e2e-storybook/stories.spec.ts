@@ -45,8 +45,13 @@ async function show(page: Page, id: string): Promise<void> {
 
 for (const { id, title, name, tags } of all.filter(({ type }) => type === "story")) {
   test(`${title}, ${name}: accessible, and as it was`, async ({ page }) => {
-    // The tag `small-window` of a screen asks for the smallest one that is looked after.
-    const size = tags?.includes("small-window") ? { width: 800, height: 600 } : { width: 1280, height: 800 };
+    // The tag `small-window` of a screen asks for the smallest one that is looked after, and
+    // `zoomed-window` for what is left of 1280×800 at 200 %.
+    const size = tags?.includes("small-window")
+      ? { width: 800, height: 600 }
+      : tags?.includes("zoomed-window")
+        ? { width: 640, height: 400 }
+        : { width: 1280, height: 800 };
     if (isScreen(title)) await page.setViewportSize(size);
     await show(page, id);
     const found = await axeViolations(page);

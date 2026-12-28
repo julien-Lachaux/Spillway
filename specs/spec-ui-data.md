@@ -152,6 +152,7 @@ the shell, which tells the system. The window does not take part: it can be clos
 | --- | --- | --- |
 | `task_done` | on | `task-done`, and `pull-request-merged` when its own setting is off |
 | `task_failed`, `review`, `approval` | on | `task-failed`; `task-review`, `task-publish` and `task-decide`; `task-approval` |
+| `commands` | on | `commands`, when one of them was not waiting before |
 | `run_failed` | on | `run-failed` |
 | `threshold` | on | `cpu`, `memory` |
 | `unreachable` | on | `status` of an environment that no longer answers |
@@ -161,9 +162,12 @@ the shell, which tells the system. The window does not take part: it can be clos
 - **An alert can be read on a locked screen.** It has a fixed title and the name of an environment
   or a project, only when that name is plain (letters, digits, `.`, `_`, `-`, `/`, 80 bytes at
   most): some desktops read markup in an alert. Never a title, a branch, a label, an address, a
-  message or a text of a model.
+  command, a message or a text of a model.
 - An alert is given once, across restarts. What was there at the very first watch, what was read in
   the window, what came during a pause or while its setting was off is never told later.
+- A command is known by its environment, its project, its name and its fingerprint: approving one of
+  several does not tell the rest again, another content of a script does, and so does the same content
+  in another project. One approved, then asked again, is told again.
 - A measure or a connection that comes and goes is told once in 30 minutes. More than three alerts
   at once are told as a number.
 

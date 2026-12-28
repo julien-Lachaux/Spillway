@@ -14,6 +14,7 @@ mod contained;
 mod coverage;
 mod declared;
 mod down;
+mod env_file;
 mod events;
 pub(crate) mod exec;
 pub mod git;

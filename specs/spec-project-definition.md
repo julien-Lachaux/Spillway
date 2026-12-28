@@ -82,6 +82,7 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/workspace/down` | argv, or TBD | Stops and removes what `up` created. |
 | `/workspace/timeout_seconds` | integer 1–1800 | Omitted: the environment's default (300 s). Capped by the environment's maximum (1800 s), both settable per environment (decision 2026-12-21). |
 | `/workspace/reads` | list of relative paths | At most 100. Files and folders that `up` and `down` read without their argv naming them; the operator's approval covers their content (see "Workspace commands"). |
+| `/workspace/env_file` | `{ "path": relative path, "variables": map }` | At most 50 variables. Environment file filled in for each workspace (see "Environment file"). |
 | `/workspace/limits/cpus` | number 0.01–1024 | CPUs of each workspace container. Omitted: the environment's value (see "Container limits"). |
 | `/workspace/limits/memory` | `<n>m` (8–999999) or `<n>g` (1–999) | Memory of each workspace container, in MiB or GiB. Omitted: the environment's value. |
 | `/workspace/limits/pids` | integer 1–4194304 | Processes and threads of each workspace container. Omitted: the environment's value. |
@@ -121,6 +122,15 @@ finds the files the argv names. It cannot know what a tool reads by itself, whic
 to that tool: the project lists it in `workspace.reads` (compose file, makefile, container build
 file, scripts called by a script). The field is optional and was added without a schema version
 change, as `runs.image`: a Spillway release that predates it refuses it as an unknown field.
+
+**Environment file.** The optional table `[workspace.env_file]` names a file that Git ignores and the
+variables `spillway-env` writes there at each start, so that two workspaces of a project share neither
+a name nor a port. The project chooses the file and the names: Spillway knows none of its tools. A
+value may hold `{slug}`, `{name}`, `{host}`, `{url}` and `{port:<label>}`, and no other brace, no quote
+and no backslash. The variables are written to the file only: given to `up` and `down` as environment
+variables, they could change what an approved command does. Since its content differs in each
+workspace, the file may not be one that their approval covers (`env_file_covered`). The table was
+added without a schema version change, as `runs.image`.
 
 **Container limits** (operator decision, 2026-12-22). The optional table `[workspace.limits]`
 replaces, field by field, the values the environment suggests for each workspace container
@@ -345,6 +355,8 @@ Three levels, each a superset of the previous one. None of them runs a declared 
    - Overlay and template files exist (`file_not_found`).
    - `tests.e2e` without `runs.image` is a **warning** (`e2e_image_missing`): a runner refuses
      those tests.
+   - `workspace.env_file.path` is not a file that the approval of `up` or `down` covers
+     (`env_file_covered`).
    - One of `workspace.containers` declares `port`, and only one (`workspace_port`). Containers
      declared by a project whose agents are not isolated (`workspace_containers_unused`), and an
      `up` command without containers when they are (`workspace_up_unused`), are **warnings**.
