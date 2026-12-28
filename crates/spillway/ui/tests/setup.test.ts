@@ -176,7 +176,7 @@ describe("adding an environment", () => {
     await user.click(button("Ajouter"));
     expect((await page.findByRole("alert")).textContent).toContain("une autre clé que celle confirmée");
     expect(page.queryByRole("checkbox", { name: /Cette empreinte/ })).toBeNull();
-    expect(button("Tester la connexion")).toBeTruthy();
+    await vi.waitFor(() => expect(document.activeElement).toBe(button("Tester la connexion")));
   });
 
   it("offers to add an incompatible environment, with the reason, and asks it nothing", async () => {
