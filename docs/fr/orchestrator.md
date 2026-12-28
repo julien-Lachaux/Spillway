@@ -183,6 +183,12 @@ Toutes les 5 secondes, la tâche la plus ancienne d'abord :
   sont des échecs, et deux échecs font monter la tâche d'un niveau (`max_failures` de la matrice). Une session sans
   verdict, ou une branche qui a changé entre-temps, n'est pas un échec : elle est refaite, et après trois de suite
   seulement toutes les 5 minutes.
+- **Un travail accepté est relancé** avec `workspace.up`, pour que le workspace le montre même si l'application ne
+  lit ses fichiers qu'à son démarrage. La commande du projet doit
+  [remplacer ce qui tourne déjà](spillway-env.md#workspaces). Jusque-là, son URL peut montrer un état antérieur. Si le démarrage est refusé
+  ou échoue (par exemple, l'agent a modifié la commande `workspace.up`, qui demande alors votre approbation), le
+  journal de la tâche et le workspace disent pourquoi, et la tâche attend quand même sa publication : réglez la
+  cause, puis relancez le workspace.
 
 | Attend | Sens |
 | --- | --- |
@@ -353,4 +359,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 4fe95be72f05a3c989f789347a04d81cf57b7b2e -->
+<!-- translates: e305850e30b167ab5013cd8bba8a5b8eec09a686 -->

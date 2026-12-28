@@ -186,7 +186,9 @@ spillway-env route remove <host or URL>
 (`repo`, `branch`, `base`, `slug`, `force`, `project`, `container`, `tail`, `path`, `probe`, `address`).
 
 `up` crée le worktree, lance la commande `workspace.up` de `.spillway/project.toml` (une liste argv, lancée depuis le
-worktree sans shell), contrôle les conteneurs, écrit la route et attend l'URL. L'appeler de nouveau relance la commande. La
+worktree sans shell), contrôle les conteneurs, écrit la route et attend l'URL. L'appeler de nouveau relance la commande,
+sans rien arrêter avant : la commande doit remplacer ce qui tourne déjà, par exemple avec
+`podman compose up --detach --build --force-recreate`, sinon l'application peut garder son ancien code. La
 commande reçoit `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`, `SPILLWAY_EDGE_NETWORK`,
 `SPILLWAY_RUNNER` (vide sans runner) et `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, dans un groupe dont le
 [contexte partagé](#groupes-et-contexte-partagé) est cloné `SPILLWAY_GROUP_CONTEXT` (son dossier, à monter en lecture seule :
@@ -1067,4 +1069,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: 4db1ce630d49920dc70f86f23704bc307ecf1200 -->
+<!-- translates: f227ffef471e291ede9b5d5a7a014f6658a21ea2 -->

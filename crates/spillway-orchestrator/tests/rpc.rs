@@ -368,7 +368,7 @@ fn fake_env(home: &Path) {
          *'\"environment.info\"'*) {info} ;;\n\
          *'\"repo.list\"'*) {repos} ;;\n\
          *'\"provider.check\"'*) {providers} ;;\n\
-         *'\"workspace.up\"'*) {up} ;;\n\
+         *'\"workspace.up\"'*) if [ -e \"$HOME/up\" ]; then cat \"$HOME/up\"; else {up}; fi ;;\n\
          *'\"agent.start\"'*|*'\"agent.stop\"'*) {running} ;;\n\
          *'\"agent.show\"'*) if [ -e \"$HOME/ended\" ]; then {done}; else {running}; fi ;;\n\
          *'\"workspace.changes\"'*) {changes} ;;\n\
@@ -471,6 +471,61 @@ fn a_task_is_run_to_review_through_the_local_environment() {
     home.fails("task.approve", approve.clone(), "invalid_state");
     let (reply, _) = home.call("task.approve", "acme/free@1", approve);
     assert_eq!(reply["error"]["code"], "not_permitted");
+}
+
+/// The reviewers are off: what is tried is the last step before publication.
+#[test]
+fn the_workspace_starts_again_on_the_finished_work_and_a_refusal_keeps_it() {
+    for refusal in [None, Some("command_not_approved")] {
+        let home = Home::new();
+        fake_env(home.0.path());
+        let off = "languages = []\n[agents]\nreview-code = { enabled = false }\n\
+                   review-security = { enabled = false }\n";
+        let definition = json!({"ok": true, "contract": 1,
+                                "data": {"definition": off, "lock": null}});
+        fs::write(home.0.path().join("definition"), format!("{definition}\n")).unwrap();
+        let _serve = home.serve();
+        home.ok(
+            "project.assign",
+            json!({"project": "demo", "environments": ["local"]}),
+        );
+        let created = home.ok("task.create", with("level", json!(1)));
+        let id = created["task"]["id"].as_str().unwrap();
+        home.reaches(id, "running");
+        if let Some(code) = refusal {
+            let answer = json!({"ok": false, "contract": 1,
+                                "error": {"code": code, "message": "approve it first"}});
+            fs::write(home.0.path().join("up"), format!("{answer}\n")).unwrap();
+        }
+        fs::write(home.0.path().join("ended"), "").unwrap();
+        let mut task = Value::Null;
+        for _ in 0..200 {
+            task = home.ok("task.show", json!({ "task": id }))["task"].clone();
+            if task["waiting_reason"] == "publication" {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert_eq!(task["waiting_reason"], "publication", "{task}");
+        let calls = fs::read_to_string(home.0.path().join("calls")).unwrap();
+        let at = |command: &str| {
+            let quoted = format!("\"{command}\"");
+            calls
+                .lines()
+                .enumerate()
+                .filter(|(_, l)| l.contains(&quoted))
+                .map(|(n, _)| n)
+                .collect::<Vec<_>>()
+        };
+        let ups = at("workspace.up");
+        assert_eq!(ups.len(), 2, "{calls}");
+        assert!(ups[1] > *at("workspace.tests-start").last().unwrap());
+        let said = task["log"].as_array().unwrap().last().unwrap()["message"].to_string();
+        match refusal {
+            Some(code) => assert!(said.contains(code), "{said}"),
+            None => assert!(said.contains("workspace.up ran again"), "{said}"),
+        }
+    }
 }
 
 #[test]
