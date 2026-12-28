@@ -182,9 +182,12 @@ export interface DataClient {
   setUpIdentity(environment: string, github: string, gitlab: string): Promise<IdentityStatus>;
   stopTask(orchestrator: string, task: string): Promise<void>;
   retryTask(orchestrator: string, task: string): Promise<void>;
+  /**
+   * By `<environment>/<slug>`, asked of GitHub at most once a minute unless `fresh`; `null`: it is
+   * not linked or does not answer.
+   */
+  workspacesOnGithub(fresh: boolean): Promise<Record<string, OnGithub> | null>;
   /** What publishing a reviewed task would send. */
-  /** By `<environment>/<slug>`, asked of GitHub; `null`: it is not linked or does not answer. */
-  workspacesOnGithub(): Promise<Record<string, OnGithub> | null>;
   publicationRecap(orchestrator: string, task: string): Promise<PublicationRecap>;
   /** From this workstation to GitHub. Answers at the end, with the number of the pull request. */
   publishTask(orchestrator: string, task: string, title: string, commit: string): Promise<number>;

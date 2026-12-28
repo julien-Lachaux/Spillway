@@ -38,6 +38,9 @@ const AT_ONCE: usize = 8;
 /// The publications of this run of the application, by orchestrator and task.
 pub(crate) type Publications = Mutex<BTreeMap<(String, String), Progress>>;
 
+/// What GitHub has of each workspace, by `<environment>/<slug>`.
+pub(crate) type OnGithubBySlug = BTreeMap<String, OnGithub>;
+
 /// Whether no request to GitHub would pass: no link, no keychain to read it, no network, or its
 /// rate limit. Another refusal is about one repository, as when the app may not read its pull
 /// requests.
@@ -270,9 +273,18 @@ impl<F: Fleet> App<F> {
     /// What GitHub has of the branch of each workspace, by `<environment>/<slug>`: read here only.
     /// A repository of another forge, or one GitHub refuses, has no entry. `None`: GitHub is not
     /// linked or does not answer, which the view asks about often and is no failure.
+    /// Kept for a minute, unless `fresh`: the view reads often, and GitHub counts.
     pub(crate) fn workspaces_on_github(
         &self,
-    ) -> Result<Option<BTreeMap<String, OnGithub>>, CommandError> {
+        fresh: bool,
+    ) -> Result<Option<OnGithubBySlug>, CommandError> {
+        if fresh {
+            self.on_github.clear();
+        }
+        Ok((*self.on_github.get(|| self.ask_github())?).clone())
+    }
+
+    fn ask_github(&self) -> Result<Option<OnGithubBySlug>, CommandError> {
         let snapshots = self.environments()?;
         let mut asked = Vec::new();
         for snapshot in snapshots.iter() {

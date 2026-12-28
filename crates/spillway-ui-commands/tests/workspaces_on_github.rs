@@ -111,6 +111,17 @@ fn each_workspace_has_its_branch_and_its_pull_request() {
     let asked = home.read("asked");
     assert!(asked.contains("head=acme:feat/a%26b&per_page"), "{asked}");
 
+    // Kept for a while, unless the operator asks or did something.
+    let app = home.app();
+    let calls = |args: Value| {
+        let before = home.read("calls").lines().count();
+        app.dispatch("workspaces_on_github", args).unwrap();
+        home.read("calls").lines().count() - before
+    };
+    assert_ne!(calls(json!({})), 0);
+    assert_eq!(calls(json!({"fresh": false})), 0);
+    assert_ne!(calls(json!({"fresh": true})), 0);
+
     // Not known, which is no failure: the view asks at each of its readings.
     let limit = json!({"message": "API rate limit exceeded for user ID 1."});
     api(&home, &pulls("refused"), 403, limit);
