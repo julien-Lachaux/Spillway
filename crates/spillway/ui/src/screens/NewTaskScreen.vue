@@ -5,6 +5,9 @@ import BaseButton from "../components/BaseButton.vue";
 import CheckBox from "../components/CheckBox.vue";
 import DialogAction from "../components/DialogAction.vue";
 import FormField from "../components/FormField.vue";
+import BaseBanner from "../components/BaseBanner.vue";
+import EmptyState from "../components/EmptyState.vue";
+import TaskReadiness from "../components/TaskReadiness.vue";
 import LevelApproval from "../components/LevelApproval.vue";
 import LevelModels from "../components/LevelModels.vue";
 import SelectBox from "../components/SelectBox.vue";
@@ -15,23 +18,27 @@ import TextInput from "../components/TextInput.vue";
 import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import values from "../data/task-values.json";
-import type { Orchestrator } from "../data/types";
+import type { Configuration, Orchestrator } from "../data/types";
+import { useLoad } from "../load";
 import { topByDefault, topOf, useMatrix } from "../matrix";
 import { cardId, projectNamed, repositoryOf, type Project } from "../model";
+import { lacksRunner, levelReached, refusesTop } from "../readiness";
 import { href } from "../route";
-import { formText, levelName, levelText, taskType, text } from "../strings";
+import { formText, levelName, levelText, projectFormText, readyText, taskType, text, trustText } from "../strings";
+import { placesOf } from "../trust";
 
 const props = defineProps<{
   client: DataClient;
-  orchestrators: Orchestrator[];
+  /** `null`: they could not be read. */
+  orchestrators: Orchestrator[] | null;
   projects: Project[];
-  /** The environment chosen in the configuration; empty: automatic. */
-  defaultEnvironment?: string;
+  /** `null` until it is read. */
+  configuration: Configuration | null;
 }>();
 
 /** Each project of an orchestrator that runs: only it can take a task. */
 const targets = computed(() =>
-  props.orchestrators
+  (props.orchestrators ?? [])
     .filter((o) => o.state === "running")
     .flatMap((o) =>
       o.projects.map((project) => ({ key: `${o.environment} ${project}`, orchestrator: o.environment, project })),
@@ -54,10 +61,8 @@ const form = reactive({
 watch(targets, (all) => (form.target ||= all[0]?.key ?? ""), { immediate: true });
 const target = computed(() => targets.value.find((one) => one.key === form.target));
 /** Where the project is cloned; the orchestrator checks its own list. */
-const environments = computed(
-  () =>
-    projectNamed(props.projects, target.value?.project ?? "")?.clones.map((c) => c.environment.name) ?? [],
-);
+const project = computed(() => projectNamed(props.projects, target.value?.project ?? ""));
+const environments = computed(() => project.value?.clones.map((c) => c.environment.name) ?? []);
 /** What the operator chose for this project; `null`: nothing yet. */
 const chosen = ref<string | null>(null);
 watch(
@@ -68,12 +73,43 @@ watch(
 const environment = computed({
   get: () => {
     if (chosen.value !== null) return chosen.value;
-    const preferred = props.defaultEnvironment ?? "";
+    const preferred = props.configuration?.defaults?.execution ?? "";
     return environments.value.includes(preferred) ? preferred : "";
   },
   set: (value: string) => (chosen.value = value),
 });
 const id = useId();
+
+/** The project whose missing steps are shown while none can take a task. */
+const awaited = ref("");
+watch(
+  () => props.projects,
+  (all) => {
+    if (!all.some((p) => p.id === awaited.value)) awaited.value = all[0]?.id ?? "";
+  },
+  { immediate: true },
+);
+const looked = computed(() => (target.value ? project.value : (props.projects.find((p) => p.id === awaited.value) ?? null)));
+const from = computed(() => {
+  const clone = looked.value?.clones.find((c) => c.environment.status === "ok");
+  return clone ? `${clone.environment.name}\n${clone.repository.project}` : null;
+});
+const agents = useLoad(async () => {
+  if (from.value === null) return null;
+  const [environment, name] = from.value.split("\n");
+  return props.client.projectAgents(environment!, name!);
+});
+const mode = computed(() => agents.value?.mode ?? null);
+/** Projects no running orchestrator has: they are not in the list. */
+const unlisted = computed(() =>
+  props.projects.filter((p) => !targets.value.some((t) => projectNamed(props.projects, t.project)?.id === p.id)),
+);
+/** Where the task may run. */
+const places = computed(() => {
+  const all = looked.value ? placesOf(looked.value) : [];
+  return environment.value ? all.filter((p) => p.environment.name === environment.value) : all;
+});
+
 const matrix = useMatrix(props.client);
 const top = computed(() => matrix.value ? topOf(matrix.value) : 5);
 const byDefault = computed(() =>
@@ -82,6 +118,12 @@ const byDefault = computed(() =>
 /** The level the task will be picked at. */
 const picked = computed(() => (byDefault.value ? top.value : form.level));
 /** A level that waits for the operator, who may validate it with the creation. */
+/** The one it reaches when no model below has a provider. */
+const reached = computed(() => {
+  if (!matrix.value || !target.value) return picked.value;
+  const here = props.configuration?.providers.filter((p) => places.value.some((one) => one.environment.name === p.environment));
+  return levelReached(matrix.value, picked.value, target.value.project, here ?? []);
+});
 const askable = computed(() => !byDefault.value && form.level >= top.value);
 const remote = computed(() => target.value !== undefined && target.value.orchestrator !== "local");
 /** What the operator account is told on a remote orchestrator. */
@@ -173,8 +215,17 @@ function leave(): void {
 </script>
 
 <template>
-  <p v-if="targets.length === 0" class="detail">{{ text.noTaskTarget }}</p>
-  <form v-else :id="`${id}-form`" class="form" @submit.prevent="create">
+  <EmptyState v-if="projects.length === 0 && targets.length === 0" :title="readyText.noProject.title">
+    {{ readyText.noProject.why }}
+    <template #actions><a class="btn primary" :href="href('new-project')">{{ projectFormText.createTitle }}</a></template>
+  </EmptyState>
+  <div v-if="targets.length === 0 && projects.length > 1" class="form">
+    <FormField :label="text.project" v-slot="field">
+      <SelectBox v-bind="field" v-model="awaited" :options="projects.map((p) => ({ value: p.id, label: p.id }))" />
+    </FormField>
+  </div>
+  <TaskReadiness v-if="looked" :key="looked.id" :client="client" :project="looked" :orchestrators="orchestrators" :configuration="configuration" :mode="mode" :always="!target" />
+  <form v-if="targets.length > 0" :id="`${id}-form`" class="form" @submit.prevent="create">
     <p class="detail">{{ formText.taskLead }}</p>
     <div class="two">
       <div class="field">
@@ -196,6 +247,11 @@ function leave(): void {
         </FormField>
       </div>
     </div>
+
+    <p v-if="unlisted.length" class="detail">
+      {{ readyText.unlisted }}
+      <a class="inline" :href="unlisted.length === 1 ? href('projects', unlisted[0]!.id) : href('projects')">{{ readyText.toProjects }}</a>
+    </p>
 
     <FormField :label="text.taskTitle" v-slot="field">
       <TextInput v-bind="field" v-model="form.title" required maxlength="200" pattern=".*\S.*" :placeholder="formText.titlePlaceholder" />
@@ -241,6 +297,13 @@ function leave(): void {
       <CheckBox v-else-if="askable" v-model="form.approveNow">
         <span>{{ levelText.approveNow(top) }}</span>
       </CheckBox>
+      <BaseBanner v-if="reached >= top && refusesTop(places, mode)" severity="warning">
+        <p>
+          <template v-if="picked < top">{{ readyText.isolateFrom(top) }}{{ " " }}</template>
+          {{ readyText.isolate(top) }}
+        </p>
+        <p class="trust-actions"><a class="btn" :href="href('projects', project!.id)">{{ trustText.changeMode }}</a></p>
+      </BaseBanner>
       <LevelModels :matrix="matrix" :level="picked" :project="target.project" />
       <p class="detail">
         {{ levelText.picked }}
@@ -264,6 +327,8 @@ function leave(): void {
         </FormField>
       </div>
     </div>
+
+    <p v-if="lacksRunner(places)" class="detail">{{ readyText.runner.about }}</p>
 
     <div class="two">
       <div class="field">

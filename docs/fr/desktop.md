@@ -62,7 +62,8 @@ sa version.
   `Ctrl` et la molette, `Ctrl +` et `Ctrl −` agrandissent ou réduisent l'affichage sur tous les écrans, `Ctrl 0` revient à 100 %.
   `Alt ←`, `Alt →` et `F5` reviennent en arrière, avancent et relisent les données. Les flèches se déplacent dans le « ⋯ » d'une ligne.
 - En haut du menu se trouvent retour, avance et « Actualiser », puis « Chercher ou agir », qui ouvre la palette.
-- « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
+- « Orchestrateur » démarre et arrête celui de ce poste, qui tourne jusqu'à ce que l'application soit quittée. Il
+  a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
   tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
 - Une tâche relue a un bouton « Publier… ». Une fenêtre récapitule ce qui sera envoyé (dépôt, branche, commits,
   commit relu) et prévient quand le dépôt est public. La page suit ensuite la
@@ -363,4 +364,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: e63c9b3d004061a8074eccffb46dae7190d2fe7a -->
+<!-- translates: fe237d6db22ba44dc99df49323a970830e50e4ac -->

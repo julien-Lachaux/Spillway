@@ -58,7 +58,8 @@ checks its list of commands, its permissions, its content security policy and it
   `Ctrl` and the wheel, `Ctrl +` and `Ctrl −` zoom in and out from any screen, `Ctrl 0` goes back to 100 %.
   `Alt ←`, `Alt →` and `F5` go back, forward and read the data again. The arrows move inside a row's "⋯".
 - At the top of the menu are back, forward and "Actualiser", then "Chercher ou agir", which opens the palette.
-- "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
+- "Orchestrateur" starts and stops the one of this workstation, which runs until the application quits. It
+  has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
 - A reviewed task has a "Publier…" button. A window sums up what will be sent (repository, branch,
   commits, reviewed commit) and says when the repository is public. The page then follows the

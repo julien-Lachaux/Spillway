@@ -169,6 +169,8 @@ commands! {
     groups();
     group_save(name: String, description: String, context: Option<String>, create: bool);
     group_sync(environment: String, group: String, context: String);
+    orchestrator_start();
+    orchestrator_stop();
 }
 
 /// What this desktop allows, and whether alerts are paused.

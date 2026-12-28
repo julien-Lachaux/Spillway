@@ -3955,6 +3955,20 @@ main > .actions {
   display: block;
 }
 
+/* What a project needs before a task: each step with what does it. */
+.readiness {
+  margin-bottom: 12px;
+}
+
+.form + .readiness {
+  margin-top: 12px;
+}
+
+.stepper .step-action {
+  display: block;
+  margin-top: 6px;
+}
+
 .form h2[tabindex="-1"] {
   margin: 4px 0 8px;
 }

@@ -6,13 +6,24 @@ Une tâche confie un travail à un agent, sur une branche et un atelier dédiés
 
 ## Ce qu'il faut à une tâche
 
-- un orchestrateur qui tourne et gère le projet
-  ([commandes](../orchestrator.md#commandes-du-client)) ;
+**Nouvelle tâche** et la page du projet listent ce qui manque, avec de quoi le faire :
+
+- un orchestrateur qui tourne et gère le projet : **Démarrer** pour celui de ce poste, puis **Confier**
+  pour lui donner le projet ;
 - un environnement du projet avec le rôle `dev`, une place libre et un
   [fournisseur](../spillway-env.md#agents) configuré ;
 - un projet dont les agents peuvent y tourner : un projet neuf est en mode Standard, et sa première tâche vous
   attend tant que vous n'avez pas [déclaré son dépôt fiable ou changé le mode](repository.md#changer-le-mode-des-agents) ;
-- la [matrice des modèles](../model-routing.md), qui dit quels modèles chaque niveau peut utiliser.
+- la [matrice des modèles](../model-routing.md), qui dit quels modèles chaque niveau peut utiliser ;
+- un runner, seulement si le projet déclare des tests : sans lui, ses tâches attendent avant la relecture.
+
+Une tâche du niveau le plus haut ne tourne jamais en mode Standard sur une machine partagée, ce qu'est ce
+poste, même pour un dépôt fiable : utilisez le mode Sandbox ou Conteneur.
+
+L'orchestrateur de ce poste tourne tant que Spillway est ouvert, fenêtre réduite comprise. Il s'arrête quand
+vous quittez Spillway, ou avec **Arrêter** dans **Orchestrateur**, et n'est pas relancé tout seul. Les agents
+au travail finissent alors leur session, et leur travail est repris au prochain démarrage. Celui que vous avez
+lancé dans un terminal ou comme service est montré aussi, et s'arrête là où vous l'avez lancé.
 
 **Restez présent pendant que des tâches tournent.** Tant que les approbations n'appartiennent pas à un
 compte hors de portée des agents, un agent pourrait en fabriquer une.
@@ -61,4 +72,4 @@ jamais : relisez-la et fusionnez-la sur GitHub.
 
 **Arrêter la tâche** met fin à la session de l'agent et garde l'atelier. **Relancer la tâche** fait une
 nouvelle tentative.
-<!-- translates: b59860e89c0202d50b7f99102be62d27353e7e3c -->
+<!-- translates: b5a6277510b72a850d7568e8bee98926bdc08617 -->

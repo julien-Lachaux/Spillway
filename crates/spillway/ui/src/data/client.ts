@@ -99,6 +99,10 @@ export interface DataClient {
   groups(): Promise<KnownGroup[]>;
   /** The orchestrator processes, one per environment that hosts one. */
   orchestrators(): Promise<Orchestrator[]>;
+  /** That of this workstation, which runs until the application quits. */
+  startOrchestrator(): Promise<void>;
+  /** Only one that this application started. */
+  stopOrchestrator(): Promise<void>;
   /** `task.list` and `task.show` of every orchestrator that answers. */
   tasks(): Promise<Collected<TrackedTask>>;
   /**
@@ -1505,6 +1509,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
           throw new CommandFailure("orchestrator_missing", "", target);
         }
         if (environment === "local" && target !== "local") throw new CommandFailure("orchestrator_elsewhere", "", target);
+        if (found.state === "stopped") throw new CommandFailure("orchestrator_stopped", "", target);
         orchestrator(target);
         found.projects = [...found.projects, project].sort();
         return { orchestrator: target, already: false };
@@ -1516,6 +1521,21 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         deployments.splice(deployments.indexOf(found), 1);
       }),
     orchestrators: () => answer(() => all.orchestrators),
+    startOrchestrator: () =>
+      answer(() => {
+        reachable("local");
+        const found = all.orchestrators.find((o) => o.environment === "local");
+        if (found?.state === "running") return;
+        const started = { environment: "local", version: "0.1.0", projects: [], stopped: [], ...found };
+        Object.assign(started, { state: "running", since: new Date().toISOString(), own: true });
+        all.orchestrators = [started as Orchestrator, ...all.orchestrators.filter((o) => o !== found)];
+      }),
+    stopOrchestrator: () =>
+      answer(() => {
+        const found = all.orchestrators.find((o) => o.environment === "local");
+        if (found?.state === "running" && !found.own) throw new CommandFailure("orchestrator_not_ours");
+        if (found) Object.assign(found, { state: "stopped", since: null, own: false });
+      }),
     tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
     // Nothing moves by itself here.
     localNow: () => answer(() => null),

@@ -105,6 +105,12 @@ export function withoutLocal(): Partial<FakeData> {
   };
 }
 
+/** The same data, with the orchestrator of the workstation as given: `null` when it never ran. */
+export function withOrchestrator(change: Partial<FakeData["orchestrators"][number]> | null): Partial<FakeData> {
+  const [own, ...others] = only(shown.normal).orchestrators!;
+  return { orchestrators: change === null ? others : [{ ...own!, ...change }, ...others] };
+}
+
 export function scenario(name: Scenario): Partial<FakeData> {
   if (name === "empty") return nothing(true);
   if (name === "first") return nothing(false);

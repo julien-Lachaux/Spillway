@@ -9,7 +9,7 @@ use spillway_project::catalog::{self, Item, Kind};
 use spillway_ui_data::Status;
 
 use crate::app::App;
-use crate::reads::{argument, hosts, Collected};
+use crate::reads::{argument, Collected};
 use crate::snapshots::ask;
 use crate::{CommandError, Fleet};
 
@@ -91,7 +91,7 @@ impl<F: Fleet> App<F> {
             items: Vec::new(),
             missing: Vec::new(),
         };
-        for (name, snapshot) in hosts(&environments) {
+        for (name, snapshot) in self.hosts(&environments) {
             let listed = (snapshot.status == Status::Ok)
                 .then(|| {
                     self.fleet.version(name, Program::Orchestrator).ok()?;

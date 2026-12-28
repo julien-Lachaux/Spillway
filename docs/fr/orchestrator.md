@@ -14,6 +14,7 @@ publication. Le poste les publie (plus bas).
 | Commande | Ce qu'elle fait |
 | --- | --- |
 | `serve` | Tourne jusqu'à son arrêt. Le seul processus qui écrit l'état. Refuse de tourner en root. |
+| `serve --attached` | Pareil, jusqu'à la fermeture de son entrée standard : l'application de bureau le démarre ainsi, pour qu'il s'arrête avec elle. |
 | `service install\|remove\|status` | `serve` comme service utilisateur systemd. |
 | `rpc` | Lit une requête JSON sur stdin, écrit une ligne de résultat JSON. |
 | `version` | Nom, version et contrats, sur une ligne de JSON. |
@@ -21,7 +22,8 @@ publication. Le poste les publie (plus bas).
 
 `spillway-orchestrator service install` fait tourner `serve` comme service utilisateur systemd (sans root), qui démarre
 avec la session et redémarre après un échec ; `service remove` et `service status`. Sur un serveur,
-`loginctl enable-linger` le garde en marche sans session ouverte.
+`loginctl enable-linger` le garde en marche sans session ouverte. Sur le poste, démarrez-le plutôt depuis
+l'[application](desktop.md) : il ne travaille alors jamais sans personne devant.
 
 ## Requêtes
 
@@ -357,4 +359,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 2d0216ad311a138f1d73e3da4b09b692e39b601b -->
+<!-- translates: 0fa96294d20906cef295f692210ba88f7fe2f941 -->
