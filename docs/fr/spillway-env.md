@@ -239,15 +239,15 @@ et `up` le remplit pour chaque workspace :
 path = ".env"                     # ignored by Git
 
 [workspace.env_file.variables]    # the names your tools read
-TEST_STACK = "{slug}-test"
+TEST_STACK = "{name}-test"
 TEST_DB_PORT = "{port:test-db}"
 TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
 ```
 
 | Dans une valeur | Devient |
 | --- | --- |
-| `{slug}` | le slug, pour le nom de ce qui est lancé ensuite |
-| `{name}` | `ws-<slug>`, pour les conteneurs, volumes et réseaux de l'application : `up` les contrôle et `down` les supprime |
+| `{slug}` | le slug |
+| `{name}` | `ws-<slug>`, le début du nom des conteneurs, volumes et réseaux du workspace : `up` les contrôle et `down` les supprime |
 | `{host}`, `{url}` | l'adresse du workspace, vide sans application |
 | `{port:<étiquette>}` | un port libre entre 20000 et 29999 ; la même étiquette donne le même port |
 
@@ -256,11 +256,15 @@ TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
   l'emporte dans la plupart des outils.
 - Un workspace garde ses ports jusqu'au `down` ; aucun autre workspace de l'environnement ne les reçoit. Spillway ne les
   réserve pas face aux autres programmes : il vérifie seulement que rien n'y écoute quand il les choisit. 20 étiquettes au plus.
-- **Les conteneurs du workspace ne publient toujours aucun port.** Ces ports servent à ce qui est lancé ensuite dans le
-  worktree. Faites-le écouter sur `127.0.0.1` seulement.
-- **Ne nommez pas d'après `{name}` un conteneur qui publie un port** : le prochain `up` le prendrait pour un conteneur du
-  workspace, le refuserait (`posture_violation`) et l'arrêterait. Utilisez par exemple `{slug}-test`. `down` ne supprime pas un
-  tel conteneur, ni ses volumes et réseaux : qui les a lancés, personne ou agent, les supprime avant `down`.
+- **Un conteneur du workspace peut publier ces ports, sur `127.0.0.1` seulement**, par exemple
+  `127.0.0.1:${TEST_DB_PORT}:5432` dans un fichier compose. Tout autre port est refusé au prochain `up`
+  (`posture_violation`), qui arrête le workspace : un port sans adresse, sur une autre adresse, choisi par le moteur, ou
+  réservé par un autre workspace.
+- **Nommez ce que vous lancez d'après `{name}`**, comme `TEST_STACK` ci-dessus : il suit les règles des conteneurs du
+  workspace (limites, capacités, montages), et `down` le supprime avec ses volumes et réseaux. Avec un autre nom, `up` ne le
+  contrôle pas et `down` le laisse sur l'environnement.
+- **Un port publié est ouvert à tout programme de l'environnement**, y compris les agents des autres workspaces. Donnez un
+  mot de passe à une base de test, et aucune donnée réelle.
 - Git doit ignorer le fichier, et son dossier doit exister dans le dépôt. Un lien est refusé.
 - Ne nommez pas le fichier dans `up`, `down` ou `reads` : leur approbation couvre le contenu des fichiers, et celui-ci diffère
   dans chaque workspace. Les variables ne sont pas non plus données à ces commandes comme variables d'environnement ; un outil
@@ -277,7 +281,8 @@ TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
 aucune de ces règles : rien n'y est refusé ni signalé, et elles n'y ont pas été portées.
 
 Après la commande, `up` contrôle chaque conteneur du workspace selon la section 9 de
-[la spec du moteur de conteneurs](../../specs/spec-container-engine.md). Deux règles concernent ses voisins. Une violation
+[la spec du moteur de conteneurs](../../specs/spec-container-engine.md). Aucun conteneur ne peut publier de port, sauf
+[ceux réservés au workspace](#fichier-denvironnement-dun-workspace), sur `127.0.0.1`. Deux règles concernent ses voisins. Une violation
 fait échouer le workspace (`posture_violation`), arrête ses conteneurs et retire sa route ; le message nomme le conteneur et
 la raison.
 
@@ -1035,4 +1040,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: 07deabb03c379adc198cc615fc5e1ba8936de599 -->
+<!-- translates: 80b1fdf96be3992bfb968e077a104f048cd5d6b8 -->

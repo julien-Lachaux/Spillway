@@ -357,7 +357,7 @@ pub async fn audit(
                 if posture.restarts {
                     may_restart.insert(container.id.clone());
                 }
-                let mut violations = posture::audit(&posture, siblings);
+                let mut violations = posture::audit(&posture, siblings, mounts.ports_of(longer));
                 violations.extend(posture::mount_violations(&posture, rules));
                 for name in Scope::network_names(container.name.as_str(), &posture) {
                     match scope.named_after(&name) {

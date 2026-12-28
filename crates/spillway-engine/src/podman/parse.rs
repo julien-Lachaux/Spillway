@@ -12,7 +12,7 @@ use crate::{
     clean_text, Capabilities, ContainerId, ContainerInfo, ContainerName, ContainerPosture,
     ContainerState, ContainerStats, EngineError, ExitOutcome, ImageId, Isolation, LabelSupport,
     LimitSupport, LogLine, LogQuery, NetworkInfo, NetworkName, ObservedLimits, ObservedMount,
-    Selector, Timestamp, VolumeInfo, VolumeName, MAX_LOG_LINE_CHARS,
+    PublishedPort, Selector, Timestamp, VolumeInfo, VolumeName, MAX_LOG_LINE_CHARS,
 };
 
 /// Longest engine-provided text kept in an error or a detail.
@@ -801,7 +801,7 @@ impl Inspected {
                 .port_bindings
                 .iter()
                 .flatten()
-                .map(|(port, _)| clean_text(port, MAX_TEXT))
+                .flat_map(|(port, bindings)| published(port, bindings))
                 .collect(),
             writable_binds,
             engine_socket_mounted,
@@ -809,6 +809,25 @@ impl Inspected {
             mounts,
             network_names,
         }
+    }
+}
+
+/// Where a port of the container is published. One without a readable binding is still published.
+fn published(port: &str, bindings: &serde_json::Value) -> Vec<PublishedPort> {
+    let at = |binding: Option<&serde_json::Value>| {
+        let text = |field: &str| binding?.get(field)?.as_str();
+        PublishedPort {
+            container: clean_text(port, MAX_TEXT),
+            address: text("HostIp").and_then(|ip| ip.parse().ok()),
+            // 0 lets the engine choose.
+            port: text("HostPort")
+                .and_then(|p| p.parse().ok())
+                .filter(|p| *p != 0),
+        }
+    };
+    match bindings.as_array() {
+        Some(list) if !list.is_empty() => list.iter().map(|b| at(Some(b))).collect(),
+        _ => vec![at(None)],
     }
 }
 

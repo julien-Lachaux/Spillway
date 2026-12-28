@@ -280,7 +280,8 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
   `[workspace.limits]`) and `SPILLWAY_CONTAINER_CAPABILITIES` (the allowlist, space-separated,
   without `CAP_`). The project must set on every container, one-off ones included: a CPU, a memory and a
   PIDs limit, all capabilities dropped but the allowed ones it needs, `no-new-privileges`; and must
-  not publish a port. It accepts that the workspace is stopped otherwise.
+  not publish a port, but those reserved for the workspace (criterion 5). It accepts that the workspace is
+  stopped otherwise.
 - **Missing limit or limit too high** (operator decision, 2026-12-22). The *applicable limit* is
   the project's value if declared, else the environment's. A container with no CPU, memory or PIDs
   limit is a violation. A container whose limit is above the applicable one is a **warning**: the
@@ -430,7 +431,12 @@ Each criterion is a test of the conformance suite (section 10), run against ever
    an OOM kill, as `verify-podman.sh` does). On a container that a project command created, a
    missing limit is a violation; a limit above the applicable one is a warning (section 7.1).
 5. **No environment network namespace** (no `--network host` or equivalent), no published port
-   except the proxy's, which setup owns.
+   except the proxy's, which setup owns, and the ports reserved for the workspace by
+   `workspace.env_file` (operator decision, 2026-12-28): its containers may publish them on
+   `127.0.0.1` only (`MountRules::allow_ports`). Refused: no address, any other address (`::1`
+   included), a port the engine chooses, the port of another workspace, and every port where nothing is
+   reserved, as in the runs. Accepted cost: any program of the environment can reach such a port,
+   the agents of other workspaces included.
 6. **Read-only where possible**: read-only root filesystem by default; read-only mounts for
    everything a container only reads (group shared context, a run's checked-out commit when the
    run does not write into it).

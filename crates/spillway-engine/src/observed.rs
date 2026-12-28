@@ -1,6 +1,8 @@
 //! What an engine reports, already validated and engine-neutral.
 
 use std::collections::BTreeMap;
+use std::fmt;
+use std::net::IpAddr;
 use std::path::PathBuf;
 
 use serde::Serialize;
@@ -62,6 +64,28 @@ pub enum ObservedMount {
     },
 }
 
+/// A port of a container that programs outside its networks can reach through the environment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublishedPort {
+    /// The port in the container, as the engine names it (`80/tcp`).
+    pub container: String,
+    /// The address of the environment it is published on. `None`: all of them, or one that the
+    /// adapter cannot read.
+    pub address: Option<IpAddr>,
+    /// The port of the environment. `None`: chosen by the engine, or not readable.
+    pub port: Option<u16>,
+}
+
+impl fmt::Display for PublishedPort {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let port = self.port.map_or("any port".into(), |p| format!("port {p}"));
+        match self.address {
+            Some(address) => write!(f, "{} on {address}, {port}", self.container),
+            None => write!(f, "{} on any address, {port}", self.container),
+        }
+    }
+}
+
 /// The security-relevant state of a container, whoever created it. Judged by
 /// [`crate::posture::audit`].
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -88,8 +112,7 @@ pub struct ContainerPosture {
     /// The container may use swap on top of its memory limit.
     pub swap_beyond_memory: bool,
     pub devices: Vec<String>,
-    /// Container ports published on the environment (`80/tcp`).
-    pub published_ports: Vec<String>,
+    pub published_ports: Vec<PublishedPort>,
     pub writable_binds: Vec<String>,
     pub engine_socket_mounted: bool,
     /// Where the engine keeps its images and volumes is mounted, or a part of it that is not one
