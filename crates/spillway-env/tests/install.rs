@@ -17,6 +17,8 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
+use spillway_common::release::LICENCES;
+
 const BIN: &str = env!("CARGO_BIN_EXE_spillway-env");
 
 /// Serves `release/<version>/<asset>` and logs what was asked.
@@ -99,6 +101,13 @@ impl Machine {
                 &text,
             );
         }
+        let text = format!("licences of {version}");
+        let hash: String = Sha256::digest(&text)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        sums += &format!("{hash}  {LICENCES}\n");
+        self.write(&format!("programs/release/{version}/{LICENCES}"), &text);
         self.write(&format!("programs/release/{version}/checksums.txt"), &sums);
     }
 
@@ -323,6 +332,39 @@ fn a_wrong_checksum_installs_nothing_and_keeps_what_was_there() {
         assert!(m.read(&format!("{LOCAL_BIN}/{name}")).contains("1.0.0"));
     }
     assert_eq!(m.files(LOCAL_BIN), ["spillway-env", "spillway-log"]);
+}
+
+#[test]
+fn the_third_party_licences_are_installed_with_the_binaries() {
+    for (uid, share) in [
+        (USER, "home/.local/share/doc/spillway"),
+        (0, "root/usr/local/share/doc/spillway"),
+    ] {
+        let m = Machine::new();
+        m.publish("1.0.0");
+        m.publish("1.1.0");
+        let file = format!("{share}/{LICENCES}");
+        m.ok(uid, "install --version 1.0.0 --roles dev");
+        assert_eq!(m.read(&file), "licences of 1.0.0");
+        let mode = fs::metadata(m.path(&file)).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o644);
+        // Every account can reach it, not only the one that installs.
+        let folder = fs::metadata(m.path(share)).unwrap().permissions().mode();
+        assert_eq!(folder & 0o055, 0o055, "{folder:o}");
+        // Missing, it comes back even when the binaries are up to date.
+        fs::remove_file(m.path(&file)).unwrap();
+        m.ok(uid, "install --version 1.0.0 --roles dev");
+        assert_eq!(m.read(&file), "licences of 1.0.0");
+
+        // Not the published one: nothing is installed.
+        m.write(&format!("programs/release/1.1.0/{LICENCES}"), "other");
+        let (code, message) = m.refused(uid, "install --version 1.1.0 --roles dev");
+        assert_eq!(code, "runtime_error");
+        assert!(message.contains("checksum mismatch"), "{message}");
+        assert_eq!(m.read(&file), "licences of 1.0.0");
+        let bin = if uid == 0 { SYSTEM_BIN } else { LOCAL_BIN };
+        assert!(m.read(&format!("{bin}/spillway-env")).contains("1.0.0"));
+    }
 }
 
 #[test]
