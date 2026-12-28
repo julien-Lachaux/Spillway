@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -13,6 +14,7 @@ use serde_json::{json, Map, Value};
 use spillway::client::Environment;
 use spillway::environments;
 use spillway::failure::Failure;
+use spillway::github::OnGithub;
 use spillway::publish::{self, Choice, Published, Step};
 use spillway::{deploy, github, release};
 use spillway_common::repository::RepositoryList;
@@ -27,8 +29,14 @@ use crate::{App, CommandError, Fleet, Program};
 /// orchestrator and its environment.
 const FOLLOW_EVERY: Duration = Duration::from_secs(600);
 
+/// Requests sent to GitHub together.
+const AT_ONCE: usize = 8;
+
 /// The publications of this run of the application, by orchestrator and task.
 pub(crate) type Publications = Mutex<BTreeMap<(String, String), Progress>>;
+
+/// What GitHub has of each workspace, by `<environment>/<slug>`.
+pub(crate) type OnGithubBySlug = BTreeMap<String, OnGithub>;
 
 /// Whether no request to GitHub would pass: no link, no keychain to read it, no network, or its
 /// rate limit. Another refusal is about one repository, as when the app may not read its pull
@@ -257,6 +265,75 @@ impl<F: Fleet> App<F> {
             self.changed();
         }
         Ok(())
+    }
+
+    /// What GitHub has of the branch of each workspace, by `<environment>/<slug>`: read here only.
+    /// A repository of another forge, or one GitHub refuses, has no entry. `None`: GitHub is not
+    /// linked or does not answer, which the view asks about often and is no failure.
+    /// Kept for a minute, unless `fresh`: the view reads often, and GitHub counts.
+    pub(crate) fn workspaces_on_github(
+        &self,
+        fresh: bool,
+    ) -> Result<Option<OnGithubBySlug>, CommandError> {
+        if fresh {
+            self.on_github.clear();
+        }
+        Ok((*self.on_github.get(|| self.ask_github())?).clone())
+    }
+
+    fn ask_github(&self) -> Result<Option<OnGithubBySlug>, CommandError> {
+        let snapshots = self.environments()?;
+        let mut asked = Vec::new();
+        for snapshot in snapshots.iter() {
+            let (Some(name), Some(workspaces)) = (&snapshot.name, &snapshot.workspaces) else {
+                continue;
+            };
+            for workspace in workspaces {
+                let repository = snapshot
+                    .repositories
+                    .iter()
+                    .flatten()
+                    .find(|r| r.project == workspace.project)
+                    .and_then(|r| publish::on_github(&r.remote));
+                if let Some(repository) = repository {
+                    let key = format!("{name}/{}", workspace.slug);
+                    asked.push((key, repository, workspace.branch.as_str()));
+                }
+            }
+        }
+        if asked.is_empty() {
+            return Ok(Some(BTreeMap::new()));
+        }
+        let Ok(token) = deploy::token() else {
+            return Ok(None);
+        };
+        let mut found = BTreeMap::new();
+        for group in asked.chunks(AT_ONCE) {
+            let answers: Vec<_> = thread::scope(|scope| {
+                let running: Vec<_> = group
+                    .iter()
+                    .map(|(_, repository, branch)| {
+                        scope.spawn(|| github::branch_on_github(&token, repository, branch))
+                    })
+                    .collect();
+                running.into_iter().map(|r| r.join()).collect()
+            });
+            for ((key, ..), answer) in group.iter().zip(answers) {
+                match answer {
+                    Ok(Ok(on_github)) => {
+                        found.insert(key.clone(), on_github);
+                    }
+                    Ok(Err(why)) => {
+                        // The others would get the same answer.
+                        if github_fails(&publish::github_failure("failed", why)) {
+                            return Ok(None);
+                        }
+                    }
+                    Err(_) => {}
+                }
+            }
+        }
+        Ok(Some(found))
     }
 
     /// The pull request was closed without merge, and the operator says that the work is done.

@@ -2904,6 +2904,12 @@ export const pullRequestState: Record<string, string> = {
   closed: "Fermée sans fusion",
 };
 
+/** The page of a branch on GitHub. */
+export const branchText = {
+  notThere: "(pas encore sur GitHub)",
+  gone: "(supprimée de GitHub)",
+};
+
 /** Publishing the reviewed work of a task. */
 export const publishText = {
   badge: { ready: "À publier", open: "PR ouverte", closed: "PR fermée sans fusion" },
