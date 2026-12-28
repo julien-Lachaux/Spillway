@@ -10,6 +10,7 @@ Each component has its own version too (`components.json`), and a line here for 
 A link opens, and copying it comes second. No token changes.
 
 - Address 1.0.0: an address that opens in the browser, in a line or in large with its button.
+- Button 1.2.0: a large variant, for the main button that opens what was just started.
 
 ## 1.11.1
 

@@ -20,8 +20,10 @@ sa version.
   permission par commande. De Tauri lui-même, elle peut seulement déplacer, réduire, agrandir et fermer sa
   fenêtre, et changer son zoom.
 - « Ouvrir » sur un workspace confie son adresse web au navigateur du poste (`xdg-open`, `open` ou
-  `rundll32`, qui doit être dans le `PATH`). Les autres liens vers une page web ne font rien dans la fenêtre :
-  elle n'ouvre aucune autre fenêtre.
+  `rundll32`, qui doit être dans le `PATH`). Tout autre lien vers une page web fait de même : il s'ouvre dans
+  le navigateur, jamais dans la fenêtre. Seule une adresse web simple y va : `http` ou `https`, sans partie
+  utilisateur (`https://github.com@autre.example`) qui cacherait le site. Une alerte du système dit quand un
+  lien n'a pas pu être ouvert.
 
 ## Se repérer
 
@@ -355,4 +357,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 6ba59dfafcc8d548e5f34f9843237552b404f132 -->
+<!-- translates: ac8e96ce82591067ce1b7a60d138540757bdbb3d -->

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import AddressLink from "./AddressLink.vue";
 // What outlived its application: worktrees and URLs without a workspace.
 import type { DataClient } from "../data/client";
 import type { Route, Worktree } from "../data/types";
@@ -7,6 +6,7 @@ import { dateTime } from "../format";
 import { href } from "../route";
 import { detailText, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import AddressLink from "./AddressLink.vue";
 import DataTable from "./DataTable.vue";
 import RouteProbe from "./RouteProbe.vue";
 import WorkStatus from "./WorkStatus.vue";

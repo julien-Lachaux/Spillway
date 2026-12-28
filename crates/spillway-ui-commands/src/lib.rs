@@ -33,6 +33,7 @@ pub use app::App;
 pub use dispatch::{COMMANDS, SHELL_COMMANDS};
 pub use error::CommandError;
 pub use fleet::{Fleet, Member, SshFleet};
+pub use open::follow_link;
 pub use spillway::client::Problem;
 pub use spillway::operator::{answer_ssh, Key, Refused, Unlock};
 pub use spillway::transport::Program;

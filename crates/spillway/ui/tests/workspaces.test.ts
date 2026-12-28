@@ -85,9 +85,29 @@ describe("the workspaces screen", () => {
   });
 
   it("does not link what is not a web address", () => {
-    expect(webLink("https://a.example.com")).toBe("https://a.example.com");
-    for (const bad of ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", " x"]) {
-      expect(webLink(bad)).toBeNull();
+    for (const good of ["https://demo.dev.example.com", "http://demo.localhost:8880/a?b=1&c=%20#d"]) {
+      expect(webLink(good)).toBe(good);
+    }
+    // The cases of `is_web_address`, in spillway-ui-commands/src/open.rs.
+    for (const bad of [
+      "",
+      "https://",
+      "https:///path",
+      "file:///etc/passwd",
+      "javascript:alert(1)",
+      "data:text/html,x",
+      "-https://a",
+      "HTTPS://a",
+      "https://a b",
+      "https://a\n",
+      'https://a"',
+      "https://a\\b",
+      "https://user@example.com",
+      "https://github.com@other.example",
+      "https://é.example.com",
+      `https://${"a".repeat(3000)}`,
+    ]) {
+      expect(webLink(bad), bad).toBeNull();
     }
   });
 

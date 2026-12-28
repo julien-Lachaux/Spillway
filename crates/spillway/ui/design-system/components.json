@@ -1,7 +1,7 @@
 {
   "Button": {
     "kind": "basic",
-    "version": "1.1.2",
+    "version": "1.2.0",
     "status": "stable",
     "parts": [],
     "files": [
@@ -25,7 +25,7 @@
     "rules": {
       "fr": [
         "Écrire `BaseButton`, jamais `<button>` ; `ActionButton` ajoute la confirmation, l’attente et l’échec.",
-        "Une seule action principale (`primary`) par écran.",
+        "Une seule action principale (`primary`) par écran. En grand (`large`), elle ouvre ce qui vient d’être lancé.",
         "Un bouton coloré s’illumine dans sa propre couleur : le néon rose est réservé aux boutons roses et normaux.",
         "Un pictogramme seul (`picture`) n’a pas de cadre : c’est lui qui s’allume, et il porte un `aria-label`.",
         "Un bouton texte (`ghost`) reste simple : son texte passe en rose clair, sans halo.",
@@ -34,7 +34,7 @@
       ],
       "en": [
         "Write `BaseButton`, never `<button>`; `ActionButton` adds the question, the wait and the failure.",
-        "One main action (`primary`) per screen.",
+        "One main action (`primary`) per screen. In large (`large`), it opens what was just started.",
         "A coloured button lights up in its own colour: the pink neon is for pink and plain buttons.",
         "A picture alone (`picture`) has no frame: the picture lights up, and has an `aria-label`.",
         "A text button (`ghost`) stays plain: its text turns light pink, without a halo.",
