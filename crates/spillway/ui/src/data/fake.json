@@ -620,7 +620,23 @@
         ],
         "pull_request": null,
         "card": null,
-        "review": null
+        "review": {
+          "reviewer": "example-provider/example-reviewer@1",
+          "state": "changes",
+          "remarks": [
+            "The export works, but two points must change before it can be merged.",
+            "",
+            "",
+            "",
+            "1. src/export.ts:48 builds the whole file in memory before it writes the first line, so a list of a few thousand entries freezes the page while it is exported.",
+            "   Write the lines as they come.",
+            "",
+            "2. A title that starts with an equals sign is written as it is: a spreadsheet would run it as a formula.",
+            "",
+            "The tests cover the empty list, not a title with a comma or a line break."
+          ],
+          "workspace": null
+        }
       }
     },
     {

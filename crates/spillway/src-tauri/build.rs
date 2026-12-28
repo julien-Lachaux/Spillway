@@ -7,6 +7,7 @@ const COMMANDS: &[&str] = &[
     "projects",
     "orchestrators",
     "tasks",
+    "local_now",
     "activity",
     "journal",
     "configuration",

@@ -222,6 +222,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `containers`, `logs` | `environment`, `slug` | usage, lines | `workspace.stats`, `workspace.logs` |
 | `orchestrators` | | processes and per-project place | orchestrator `status` |
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
+| `local_now` | | `{workspaces, orchestrator, tasks}` of the workstation alone, each `null` when it did not say; `null` when the workstation did not answer the last collection, or before the first | `workspace.list`, orchestrator `status`, `task.list`, without any connection |
 | `activity` | | events, newest first | orchestrator `event.list` |
 | `journal` | | `{items, missing, unreadable: [{environment, lines}]}`: 2000 lines at most, newest first; each is `{environment, at}` with an `entry`, an `event` or a `pass`. `unreadable`: how many attempt lines the environment or this client could not read | `journal.export`, database, orchestrator `rule.runs` |
 | `configuration` | | thresholds, shortcuts, providers, `unanswered` (environments that gave none), `welcome`, `defaults`, `notifications`, `version` (the client's) | client settings, `provider.list` |
@@ -520,6 +521,10 @@ itself is used.
   it. Reads of one environment pass the same gate, unless the curve is already in memory.
 - `list_environments`, `attention`, `projects`, `tasks` and the other commands that need every
   environment share one collection for 5 seconds; an action drops it.
+- `local_now` asks the workstation only, whatever the age of that collection, and drops it when a
+  workspace or the state of a task differs. The view asks it every 5 seconds while it is visible and
+  no action runs, shows the progress of the tasks, and reads everything again when more than that
+  moved.
 - A command that reads every environment also runs `environment.check`: it only reports.
 - An environment that does not answer shows the last known state. One that answers shows nothing
   old: what it did not say is unknown.
