@@ -8,7 +8,7 @@ import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
 import type { DescribedProvider, ModelMatrix, ProviderChange, ProviderSettings, WantedProvider } from "../data/types";
 import { explain, type Explained } from "../failure";
-import { installed, programs, starters } from "../provider-starters";
+import { freedoms, installed, programs, starters } from "../provider-starters";
 import { providerText as words, text } from "../strings";
 import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
@@ -233,6 +233,7 @@ const keyCommand = computed(() => {
 <template>
   <FormDialog :title="provider ? words.editTitle(provider) : words.addTitle" @close="emit('close')">
     <p v-if="environments.length === 0">{{ words.noEnvironment }}</p>
+    <p v-else-if="provider && settings && !before" role="alert">{{ words.notDeclared(provider, environment) }}</p>
 
     <!-- Kept under the review: going back finds what was typed. -->
     <form v-else v-show="!change" :id="formId" ref="form" class="form" novalidate @submit.prevent="review">
@@ -337,6 +338,9 @@ const keyCommand = computed(() => {
       <h2 ref="summary" tabindex="-1">{{ words.reviewTitle }}</h2>
       <h3>{{ words.runs }}</h3>
       <pre class="log" tabindex="0" :aria-label="words.runs">{{ change.wanted.command.join("\n") }}</pre>
+      <BaseBanner v-if="freedoms(change.wanted.command).length" as="p" severity="warning">
+        {{ words.runsFreely(freedoms(change.wanted.command)) }}
+      </BaseBanner>
       <p class="detail">{{ words.runsWith }}</p>
       <template v-if="change.wanted.test">
         <h3>{{ words.tests }}</h3>

@@ -89,6 +89,15 @@ starts from a known tool (Claude Code, OpenCode with NVIDIA or with Gemini) or f
 starting points are only in the window: Spillway's programs name no tool.
 
 - **Before anything is written**, the command, the test and the exact lines of the file are shown.
+- **What the agent may do** in standard mode, where nothing isolates it from the account:
+  - Claude Code gets a limited command: it reads and edits the files of the workspace, reads Git's history, and
+    runs `git add` and `git commit`. Anything else is refused, the project's tests included: Spillway runs them
+    after the agent. This avoids mistakes, it is not a wall: a commit runs the Git hooks of the project. Every
+    role has the same command, so a reviewer could change a file too.
+  - OpenCode runs any command without asking (`--auto`). It has no option to limit it, only its own
+    configuration file, which the file of a project can loosen.
+  - To give more, change the command. The window warns when the agent can run anything. A
+    [sandbox or a container](../projects.md#agent-mode) limits any tool, and the agent is free inside it.
 - **The name** of the provider is the one of [`routing.toml`](../model-routing.md#the-file). The page warns
   about a model whose provider is declared nowhere, and about a provider without a model.
 - **The key** is only for agents in a sandbox or a container. On the workstation, the window sends it

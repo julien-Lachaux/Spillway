@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient, type FakeData } from "../src/data/client";
 import fake from "../src/data/fake.json";
-import { installed, starters } from "../src/provider-starters";
+import { freedoms, installed, starters } from "../src/provider-starters";
 import { axeViolations } from "./axe";
 import { choose, mount, unmountAll } from "./mount";
 
@@ -18,6 +18,17 @@ const press = async (user: ReturnType<typeof userEvent.setup>, name: string | Re
   user.click(await page.findByRole("button", { name }));
 
 describe("the starters", () => {
+  it("limit Claude Code without a sandbox, and tell the commands that let the agent run anything", () => {
+    const [claude, nvidia] = starters;
+    expect(freedoms(claude!.command)).toEqual([]);
+    expect(freedoms(claude!.isolated)).toEqual(["--dangerously-skip-permissions"]);
+    expect(freedoms(nvidia!.command)).toEqual(["--auto"]);
+    for (const word of ["Bash", "Bash(*)", "Read, Bash", "Bash,Edit", "bypassPermissions", "--allowedTools=Bash"]) {
+      expect(freedoms(["--allowedTools", word]), word).toEqual([word]);
+    }
+    expect(freedoms(["--allowedTools", "Bash(git add *),Edit", "--tools", "Bash"])).toEqual([]);
+  });
+
   it("find a tool where it installs itself, and guess its names of models when they can", () => {
     const [claude, nvidia, google] = starters;
     expect(installed(claude!, [{ name: "~/.local/bin/claude", path: "/home/me/.local/bin/claude" }])).toBe("/home/me/.local/bin/claude");
@@ -83,6 +94,8 @@ describe("the form of a provider", () => {
     expect(document.activeElement).toBe(await page.findByRole("heading", { name: "Relire avant d'enregistrer" }));
     expect(page.getByLabelText("Spillway lancera cette commande").textContent).toContain("/home/me/.local/bin/claude");
     expect(page.getByLabelText(/Ce qui sera écrit/).textContent).toContain("[providers.anthropic.container]");
+    // The ready-made command is limited: nothing to warn about.
+    expect(page.queryByText("n'importe quelle commande", { exact: false })).toBeNull();
     expect(document.body.textContent).not.toContain("made up");
     expect(save.mock.calls.map(([, , write]) => write)).toEqual([false]);
     expect(await axeViolations()).toEqual([]);
@@ -131,6 +144,7 @@ describe("the form of a provider", () => {
     expect(page.queryByText("sans nom pour l'outil", { exact: false })).toBeNull();
     await press(user, "Relire");
     await page.findByRole("heading", { name: "Relire avant d'enregistrer" });
+    expect(page.getByText("Avec --auto, l'agent lance n'importe quelle commande sans demander", { exact: false })).toBeTruthy();
     expect(save.mock.calls[0]![1].models).toEqual({ "nvidia/one@1": "nvidia/maker/one" });
   });
 
@@ -164,6 +178,13 @@ describe("the form of a provider", () => {
     await press(user, "Relire");
     await page.findByText("C'est à root d'écrire ce fichier");
     expect(document.body.textContent).toContain(`$(id -gn 'a; it'\\''s b')`);
+  });
+
+  it("says that a provider removed since is not declared, without a form", async () => {
+    mount(fakeClient(nothing), `${LIST}/edit%2Flocal%2Fgone`);
+    expect(await page.findByText("gone n'est pas déclaré sur local", { exact: false })).toBeTruthy();
+    expect(page.queryByRole("button", { name: "Relire" })).toBeNull();
+    expect(await axeViolations()).toEqual([]);
   });
 
   it("changes one, and keeps its name", async () => {

@@ -1084,6 +1084,8 @@ export const providerText = {
 
   runs: "Spillway lancera cette commande",
   runsWith: "Avec les droits du compte des agents. Vérifiez chaque argument.",
+  runsFreely: (options: string[]) =>
+    `Avec ${options.join(", ")}, l'agent lance n'importe quelle commande sans demander. En mode standard, rien ne l'isole : il agit avec tous les droits de ce compte, sur tous ses fichiers. Pour le limiter, mettez le projet en mode sandbox ou conteneur.`,
   tests: "Et celle-ci pour le test, hors sandbox",
   written: (file: string) => `Ce qui sera écrit dans ${file}`,
   otherLines: "Les autres sections et les commentaires du fichier ne changent pas.",

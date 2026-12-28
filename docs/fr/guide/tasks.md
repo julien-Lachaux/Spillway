@@ -89,6 +89,15 @@ fournisseur » part d'un outil connu (Claude Code, OpenCode avec NVIDIA ou avec 
 points de départ ne sont que dans la fenêtre : les programmes de Spillway ne nomment aucun outil.
 
 - **Avant toute écriture**, la commande, le test et les lignes exactes du fichier sont montrés.
+- **Ce que l'agent peut faire** en mode standard, où rien ne l'isole du compte :
+  - Claude Code reçoit une commande limitée : il lit et modifie les fichiers de l'atelier, lit l'historique Git, et lance
+    `git add` et `git commit`. Tout le reste est refusé, y compris les tests du projet : Spillway les lance après
+    l'agent. Cela évite les erreurs, ce n'est pas un mur : un commit lance les hooks Git du projet. Tous les rôles ont la
+    même commande, donc un relecteur pourrait aussi modifier un fichier.
+  - OpenCode lance n'importe quelle commande sans demander (`--auto`). Il n'a pas d'option pour le limiter, seulement
+    son propre fichier de configuration, que celui d'un projet peut assouplir.
+  - Pour en donner plus, changez la commande. La fenêtre prévient quand l'agent peut tout lancer. Une
+    [sandbox ou un conteneur](../projects.md#mode-des-agents) limite n'importe quel outil, et l'agent y est libre.
 - **Le nom** du fournisseur est celui de [`routing.toml`](../model-routing.md#le-fichier). La page signale un modèle dont le
   fournisseur n'est déclaré nulle part, et un fournisseur sans modèle.
 - **La clé** ne sert qu'aux agents en sandbox ou en conteneur. Sur le poste, la fenêtre l'envoie à `spillway-env`, qui
@@ -98,4 +107,4 @@ points de départ ne sont que dans la fenêtre : les programmes de Spillway ne n
   enregistre la clé, puis vérifie le résultat. Elle ne demande jamais la clé.
 
 Le test tourne hors de la sandbox : il ne prouve pas que l'outil y marche.
-<!-- translates: d1a5f5c465b0d5e70864375e915e845a655dc524 -->
+<!-- translates: db56f4a6e40341eb680c775e1b286c4b6d137551 -->
