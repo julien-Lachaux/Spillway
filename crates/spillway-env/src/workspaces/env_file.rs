@@ -367,11 +367,15 @@ mod tests {
 
     #[test]
     fn a_port_someone_listens_on_is_not_free() {
-        let local = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let port = local.local_addr().unwrap().port();
-        assert!(!is_free(port));
-        drop(local);
-        assert!(is_free(port));
+        // Another test, or a child it is starting, may hold the port again: try others.
+        let freed = (0..10).any(|_| {
+            let local = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let port = local.local_addr().unwrap().port();
+            assert!(!is_free(port));
+            drop(local);
+            is_free(port)
+        });
+        assert!(freed);
     }
 
     #[test]
