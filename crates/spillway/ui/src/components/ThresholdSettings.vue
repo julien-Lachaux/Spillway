@@ -21,9 +21,11 @@ const global = reactive({ ...props.configuration.thresholds });
 const own = reactive<Record<string, { cpu: number | ""; memory: number | "" }>>({});
 const names = computed(() => props.environments.flatMap((e) => (e.name === null ? [] : [e.name])));
 
+// Read again without a change, it leaves what is being typed.
 watch(
-  () => props.configuration,
-  (saved) => {
+  () => JSON.stringify([props.configuration.thresholds, props.configuration.environment_thresholds, names.value]),
+  () => {
+    const saved = props.configuration;
     Object.assign(global, saved.thresholds);
     for (const name of names.value) {
       const kept = saved.environment_thresholds[name];

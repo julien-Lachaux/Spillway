@@ -10,7 +10,7 @@ use spillway::environments::LOCAL;
 use spillway::programs;
 use spillway::transport::Program;
 use spillway_common::environment::{History, Role};
-use spillway_common::workspace::{ContainerUsage, LogEntry, Route, Worktree};
+use spillway_common::workspace::{ContainerUsage, LogEntry, Route, Workspace, Worktree};
 use spillway_orchestrator::task::Task;
 use spillway_routing::{plain, Lane, LoadError};
 use spillway_ui_data::{
@@ -55,6 +55,14 @@ pub(crate) struct Orchestrator {
     stopped: Vec<String>,
     /// This application started it: it stops it, and ends with it.
     own: bool,
+}
+
+/// What moves by itself on this workstation. `None`: it did not say.
+#[derive(Debug, Serialize)]
+pub(crate) struct LocalNow {
+    workspaces: Option<Vec<Workspace>>,
+    orchestrator: Option<Orchestrator>,
+    tasks: Option<Vec<TrackedTask>>,
 }
 
 /// An entry of `event.list`.
@@ -334,52 +342,107 @@ impl<F: Fleet> App<F> {
 
     pub(crate) fn orchestrators(&self) -> Result<Vec<Orchestrator>, CommandError> {
         let environments = self.environments()?;
-        let all = self
+        let all: Vec<Orchestrator> = self
             .hosts(&environments)
             .into_iter()
-            .map(|(name, snapshot)| {
-                let answer = (snapshot.status == Status::Ok)
-                    .then(|| {
-                        let version = self.fleet.version(name, Program::Orchestrator).ok()?;
-                        let status = self
-                            .fleet
-                            .call(name, Program::Orchestrator, "status", Map::new())
-                            .ok()?;
-                        Some((version.version, status))
-                    })
-                    .flatten();
-                let mut found = Orchestrator {
-                    environment: name.into(),
-                    state: "unknown".into(),
-                    since: None,
-                    version: None,
-                    projects: Vec::new(),
-                    stopped: Vec::new(),
-                    own: name == LOCAL && self.serves(),
-                };
-                if let Some((version, status)) = answer {
-                    let text =
-                        |key: &str| status.get(key).and_then(Value::as_str).map(String::from);
-                    found.version = Some(version);
-                    found.since = text("since");
-                    if let Some(state @ ("running" | "stopped")) = text("state").as_deref() {
-                        found.state = state.into();
-                    }
-                    for project in list(status.clone(), "projects").unwrap_or_default() {
-                        let Some(name) = project.get("project").and_then(Value::as_str) else {
-                            continue;
-                        };
-                        found.projects.push(name.into());
-                        if project.get("stopped_at").is_some_and(Value::is_string) {
-                            found.stopped.push(name.into());
-                        }
-                    }
-                }
-                found
-            });
-        let all: Vec<Orchestrator> = all.collect();
+            .map(|(name, snapshot)| self.orchestrator_of(name, snapshot.status == Status::Ok))
+            .collect();
         self.record_orchestrators(&all)?;
         Ok(all)
+    }
+
+    /// The process of one environment; one that does not answer (`answers`) is not asked.
+    fn orchestrator_of(&self, name: &str, answers: bool) -> Orchestrator {
+        let answer = answers
+            .then(|| {
+                let version = self.fleet.version(name, Program::Orchestrator).ok()?;
+                let status = self
+                    .fleet
+                    .call(name, Program::Orchestrator, "status", Map::new())
+                    .ok()?;
+                Some((version.version, status))
+            })
+            .flatten();
+        let mut found = Orchestrator {
+            environment: name.into(),
+            state: "unknown".into(),
+            since: None,
+            version: None,
+            projects: Vec::new(),
+            stopped: Vec::new(),
+            own: name == LOCAL && self.serves(),
+        };
+        if let Some((version, status)) = answer {
+            let text = |key: &str| status.get(key).and_then(Value::as_str).map(String::from);
+            found.version = Some(version);
+            found.since = text("since");
+            if let Some(state @ ("running" | "stopped")) = text("state").as_deref() {
+                found.state = state.into();
+            }
+            for project in list(status.clone(), "projects").unwrap_or_default() {
+                let Some(name) = project.get("project").and_then(Value::as_str) else {
+                    continue;
+                };
+                found.projects.push(name.into());
+                if project.get("stopped_at").is_some_and(Value::is_string) {
+                    found.stopped.push(name.into());
+                }
+            }
+        }
+        found
+    }
+
+    /// What moves by itself on this workstation, read alone: no connection is opened. `None` when
+    /// it did not answer the last collection, or before the first one: the next one says why.
+    /// What differs from that collection makes it old.
+    pub(crate) fn local_now(&self) -> Result<Option<LocalNow>, CommandError> {
+        let environments = self.snapshots.last();
+        let Some(before) = environments
+            .iter()
+            .flat_map(|all| all.iter())
+            .find(|s| s.name.as_deref() == Some(LOCAL) && s.status == Status::Ok)
+        else {
+            return Ok(None);
+        };
+        let workspaces: Option<Vec<Workspace>> = ask(
+            &self.fleet,
+            LOCAL,
+            "workspace.list",
+            Map::new(),
+            Some("workspaces"),
+        )
+        .ok();
+        let hosted = before.has_role(Role::Orchestrator) || self.has_orchestrator();
+        let orchestrator = hosted.then(|| self.orchestrator_of(LOCAL, true));
+        let tasks = hosted
+            .then(|| self.tasks_of(LOCAL))
+            .flatten()
+            .map(|(tasks, _)| tasks);
+
+        let states = |tasks: &[TrackedTask]| -> Vec<_> {
+            let local = tasks.iter().filter(|t| t.orchestrator == LOCAL);
+            local
+                .map(|t| (t.task.id.clone(), t.task.state, t.task.waiting_reason))
+                .collect()
+        };
+        // Not the warnings nor the containers: they may differ at each reading.
+        let starts = |all: &[Workspace]| -> Vec<_> {
+            let one = |w: &Workspace| (w.slug.clone(), w.state, w.step);
+            all.iter().map(one).collect()
+        };
+        let known = self.tasks.last();
+        let moved = matches!((&workspaces, &before.workspaces), (Some(now), Some(then))
+                if starts(now) != starts(then))
+            || matches!((&tasks, &known), (Some(now), Some(then))
+                if states(now) != states(&then.items));
+        if moved {
+            self.changed();
+        }
+        Ok(Some(LocalNow {
+            workspaces,
+            orchestrator,
+            tasks,
+        }))
     }
 
     /// Every event of an orchestrator. It gives the oldest first, a bounded number at a time.
