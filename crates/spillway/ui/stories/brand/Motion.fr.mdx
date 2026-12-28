@@ -1,0 +1,30 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Charte graphique/Mouvements" />
+
+<div lang="fr">
+
+# Mouvements
+
+Un mouvement montre d’où vient quelque chose ou que quelque chose travaille. Rien ne bouge pour décorer.
+
+## Le menu masqué
+
+- Le pointeur posé 250 ms sur le bord gauche le fait venir : il glisse en 180 ms par-dessus l’écran, qui ne bouge pas.
+- 350 ms après le départ du pointeur, ou avec Échap, il repart en 240 ms. On le voit partir ; il ne quitte le clavier et les lecteurs d’écran qu’une fois hors de vue.
+
+## L’allumage des néons
+
+- Le tube de l’entrée active s’allume à l’arrivée sur un écran : deux éclats en 0,9 s, sous la limite de trois par seconde.
+- Les pictogrammes s’allument avec lui : l’écran affiché et les notifications non lues.
+- Quand le menu vient du bord, il arrive d’abord, puis ses néons s’allument.
+
+## La lecture en cours
+
+Le pictogramme d’actualisation tourne en 0,35 s par tour, au moins un tour entier.
+
+## Animations réduites
+
+Si le système demande de les réduire, rien ne glisse, ne clignote ni ne tourne : l’état final s’affiche aussitôt. Le délai sur le bord reste.
+
+</div>

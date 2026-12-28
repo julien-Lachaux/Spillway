@@ -5,6 +5,13 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.9.1
+
+The brand guide says what the sidebar work settled: the colours of what waits, the movements and the bar of the window.
+
+- SidebarBar 1.1.2: its rules say how the menu is hidden and comes back.
+- NavItem 1.3.1: its rules say when its neon lights.
+
 ## 1.9.0
 
 One bar at the top, which is the bar of the window.
