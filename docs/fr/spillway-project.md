@@ -70,6 +70,9 @@ La liste n'est pas encore arrêtée au-delà des agents :
 Le prompt de brief n'est pas géré. Ne modifiez pas un fichier géré : `check` le signale et `sync` le rétablit, en
 perdant la modification. Un fichier que le verrou ne liste pas est à vous ; `sync` et `upgrade` ne l'écrasent pas.
 
+Ces fichiers sont sous [MIT-0](../../crates/spillway-project/LICENSE-MIT-0), et non sous la licence Apache 2.0 de
+Spillway : versionnez-les et publiez-les sans aucune mention. Votre projet garde sa propre licence.
+
 `sync` a besoin d'un verrou lisible. Après un conflit de fusion dans `.spillway/lock.toml`, rétablissez d'abord un
 des deux côtés du verrou depuis Git, puis lancez `sync`.
 
@@ -225,4 +228,4 @@ version d'un autre projet est téléchargée de nouveau par son prochain `sync`.
 | 2 | Erreur d'usage. |
 | 3 | Les fichiers sont plus récents que ce que ce binaire sait lire. |
 | 4 | La machine est en cause : version absente ou corrompue, réseau, fichier illisible, hook non installé. |
-<!-- translates: a5caf0e66134095f6de66a5840f3b330b557c64c -->
+<!-- translates: df06d2a22fc7f0d273f7790550f43a9129b4811d -->

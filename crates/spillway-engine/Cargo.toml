@@ -2,6 +2,7 @@
 name = "spillway-engine"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The container engine abstraction: one trait, its types, the rules built on it (posture audit, workspace cleanup) and its adapters"
 
 [features]

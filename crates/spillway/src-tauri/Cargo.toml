@@ -7,6 +7,7 @@ name = "spillway-desktop"
 # Spillway's version: a test of `spillway-ui-commands` keeps it equal to the workspace's.
 version = "0.1.0"
 edition = "2021"
+license = "Apache-2.0"
 description = "The desktop interface of Spillway: the Tauri shell around the view and the commands of the core."
 publish = false
 # `tauri` 2.13.

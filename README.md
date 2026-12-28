@@ -61,3 +61,12 @@ from `main` once Pages is turned on for the repository. The site also shows the 
   development environment (Tailscale-only SSH, rootless Podman, Traefik with a wildcard
   certificate, one workspace per branch). Interim Bash tooling; the Rust `spillway-env` will
   replace the Bash `spillway-env` under the same name.
+
+## License
+
+Copyright The Spillway authors. Spillway is under the [Apache License 2.0](LICENSE).
+
+One exception: the files that `spillway-project` copies into a project (agent definitions and
+instructions, pre-push hook, definition schema) are under
+[MIT-0](crates/spillway-project/LICENSE-MIT-0), which asks for nothing, not even a notice. Your
+project keeps its own license.

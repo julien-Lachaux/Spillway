@@ -2,6 +2,7 @@
 name = "spillway-log"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The attempt journal: records every agent attempt, review and approval of one machine."
 # `std::fs::File::lock`.
 rust-version = "1.89"

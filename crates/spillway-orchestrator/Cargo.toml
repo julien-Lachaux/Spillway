@@ -2,6 +2,7 @@
 name = "spillway-orchestrator"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The Spillway orchestrator: launched on the workstation or as a service on a remote environment, it distributes the work between agents."
 
 # Reading the journal: `std::fs::File::lock`.

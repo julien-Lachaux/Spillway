@@ -2,6 +2,7 @@
 name = "spillway-routing"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The model matrix (routing.toml): format, checks and ordering, shared by spillway and spillway-orchestrator"
 
 [lib]

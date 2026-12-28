@@ -176,8 +176,8 @@ jobs:
           try cli
           try workspaces
 
-  # Known advisories and the origin of the Rust dependencies (.github/deny.toml). A new advisory
-  # can fail a change that did not touch the dependency. Read-only, as the whole workflow.
+  # Known advisories, the licences and the origin of the Rust dependencies (.github/deny.toml). A
+  # new advisory can fail a change that did not touch the dependency. Read-only, as the whole workflow.
   dependency-audit:
     name: advisories and sources (cargo-deny)
     runs-on: ubuntu-latest
@@ -192,13 +192,13 @@ jobs:
       # registry's checksum, and its own lockfile.
       - name: Install cargo-deny
         run: cargo install --locked --version 0.22.3 cargo-deny
-      - name: Advisories and sources
-        run: cargo deny --all-features --locked --config .github/deny.toml check advisories sources
+      - name: Advisories, licences and sources
+        run: cargo deny --all-features --locked --config .github/deny.toml check advisories licenses sources
       # Its own workspace and lockfile.
-      - name: Advisories and sources (desktop shell)
+      - name: Advisories, licences and sources (desktop shell)
         run: >-
           cargo deny --manifest-path crates/spillway/src-tauri/Cargo.toml --all-features --locked
-          --config .github/deny.toml check advisories sources
+          --config .github/deny.toml check advisories licenses sources
 
   # The Bash tooling of scripts/vps-dev-setup/ runs as root on live machines:
   # lint it and run its bats suite (as the non-root runner user, never as root).
