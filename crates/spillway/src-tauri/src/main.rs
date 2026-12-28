@@ -67,6 +67,7 @@ commands! {
     projects();
     orchestrators();
     tasks();
+    local_now();
     activity();
     journal();
     configuration();

@@ -97,9 +97,11 @@ checks its list of commands, its permissions, its content security policy and it
 ## How fresh the data is
 
 The window reads everything again every minute while it is visible, and at once when you come back to it
-after more than 30 seconds. What is shown stays until the answer, and the time of the last reading is at the top,
-and the menu has an "Actualiser" button to read at once. The settings are not read again: a change made to their
-files outside the application shows after the next action, or at the next start.
+after more than 30 seconds. The workspaces, the orchestrator and the tasks of the workstation, which need no
+connection, are read every 5 seconds, and each time you come back to the window: what changed there shows
+without waiting for the minute. What is shown stays until the answer, the time of the last full reading is at
+the top, and the menu has an "Actualiser" button to read at once. The settings and the model providers are read
+again by that button, and every minute while "Configuration" is open.
 
 ## Alerts, icon and background
 
