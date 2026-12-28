@@ -14,6 +14,7 @@ use spillway_routing::plain;
 use crate::askpass;
 use crate::environments::key_alias;
 use crate::programs;
+use crate::said;
 
 /// Time to open the connection before the environment is declared unreachable.
 const CONNECT_SECONDS: u32 = 10;
@@ -333,13 +334,18 @@ pub(crate) fn run(
             }
         }
     });
+    let from_ssh = name == "ssh";
     let (errors, said) = mpsc::channel();
     thread::spawn(move || {
         let mut last = String::new();
         let mut all = String::new();
         for line in BufReader::new(stderr.take(64 * 1024)).split(b'\n') {
             let Ok(line) = line else { break };
-            let line = String::from_utf8_lossy(&line);
+            let line = if from_ssh {
+                said::words(&line)
+            } else {
+                String::from_utf8_lossy(&line).into_owned()
+            };
             // ssh ends its own messages with CR LF.
             let line = line.trim_end();
             all.push_str(line);

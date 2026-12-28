@@ -21,6 +21,7 @@ use spillway_log::{fields, journal};
 use spillway_routing::plain;
 
 use crate::environments::{self, Entry};
+use crate::said;
 use crate::transport;
 
 const MAX_DESTINATIONS: usize = 32;
@@ -270,7 +271,7 @@ fn ask(
                 .ok()
                 .and_then(Result::ok)
                 .unwrap_or_default();
-            let said = String::from_utf8_lossy(&said);
+            let said = said::words(&said);
             let last = said.lines().rev().find(|l| !l.trim().is_empty());
             let status = status
                 .code()

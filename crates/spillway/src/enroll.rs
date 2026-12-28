@@ -13,6 +13,7 @@ use crate::client::{self, Problem};
 use crate::environments::{self, Entry, Named};
 use crate::failure::{coded, failed, usage, Failure};
 use crate::programs;
+use crate::said;
 use crate::transport::{self, Pin, Program, Target, Verb};
 
 /// Where an address leads once the `ssh` configuration has completed it.
@@ -77,7 +78,7 @@ fn resolve(address: &str) -> Result<Resolved, Failure> {
         .then(|| resolved_in(&String::from_utf8_lossy(&output.stdout)))
         .flatten()
         .ok_or_else(|| {
-            let said = String::from_utf8_lossy(&output.stderr);
+            let said = said::words(&output.stderr);
             let last = said.lines().rfind(|l| !l.trim().is_empty());
             coded(
                 "ssh_config",

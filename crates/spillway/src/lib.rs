@@ -24,5 +24,6 @@ pub mod programs;
 pub mod proposal;
 pub mod publish;
 pub mod release;
+pub mod said;
 pub mod transport;
 pub mod versions;
