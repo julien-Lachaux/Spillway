@@ -301,6 +301,7 @@ check failed: 2 problems (spillway-project 0.4.0).
 
 `--json`: one JSON object on stdout, same envelope as `spillway-env` (contract 1 of this binary):
 `{"ok":false,"contract":1,"error":{"code":"check_failed","message":"...","details":{"version":"0.4.0","problems":[{"code":"managed_file_modified","path":"...","message":"...","fix":"spillway-project sync"}]}}}`;
+any other command that fails has its problems in `details` too, with their paths and fixes;
 on success `{"ok":true,"contract":1,"data":{"version":"0.4.0","managed_files":12}}`. Same exit
 statuses as above. Messages are English and may change; `code` values are stable.
 

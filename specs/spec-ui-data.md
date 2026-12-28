@@ -680,6 +680,7 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | `project_create` | not linked, no right to create, name taken | `failed` |
 | | a check fails | the code of the check |
 | `project_step` | no access, no administration right, protected branch | `repository_hidden`, `repository_not_administered`, `branch_protected` |
+| | `spillway-project init` refuses, at the step `adopt`. The `subject` names the files, when it knows them | `binary_checksum_mismatch`, `path_conflict`, `submodule_present`, `io_error`, `release_unreachable`, `release_signature`, `release_no_program` |
 | | not linked, any other failed step | `failed`, the code of a check, or the environment's code |
 | `project_assign` | the environment has no clone of the repository | `unknown_project` |
 | | the chosen environment no longer has the role `orchestrator`; it is remote and the clone is on `local`; it does not know the environment. The `subject` names it | `orchestrator_missing`, `orchestrator_elsewhere`, `orchestrator_unconfigured` |

@@ -5,11 +5,11 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map};
+use serde_json::{json, Map, Value};
 use spillway_common::envelope::Event;
 use spillway_common::repository::{PreparedKey, Repository, RepositoryList};
 use spillway_common::request::Actor;
@@ -24,6 +24,8 @@ use crate::github::{self, Token};
 use crate::{brief, identity, own_key, programs, release};
 
 const FIRST_BRANCH: &str = "first-workspace";
+/// The files named by a failure; the others are counted.
+const MAX_PLACES: usize = 3;
 
 /// How a deployment is followed.
 pub trait Report {
@@ -380,11 +382,78 @@ fn ran(
     if output.status.success() {
         return Ok(());
     }
+    Err((last_words(&output), locked))
+}
+
+/// The end of what a program that failed said.
+fn last_words(output: &Output) -> String {
     let mut said = String::from_utf8_lossy(&output.stderr).into_owned();
     said.push_str(&String::from_utf8_lossy(&output.stdout));
     let lines: Vec<_> = said.lines().filter(|l| !l.trim().is_empty()).collect();
     let last = lines[lines.len().saturating_sub(5)..].join(" | ");
-    Err((plain(&last.chars().take(600).collect::<String>()), locked))
+    plain(&last.chars().take(600).collect::<String>())
+}
+
+/// The code of this program for a problem of `spillway-project init`: the one it already has for the
+/// same thing, or that of `init` when the operator can act on it.
+fn init_code(code: &str) -> &'static str {
+    match code {
+        "network_error" => "release_unreachable",
+        "release_signature_invalid" => "release_signature",
+        "version_not_installed" => "release_no_program",
+        "binary_checksum_mismatch" => "binary_checksum_mismatch",
+        "path_conflict" => "path_conflict",
+        "submodule_present" => "submodule_present",
+        "io_error" => "io_error",
+        _ => "failed",
+    }
+}
+
+/// Why `spillway-project init --json` failed. The subject is where: the files, when it names some.
+fn init_failure(output: &Output) -> Failure {
+    let answer: Value = serde_json::from_slice(&output.stdout).unwrap_or_default();
+    let error = &answer["error"];
+    let Some(code) = error["code"].as_str() else {
+        let why = last_words(output);
+        return failed(format!("spillway-project init failed: {why}"));
+    };
+    let problems = error["details"]["problems"].as_array();
+    // A version from before the details tells the code and the message alone.
+    let problems = match problems {
+        Some(found) if !found.is_empty() => found.as_slice(),
+        _ => std::slice::from_ref(error),
+    };
+    let word = |problem: &Value, key: &str| problem[key].as_str().unwrap_or("").to_string();
+    // Several problems share a code; else the first one is told, the message has them all.
+    let code = problems[0]["code"].as_str().unwrap_or(code);
+    let mut places: Vec<_> = problems
+        .iter()
+        .filter(|p| p["code"] == code)
+        .map(|p| word(p, "path"))
+        .filter(|path| !path.is_empty())
+        .collect();
+    let more = places.len().saturating_sub(MAX_PLACES);
+    places.truncate(MAX_PLACES);
+    if more > 0 {
+        places.push(format!("+{more}"));
+    }
+    let said: Vec<_> = problems
+        .iter()
+        .map(|p| {
+            let place = Some(word(p, "path")).filter(|path| !path.is_empty());
+            let place = place.map(|path| format!("{path}: ")).unwrap_or_default();
+            let line = format!("{place}{} {}", word(p, "message"), word(p, "fix"));
+            line.trim_end().to_string()
+        })
+        .collect();
+    let said: String = said.join(" | ").chars().take(600).collect();
+    Failure {
+        subject: (!places.is_empty()).then(|| plain(&places.join(", "))),
+        ..coded(
+            init_code(code),
+            plain(&format!("spillway-project init failed: {said}")),
+        )
+    }
 }
 
 /// A folder for clones of private repositories: closed to other accounts.
@@ -417,12 +486,18 @@ fn adopt(full: &str, version: &str) -> Result<(), Failure> {
         None,
         |why| failed(format!("cannot clone with your Git access: {why}")),
     )?;
-    tool(
-        project,
-        &["init", "--version", version, "--project-dir", target],
-        Some(&folder),
-    )
-    .map_err(|why| failed(format!("spillway-project init failed: {why}")))?;
+    let mut init = Command::new(project);
+    programs::quiet(&mut init);
+    let output = init
+        .args(["init", "--version", version, "--json"])
+        .args(["--project-dir", target])
+        .current_dir(&folder)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| failed(format!("cannot run spillway-project: {e}")))?;
+    if !output.status.success() {
+        return Err(init_failure(&output));
+    }
     brief::place(full, &folder)?;
     let message = format!("chore: adopt Spillway {version}");
     let signed = identity::options(&folder)?;
@@ -808,6 +883,65 @@ mod tests {
         assert_eq!(
             found(false, "HOME"),
             Some(base.join(".local/state/spillway/client"))
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_refusal_of_init_keeps_its_code_and_its_place() {
+        use std::os::unix::process::ExitStatusExt;
+        let of = |stdout: String| {
+            let failure = init_failure(&Output {
+                status: std::process::ExitStatus::from_raw(1 << 8),
+                stdout: stdout.into_bytes(),
+                stderr: b"Fetching.\n".to_vec(),
+            });
+            (failure.code, failure.subject, failure.message)
+        };
+        let answer = |code: &str, problems: Value| {
+            json!({"ok": false, "error": {"code": code, "message": "said.",
+                   "details": {"problems": problems}}})
+            .to_string()
+        };
+        let problem = |code: &str, path: &str| json!({"code": code, "path": path, "message": "said.", "fix": "Do it."});
+        for (told, code) in [
+            ("binary_checksum_mismatch", "binary_checksum_mismatch"),
+            ("submodule_present", "submodule_present"),
+            ("io_error", "io_error"),
+            ("network_error", "release_unreachable"),
+            ("release_signature_invalid", "release_signature"),
+            ("version_not_installed", "release_no_program"),
+            // Nothing the operator can do.
+            ("internal", "failed"),
+        ] {
+            let found = of(answer(told, json!([problem(told, "a\u{1b}/b")])));
+            assert_eq!(found.0, code);
+            let place = found.1.unwrap();
+            assert!(place.starts_with('a') && !place.contains('\u{1b}'));
+            assert!(found.2.ends_with("/b: said. Do it."), "{}", found.2);
+        }
+        // Every file is told, up to a number.
+        let many: Vec<_> = ["1", "2", "3", "4", "5"]
+            .iter()
+            .map(|p| problem("path_conflict", p))
+            .collect();
+        let found = of(answer("init_failed", json!(many)));
+        assert_eq!(found.0, "path_conflict");
+        assert_eq!(found.1.as_deref(), Some("1, 2, 3, +2"));
+        // No place, a version without the details, no answer at all.
+        let found = of(answer(
+            "network_error",
+            json!([problem("network_error", "")]),
+        ));
+        assert_eq!(found.1, None);
+        let found = of(answer("network_error", Value::Null));
+        assert_eq!(found.0, "release_unreachable");
+        assert_eq!(found.2, "spillway-project init failed: said.");
+        let found = of("no answer".into());
+        assert_eq!(found.0, "failed");
+        assert_eq!(
+            found.2,
+            "spillway-project init failed: Fetching. | no answer"
         );
     }
 }

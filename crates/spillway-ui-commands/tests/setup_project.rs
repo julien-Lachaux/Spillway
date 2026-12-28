@@ -330,6 +330,24 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
     assert_eq!(ready["next"], "adopt");
     assert!(!home.read("requests").contains("repo."));
 
+    // The adoption is refused: its code and its place reach the view.
+    let path = "/cache/spillway-project";
+    let mismatch = json!({"code": "binary_checksum_mismatch", "path": path, "message": "another."});
+    home.write(
+        "init",
+        &json!({"ok": false, "error": {"code": "binary_checksum_mismatch",
+                "message": "another.", "details": {"problems": [mismatch]}}})
+        .to_string(),
+    );
+    home.program(
+        "spillway-project",
+        &format!("{PROJECT}\n[ \"$1\" = --version ] || {{ cat \"$HOME/init\"; exit 4; }}"),
+    );
+    let error = run("project_step", of.clone()).unwrap_err();
+    assert_eq!(error.code, "binary_checksum_mismatch");
+    assert_eq!(error.subject.as_deref(), Some(path));
+    home.program("spillway-project", PROJECT);
+
     let stepped = run("project_step", of.clone()).unwrap();
     assert_eq!(stepped["next"], "key");
     // The key is to be added by hand: the same step stays the next one.

@@ -25,10 +25,14 @@ code qu'une commande affiche entre parenthèses à la fin de son message.
 | Message | Quoi faire |
 | --- | --- |
 | `cannot clone with your Git access` | L'adoption utilise votre propre accès SSH à github.com : vérifiez `ssh -T git@github.com`. |
+| `binary_checksum_mismatch` | Le `spillway-project` gardé sur ce poste, dans le dossier que nomme le message, n'est pas celui de la version publiée : il n'a pas été lancé. S'il vient d'un essai ou d'une version compilée par vous, supprimez ce fichier, puis réessayez : il est téléchargé à nouveau. Sinon, ne le lancez pas et signalez-le. |
+| `path_conflict` | Le dépôt a autre chose là où [Spillway met ses fichiers](../spillway-project.md). Déplacez ce que nomme le message, poussez, puis réessayez. |
+| `submodule_present` | Le dépôt a encore l'ancien sous-module Spillway. Retirez-le comme le dit le message, poussez, puis réessayez. |
+| `io_error` | Un fichier de ce poste ne peut pas être lu ou écrit : vérifiez les droits de votre compte et la place libre. |
 | `spillway-project init failed` | Lisez la fin du message. La release à épingler doit être publiée, et `spillway-project` dans le `PATH`. |
 | `git_key_refused` | GitHub ne connaît pas [la clé SSH de ce poste](github.md#la-clé-ssh-de-ce-poste) : ajoutez-la à votre compte. |
 | `Git has no name or no e-mail address`, `git_identity_missing` | Le nom : réglez `SPILLWAY_OPERATOR` dans `environment.conf` de l'environnement local, ou `git config --global user.name`. L'adresse : enregistrez-la sur la page de l'environnement local, ou lancez [`spillway-env identity setup`](../spillway-env.md#identité-git), qui retire `user.name` de Git : réglez celui-ci après. |
-| `release_missing`, `release_unreachable` | La release à épingler n'est pas publiée, ou est injoignable : vérifiez la connexion, ou mettez Spillway à jour. |
+| `release_missing`, `release_unreachable`, `release_signature`, `release_no_program` | La release à épingler n'est pas publiée, est injoignable, ne peut pas être vérifiée, ou n'a rien pour ce système : vérifiez la connexion, ou mettez Spillway à jour. Signalez une signature qui ne correspond pas. |
 | `the default branch is protected`, `branch_protected` | Le message donne le dossier du commit : poussez-le sur une branche, fusionnez sa pull request, puis réessayez. |
 | `the deploy key cannot write`, `key_read_only` | Supprimez la clé sur GitHub et ajoutez-la de nouveau avec **Allow write access**. |
 | `the first workspace does not start` | Le reste est fait. Corrigez la cause ci-dessous, puis réessayez cette étape. |
@@ -68,4 +72,4 @@ Une machine réinstallée a une nouvelle clé d'hôte : retirez l'environnement,
 - Sur l'environnement, `spillway-env environment check` dit ce qui ne va pas et
   `spillway-env workspace logs <slug>` donne les journaux.
 - **Journal** liste ce que les agents ont fait.
-<!-- translates: f60c3e855255b1f8d63566773a777e8419b2b4a9 -->
+<!-- translates: 136c424fdaa57872ae238a3553d4e30d5017047f -->
