@@ -57,7 +57,10 @@ test("the rules of GitHub are read, compared and corrected with the keyboard", a
 
 test("the summary of a rule stays while the pointer is on it", async ({ page }) => {
   await project(page, "demo-site");
-  await page.getByText("Version tags", { exact: true }).hover();
+  const rule = page.getByText("Version tags", { exact: true });
+  // Its summary fits below it: scrolling to reach it would move the rule from under the pointer.
+  await rule.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await rule.hover();
   const tip = page.locator(".ruleset-tip");
   await expect(tip).toContainText("elle ne protège rien");
   await tip.hover();
