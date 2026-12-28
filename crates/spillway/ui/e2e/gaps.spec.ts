@@ -149,6 +149,10 @@ test("chooses what the system is told with the keyboard", async ({ page }) => {
   await tasks.press("Space");
   await expect(tasks).not.toBeChecked();
   await expect(tasks).toBeFocused();
+  const commands = page.getByRole("switch", { name: "Une commande attend votre accord" });
+  await expect(commands).toBeChecked();
+  await commands.press("Space");
+  await expect(commands).not.toBeChecked();
   await expect(page.getByRole("switch", { name: "Une mise à jour est disponible" })).not.toBeChecked();
 
   const background = page.getByRole("switch", { name: "Rester en arrière-plan quand on ferme la fenêtre" });

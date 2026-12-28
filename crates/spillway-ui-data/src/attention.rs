@@ -92,6 +92,9 @@ pub enum Severity {
 pub struct Waiting {
     pub project: String,
     pub command: String,
+    /// Another content is another command. For the alerts: the view asks `approvals`.
+    #[serde(skip)]
+    pub fingerprint: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -319,6 +322,7 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
                 .map(|a| Waiting {
                     project: a.project.clone(),
                     command: a.command.clone(),
+                    fingerprint: a.fingerprint.clone(),
                 })
                 .collect(),
         };
