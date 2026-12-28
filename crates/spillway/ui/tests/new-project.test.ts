@@ -455,7 +455,7 @@ describe("the deployment", () => {
     let readOnly = true;
     client.stepDeployment = async (environment, repository) => {
       const before = (await client.deployments()).find((d) => d.repository === repository)!;
-      if (before.next === "clone" && readOnly) return { ...before, key, url: null, notes: [] };
+      if (before.next === "clone" && readOnly) return { ...before, key, url: null, undecided: [], notes: [] };
       return run(environment, repository);
     };
     mount(client, "#/new-project");
@@ -548,6 +548,29 @@ describe("the deployment", () => {
     expect(await page.findByText(/L'orchestrateur de ce poste gère ce projet/)).toBeTruthy();
     expect(page.queryByRole("alert")).toBeNull();
     expect(assign.mock.calls).toEqual([["local", "octo-example/demo-new"], ["local", "octo-example/demo-new"]]);
+  });
+
+  it("ends without a workspace when the start command was left to decide later", async () => {
+    const user = userEvent.setup();
+    const client = linked();
+    mount(client, "#/new-project");
+    await deploy(user, "demo-undecided");
+    await press(user, "Copier la clé et ouvrir GitHub");
+    await press(user, "Continuer");
+    expect(await page.findByText("Déploiement terminé.")).toBeTruthy();
+    expect(main().getByText(/Il reste à décider .* workspace\.up\./)).toBeTruthy();
+    expect(page.queryByText(/son premier atelier tourne/)).toBeNull();
+    expect(page.queryByRole("alert")).toBeNull();
+    expect(states()).toEqual(["Terminée", "Terminée", "Terminée", "Terminée", "En attente"]);
+    expect(main().getByRole("progressbar").getAttribute("value")).toBe("4");
+    expect(main().getByRole("link", { name: "Compléter la définition" }).getAttribute("href")).toBe(
+      "#/brief/octo-example%2Fdemo-undecided",
+    );
+    expect(await axeViolations()).toEqual([]);
+    // Nothing is left to resume.
+    location.hash = "#/projects";
+    await page.findByRole("heading", { level: 1, name: "Projets" });
+    expect(main().queryByRole("heading", { name: "Déploiements incomplets" })).toBeNull();
   });
 
   it("starts no further step once the screen is left", async () => {

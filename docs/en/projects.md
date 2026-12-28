@@ -102,7 +102,9 @@ public repository can be read without). It goes through these steps:
 2. **key**: the environment makes the deploy key; you add it, with write access, on the page
    shown. Press Enter, or run the command again later.
 3. **clone** on the environment.
-4. **workspace**: the first one, on branch `first-workspace` (`--branch`).
+4. **workspace**: the first one, on branch `first-workspace` (`--branch`). While the definition leaves
+   a field of `workspace` to be decided, such as `up`, the deployment ends without it and names the field.
+   Decide it, merge it, and run the command again.
 
 Running the command again resumes: the repository, the adoption and the key are not made
 twice; the clone is fetched and the project's `up` command runs again. A deployment that

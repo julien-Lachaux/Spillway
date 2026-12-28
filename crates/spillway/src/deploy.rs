@@ -5,11 +5,11 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map};
+use serde_json::{json, Map, Value};
 use spillway_common::envelope::Event;
 use spillway_common::repository::{PreparedKey, Repository, RepositoryList};
 use spillway_common::request::Actor;
@@ -21,9 +21,11 @@ use crate::client::{self, Environment, Problem};
 use crate::environments;
 use crate::failure::{coded, failed, of, usage, Failure};
 use crate::github::{self, Token};
-use crate::{brief, identity, own_key, programs, release};
+use crate::{brief, identity, own_key, programs, proposal, release};
 
 const FIRST_BRANCH: &str = "first-workspace";
+/// The files named by a failure; the others are counted.
+const MAX_PLACES: usize = 3;
 
 /// How a deployment is followed.
 pub trait Report {
@@ -39,6 +41,8 @@ pub trait Report {
 /// Where a deployment that did not fail stands.
 pub enum Outcome {
     Done(Workspace),
+    /// Done without a first workspace: these fields, needed to start one, are still to be decided.
+    Undecided(Vec<String>),
     /// The key is to be added by hand; the deployment is then run again.
     Key(PreparedKey),
 }
@@ -380,11 +384,78 @@ fn ran(
     if output.status.success() {
         return Ok(());
     }
+    Err((last_words(&output), locked))
+}
+
+/// The end of what a program that failed said.
+fn last_words(output: &Output) -> String {
     let mut said = String::from_utf8_lossy(&output.stderr).into_owned();
     said.push_str(&String::from_utf8_lossy(&output.stdout));
     let lines: Vec<_> = said.lines().filter(|l| !l.trim().is_empty()).collect();
     let last = lines[lines.len().saturating_sub(5)..].join(" | ");
-    Err((plain(&last.chars().take(600).collect::<String>()), locked))
+    plain(&last.chars().take(600).collect::<String>())
+}
+
+/// The code of this program for a problem of `spillway-project init`: the one it already has for the
+/// same thing, or that of `init` when the operator can act on it.
+fn init_code(code: &str) -> &'static str {
+    match code {
+        "network_error" => "release_unreachable",
+        "release_signature_invalid" => "release_signature",
+        "version_not_installed" => "release_no_program",
+        "binary_checksum_mismatch" => "binary_checksum_mismatch",
+        "path_conflict" => "path_conflict",
+        "submodule_present" => "submodule_present",
+        "io_error" => "io_error",
+        _ => "failed",
+    }
+}
+
+/// Why `spillway-project init --json` failed. The subject is where: the files, when it names some.
+fn init_failure(output: &Output) -> Failure {
+    let answer: Value = serde_json::from_slice(&output.stdout).unwrap_or_default();
+    let error = &answer["error"];
+    let Some(code) = error["code"].as_str() else {
+        let why = last_words(output);
+        return failed(format!("spillway-project init failed: {why}"));
+    };
+    let problems = error["details"]["problems"].as_array();
+    // A version from before the details tells the code and the message alone.
+    let problems = match problems {
+        Some(found) if !found.is_empty() => found.as_slice(),
+        _ => std::slice::from_ref(error),
+    };
+    let word = |problem: &Value, key: &str| problem[key].as_str().unwrap_or("").to_string();
+    // Several problems share a code; else the first one is told, the message has them all.
+    let code = problems[0]["code"].as_str().unwrap_or(code);
+    let mut places: Vec<_> = problems
+        .iter()
+        .filter(|p| p["code"] == code)
+        .map(|p| word(p, "path"))
+        .filter(|path| !path.is_empty())
+        .collect();
+    let more = places.len().saturating_sub(MAX_PLACES);
+    places.truncate(MAX_PLACES);
+    if more > 0 {
+        places.push(format!("+{more}"));
+    }
+    let said: Vec<_> = problems
+        .iter()
+        .map(|p| {
+            let place = Some(word(p, "path")).filter(|path| !path.is_empty());
+            let place = place.map(|path| format!("{path}: ")).unwrap_or_default();
+            let line = format!("{place}{} {}", word(p, "message"), word(p, "fix"));
+            line.trim_end().to_string()
+        })
+        .collect();
+    let said: String = said.join(" | ").chars().take(600).collect();
+    Failure {
+        subject: (!places.is_empty()).then(|| plain(&places.join(", "))),
+        ..coded(
+            init_code(code),
+            plain(&format!("spillway-project init failed: {said}")),
+        )
+    }
 }
 
 /// A folder for clones of private repositories: closed to other accounts.
@@ -417,12 +488,18 @@ fn adopt(full: &str, version: &str) -> Result<(), Failure> {
         None,
         |why| failed(format!("cannot clone with your Git access: {why}")),
     )?;
-    tool(
-        project,
-        &["init", "--version", version, "--project-dir", target],
-        Some(&folder),
-    )
-    .map_err(|why| failed(format!("spillway-project init failed: {why}")))?;
+    let mut init = Command::new(project);
+    programs::quiet(&mut init);
+    let output = init
+        .args(["init", "--version", version, "--json"])
+        .args(["--project-dir", target])
+        .current_dir(&folder)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| failed(format!("cannot run spillway-project: {e}")))?;
+    if !output.status.success() {
+        return Err(init_failure(&output));
+    }
     brief::place(full, &folder)?;
     let message = format!("chore: adopt Spillway {version}");
     let signed = identity::options(&folder)?;
@@ -564,6 +641,39 @@ fn cloned_project(environment: &Environment, full: &str, actor: &Actor) -> Resul
         })
 }
 
+/// What the operator chose to decide later and no workspace starts without. Only to spare an
+/// attempt that fails for sure: when GitHub does not tell, the environment does.
+fn undecided(full: &str, branch: Option<&str>) -> Vec<String> {
+    let text = token().and_then(|token| {
+        // The first workspace may be on a branch that is there already, with its own definition.
+        let own = proposal::on_branch(&token, full, branch.unwrap_or(FIRST_BRANCH))?;
+        match own {
+            None => proposal::found(&token, full),
+            own => Ok(own),
+        }
+    });
+    text.ok().flatten().map_or(Vec::new(), |t| undecided_in(&t))
+}
+
+fn undecided_in(text: &str) -> Vec<String> {
+    let Ok(tree) = spillway_project::brief::read_draft(text) else {
+        return Vec::new();
+    };
+    spillway_project::brief::points(&tree)
+        .iter()
+        .filter(|point| point.key.starts_with("/workspace/"))
+        .map(|point| plain(&point.key[1..].replace('/', ".")))
+        .collect()
+}
+
+/// Why there is no first workspace.
+fn say_undecided(fields: &[String], report: &mut dyn Report) {
+    report.note(&format!(
+        "no workspace is started: still to be decided in the definition: {}",
+        fields.join(", ")
+    ));
+}
+
 fn workspace_step(
     environment: &Environment,
     project: &str,
@@ -628,11 +738,23 @@ pub fn deploy(
 
     deployment.next = Step::Workspace;
     save(&deployment)?;
-    let workspace = workspace_step(environment, &project, branch, actor, report)?;
+    let left = undecided(full, branch);
+    let outcome = if left.is_empty() {
+        Outcome::Done(workspace_step(
+            environment,
+            &project,
+            branch,
+            actor,
+            report,
+        )?)
+    } else {
+        say_undecided(&left, report);
+        Outcome::Undecided(left)
+    };
     deployment.next = Step::Done;
     save(&deployment)?;
     client::refresh(environment, actor);
-    Ok(Outcome::Done(workspace))
+    Ok(outcome)
 }
 
 /// What one step left.
@@ -641,8 +763,10 @@ pub struct Stepped {
     pub next: Step,
     /// The deploy key to add by hand. With the step `clone`, it is there but cannot write.
     pub key: Option<PreparedKey>,
-    /// Once the last step is done.
+    /// Once the last step is done, unless it was passed.
     pub workspace: Option<Workspace>,
+    /// Why the last step was passed: the fields still to be decided that a workspace needs.
+    pub undecided: Vec<String>,
 }
 
 /// Run the next step of a deployment that [`begin`] or [`create`] recorded, and that one only.
@@ -665,6 +789,7 @@ pub fn step(
         next: deployment.next,
         key: None,
         workspace: None,
+        undecided: Vec::new(),
     };
     match deployment.next {
         Step::Adopt => {
@@ -694,7 +819,13 @@ pub fn step(
         }
         Step::Workspace => {
             let project = cloned_project(environment, full, actor)?;
-            stepped.workspace = Some(workspace_step(environment, &project, None, actor, report)?);
+            stepped.undecided = undecided(full, None);
+            if stepped.undecided.is_empty() {
+                let started = workspace_step(environment, &project, None, actor, report)?;
+                stepped.workspace = Some(started);
+            } else {
+                say_undecided(&stepped.undecided, report);
+            }
             stepped.next = Step::Done;
         }
         Step::Done => unreachable!("filtered above"),
@@ -809,5 +940,85 @@ mod tests {
             found(false, "HOME"),
             Some(base.join(".local/state/spillway/client"))
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_refusal_of_init_keeps_its_code_and_its_place() {
+        use std::os::unix::process::ExitStatusExt;
+        let of = |stdout: String| {
+            let failure = init_failure(&Output {
+                status: std::process::ExitStatus::from_raw(1 << 8),
+                stdout: stdout.into_bytes(),
+                stderr: b"Fetching.\n".to_vec(),
+            });
+            (failure.code, failure.subject, failure.message)
+        };
+        let answer = |code: &str, problems: Value| {
+            json!({"ok": false, "error": {"code": code, "message": "said.",
+                   "details": {"problems": problems}}})
+            .to_string()
+        };
+        let problem = |code: &str, path: &str| json!({"code": code, "path": path, "message": "said.", "fix": "Do it."});
+        for (told, code) in [
+            ("binary_checksum_mismatch", "binary_checksum_mismatch"),
+            ("submodule_present", "submodule_present"),
+            ("io_error", "io_error"),
+            ("network_error", "release_unreachable"),
+            ("release_signature_invalid", "release_signature"),
+            ("version_not_installed", "release_no_program"),
+            // Nothing the operator can do.
+            ("internal", "failed"),
+        ] {
+            let found = of(answer(told, json!([problem(told, "a\u{1b}/b")])));
+            assert_eq!(found.0, code);
+            let place = found.1.unwrap();
+            assert!(place.starts_with('a') && !place.contains('\u{1b}'));
+            assert!(found.2.ends_with("/b: said. Do it."), "{}", found.2);
+        }
+        // Every file is told, up to a number.
+        let many: Vec<_> = ["1", "2", "3", "4", "5"]
+            .iter()
+            .map(|p| problem("path_conflict", p))
+            .collect();
+        let found = of(answer("init_failed", json!(many)));
+        assert_eq!(found.0, "path_conflict");
+        assert_eq!(found.1.as_deref(), Some("1, 2, 3, +2"));
+        // No place, a version without the details, no answer at all.
+        let found = of(answer(
+            "network_error",
+            json!([problem("network_error", "")]),
+        ));
+        assert_eq!(found.1, None);
+        let found = of(answer("network_error", Value::Null));
+        assert_eq!(found.0, "release_unreachable");
+        assert_eq!(found.2, "spillway-project init failed: said.");
+        let found = of("no answer".into());
+        assert_eq!(found.0, "failed");
+        assert_eq!(
+            found.2,
+            "spillway-project init failed: Fetching. | no answer"
+        );
+    }
+
+    #[test]
+    fn only_what_a_workspace_needs_keeps_it_from_starting() {
+        let definition = |rest: &str| {
+            format!("schema_version = 1\nlanguages = \"to-be-decided\"\n[project]\nname = \"demo\"\n{rest}")
+        };
+        let left = |rest: &str| undecided_in(&definition(rest));
+        assert!(left("").is_empty());
+        assert!(left("[workspace]\nup = [\"true\"]\n").is_empty());
+        assert!(left("[tests.unit]\ntool = \"to-be-decided\"\n").is_empty());
+        assert_eq!(
+            left("[workspace]\nup = \"to-be-decided\"\ndown = \"to-be-decided\"\n").len(),
+            2
+        );
+        assert_eq!(
+            left("[workspace.containers.app]\nimage = \"to-be-decided\"\n"),
+            ["workspace.containers.app.image"]
+        );
+        // The environment says what is wrong with it.
+        assert!(undecided_in("not = [toml").is_empty());
     }
 }

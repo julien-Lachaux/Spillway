@@ -178,6 +178,27 @@ fn init_lists_every_conflict_and_writes_nothing() {
 }
 
 #[test]
+fn a_binary_of_the_cache_that_is_not_the_released_one_is_told_with_its_place() {
+    let p = empty();
+    let cached = p
+        .dir
+        .path()
+        .join(format!("cache/spillway/project/{VERSION}/spillway-project"));
+    fs::create_dir_all(cached.parent().unwrap()).unwrap();
+    p.write_executable(&cached, "#!/bin/sh\ntouch ran\n");
+    let o = p.run(&["init", "--version", VERSION, "--json"]);
+    assert_eq!(o.status.code(), Some(4));
+    let error = &json(&o)["error"];
+    assert_eq!(error["code"], "binary_checksum_mismatch");
+    let problem = &error["details"]["problems"][0];
+    assert_eq!(problem["path"], cached.to_str().unwrap());
+    assert!(problem["fix"].as_str().unwrap().contains("Delete it"));
+    // Neither run nor replaced.
+    assert!(!p.root().join("ran").exists());
+    assert!(cached.exists());
+}
+
+#[test]
 fn init_refuses_the_submodule_and_leaves_existing_hooks_alone() {
     let p = empty();
     p.write(

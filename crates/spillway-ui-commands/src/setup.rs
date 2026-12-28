@@ -210,6 +210,7 @@ pub(crate) struct Stepped {
     next: &'static str,
     key: Option<Key>,
     url: Option<String>,
+    undecided: Vec<String>,
     notes: Vec<String>,
 }
 
@@ -569,6 +570,7 @@ impl<F: Fleet> App<F> {
                 old_fingerprint: key.old_fingerprint.map(|f| plain(&f)),
             }),
             url: done.workspace.and_then(|w| w.url).map(|u| plain(&u)),
+            undecided: done.undecided,
             notes: notes.0,
         })
     }

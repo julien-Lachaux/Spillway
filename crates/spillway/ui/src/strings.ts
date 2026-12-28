@@ -1285,8 +1285,11 @@ export const deployText = {
   abandon: "Abandonner le déploiement",
   kept: "Les étapes déjà terminées sont conservées.",
   doneTitle: "Déploiement terminé.",
-  doneDetail: (repository: string, environment: string) =>
-    `${repository} est cloné sur ${environment} et son premier atelier tourne.`,
+  doneDetail: (repository: string, environment: string, started: boolean) =>
+    `${repository} est cloné sur ${environment}${started ? " et son premier atelier tourne" : ""}.`,
+  noWorkspace: "Aucun atelier n'est démarré.",
+  undecided: (fields: string[]) =>
+    `Il reste à décider dans la définition du projet : ${fields.join(", ")}. Une fois la définition complétée et fusionnée, créez le premier atelier.`,
   assigned: ({ orchestrator, already }: Assigned) => {
     if (orchestrator === null) return "Ce poste n'a pas d'orchestrateur : aucun ne gère encore ce projet.";
     const where = orchestrator === "local" ? "de ce poste" : `de ${orchestrator}`;
@@ -2393,6 +2396,16 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   release_signature: () =>
     "La version publiée ne peut pas être vérifiée : sa signature ou ses sommes de contrôle ne correspondent pas. Rien n'en est installé.",
   release_no_program: () => "La version publiée ne contient pas ce programme pour ce système.",
+  binary_checksum_mismatch: (file) =>
+    file
+      ? `Le fichier ${file} n'est pas le spillway-project de la version publiée : il n'a pas été lancé. S'il vient d'un essai ou d'une version compilée à la main, supprimez-le, puis réessayez : il sera téléchargé à nouveau. Sinon, signalez-le.`
+      : "Le spillway-project téléchargé n'est pas celui de la version publiée : il a été supprimé sans être lancé. Réessayez, et signalez-le si l'échec revient.",
+  path_conflict: (files) =>
+    `Le dépôt a déjà autre chose là où Spillway met ses fichiers${files ? ` : ${files}` : ""}. Déplacez-le dans le dépôt, puis réessayez.`,
+  submodule_present: (path) =>
+    `Le dépôt contient encore l'ancien sous-module Spillway${path ? ` (${path})` : ""}. Retirez-le du dépôt, puis réessayez.`,
+  io_error: (file) =>
+    `Spillway n'a pas pu lire ou écrire ${file ?? "un fichier"} sur ce poste. Vérifiez les droits de votre compte et la place sur le disque, puis réessayez.`,
   git_key_missing: () =>
     "Ce poste n'a pas encore de clé SSH. Spillway peut la créer, puis vous guider pour l'ajouter à GitHub.",
   git_key_locked: () => "La clé SSH de ce poste est protégée par une phrase secrète. Saisissez-la pour continuer.",

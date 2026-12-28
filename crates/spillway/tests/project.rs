@@ -519,6 +519,24 @@ fn a_project_is_adopted_cloned_and_started() {
     assert_eq!(mode & 0o777, 0o700);
 }
 
+#[test]
+fn a_refusal_of_the_adoption_is_told_and_nothing_is_pushed() {
+    let home = Home::linked();
+    home.program(
+        "spillway-project",
+        &format!(
+            "if [ \"$1\" = --version ]; then echo 'spillway-project {VERSION}'; exit; fi\n\
+             echo 'Fetching.' >&2\n\
+             echo '{{\"ok\":false,\"contract\":1,\"error\":{{\"code\":\"path_conflict\",\
+             \"message\":\"taken.\",\"details\":{{\"problems\":[{{\"code\":\"path_conflict\",\
+             \"path\":\"a/b\",\"message\":\"taken.\",\"fix\":\"Move it.\"}}]}}}}}}'; exit 1"
+        ),
+    );
+    let o = home.run(&DEPLOY);
+    fails(&o, "spillway-project init failed: a/b: taken. Move it.");
+    assert!(!home.read("git.args").contains(" push "));
+}
+
 /// The real `git`, except where it would reach GitHub: what is pushed is told in `pushed`.
 fn real_git(home: &Home) {
     home.program(
@@ -926,4 +944,38 @@ fn a_mode_that_cannot_be_asked_for_leaves_no_clone() {
         json!({"message": "Not Found"}),
     );
     fails(&home.run(&shared), "has no .spillway/project.toml");
+}
+
+/// "Decide later" is an answer the application offers: it must not end in a failure.
+#[test]
+fn a_start_command_to_be_decided_does_not_fail_the_deployment() {
+    let undecided = format!("{DEFINITION}[workspace]\nup = \"to-be-decided\"\n");
+    let home = with_definition(&undecided, &base64(&undecided));
+    home.api(
+        "GET api.github.com/repos/acme/demo",
+        200,
+        json!({"default_branch": "trunk", "permissions": {"admin": true}}),
+    );
+    let o = home.run(&DEPLOY);
+    let said = ok(&o);
+    assert!(said.contains("without a first workspace"), "{said}");
+    assert!(said.contains("Decide workspace.up"), "{said}");
+    assert!(text(&o.stderr).contains("no workspace is started"));
+    assert!(home.read("requests").contains("repo.clone"));
+    assert!(!home.read("requests").contains("workspace.up"));
+    assert!(ok(&home.run(&["project", "ls"])).contains("deployed"));
+    let json = [&DEPLOY[..], &["--json"]].concat();
+    let value: Value = serde_json::from_str(ok(&home.run(&json))).unwrap();
+    assert!(value
+        .to_string()
+        .contains("\"undecided\":[\"workspace.up\"]"));
+
+    // Once it is decided, the same command starts it.
+    let decided = format!("{DEFINITION}[workspace]\nup = [\"true\"]\n");
+    home.api(
+        "GET api.github.com/repos/acme/demo/contents/.spillway/project.toml",
+        200,
+        json!({"type": "file", "encoding": "base64", "content": base64(&decided)}),
+    );
+    assert!(ok(&home.run(&DEPLOY)).contains("http://demo.localhost"));
 }

@@ -38,7 +38,7 @@ La connexion graphique le déverrouille. Dans une session ouverte autrement, par
 de passe, ou avec un nouveau si ce compte n'a jamais eu de trousseau :
 
 ```bash
-read -rsp 'Password: ' p; echo
+IFS= read -rsp 'Password: ' p; echo
 printf '%s' "$p" | gnome-keyring-daemon --replace --unlock --components=secrets; unset p
 ```
 
@@ -52,7 +52,9 @@ ensuite par quatre étapes :
 2. **Clé de déploiement** : l'environnement fabrique une clé, que vous
    [ajoutez sur GitHub](repository.md#ajouter-la-clé-de-déploiement).
 3. **Clonage sur l'environnement**.
-4. **Premier atelier**.
+4. **Premier atelier** : un premier atelier. Si vous avez laissé sa commande de démarrage à décider plus
+   tard, le déploiement se termine sans lui : choisissez **Compléter la définition**, fusionnez la pull
+   request, puis créez un atelier.
 
 Le projet va ensuite à l'orchestrateur choisi dans **Configuration > Orchestrateur**, celui de ce poste
 par défaut. Si ce n'est pas possible, le déploiement reste terminé : l'application dit pourquoi et propose
@@ -94,4 +96,4 @@ La page d'un projet dit quand sa définition manque ou garde des points à déci
 
 Créez un [atelier](workspaces.md) par branche ou par ticket. Un seul agent travaille dans un atelier à
 la fois. Pour confier un travail à un agent, créez une [tâche](tasks.md).
-<!-- translates: e8d2f6cea9adf5c1a78c6aed679f922987ba3f12 -->
+<!-- translates: 50708ddb075e6c61770aec00d3af47a7fb2ed3f5 -->
