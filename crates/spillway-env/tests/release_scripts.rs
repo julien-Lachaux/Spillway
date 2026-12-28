@@ -12,7 +12,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
-use spillway_common::release::{asset_name, checksums, UNSUFFIXED_TARGET};
+use spillway_common::release::{asset_name, checksums, LICENCES, UNSUFFIXED_TARGET};
 use tempfile::TempDir;
 
 const BINARIES: [&str; 5] = [
@@ -25,7 +25,8 @@ const BINARIES: [&str; 5] = [
 const WINDOWS_TARGETS: [&str; 2] = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"];
 const TAG: &str = "v1.2.3";
 
-/// The assets that the release job does not build itself, named as the binaries ask for them.
+/// The assets that the release job does not build itself, named as the binaries ask for them, and
+/// the third-party licences.
 fn native() -> Vec<String> {
     let arm64 = BINARIES.map(|name| asset_name(name, "aarch64-unknown-linux-gnu"));
     let windows = WINDOWS_TARGETS.iter().flat_map(|target| {
@@ -33,7 +34,12 @@ fn native() -> Vec<String> {
     });
     let desktop = [UNSUFFIXED_TARGET, "aarch64-unknown-linux-gnu"]
         .map(|target| asset_name("spillway-desktop", target));
-    arm64.into_iter().chain(windows).chain(desktop).collect()
+    arm64
+        .into_iter()
+        .chain(windows)
+        .chain(desktop)
+        .chain([LICENCES.to_string()])
+        .collect()
 }
 
 const GH: &str = r#"set -eu

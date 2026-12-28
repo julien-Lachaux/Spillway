@@ -16,6 +16,7 @@ use std::process::{Command, Output, Stdio};
 use minisign::KeyPair;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use spillway_common::release::LICENCES;
 use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_spillway-env");
@@ -123,6 +124,13 @@ impl Machine {
                 .collect();
             sums += &format!("{sum}  {name}\n");
         }
+        let text = format!("licences of {version}");
+        let sum: String = Sha256::digest(&text)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        sums += &format!("{sum}  {LICENCES}\n");
+        self.write(&format!("{folder}/{LICENCES}"), &text);
         let comment = format!("spillway v{signed_as}");
         let signature =
             minisign::sign(None, &self.key.sk, Cursor::new(&sums), Some(&comment), None).unwrap();
@@ -349,6 +357,8 @@ fn an_update_waits_for_the_agents_then_switches_every_binary() {
     for name in INSTALLED {
         assert!(m.installed(name).contains(NEXT), "{name}");
     }
+    let licences = m.read(&format!("root/usr/local/share/doc/spillway/{LICENCES}"));
+    assert_eq!(licences, format!("licences of {NEXT}"));
     // `install` must know the new files as its own, or it would refuse to replace them later.
     let record: Value =
         serde_json::from_str(&m.read("root/var/lib/spillway/installed.json")).unwrap();
@@ -639,6 +649,9 @@ fn a_local_environment_updates_at_once_when_nothing_runs() {
         assert!(l.installed(name).contains(NEXT), "{name}");
     }
     assert_eq!(l.info()["update"]["state"], "done");
+    let share = "home/.local/share/doc/spillway";
+    let licences = l.m.read(&format!("{share}/{LICENCES}"));
+    assert_eq!(licences, format!("licences of {NEXT}"));
     // `install` still knows the files as its own.
     let record = l.m.read("home/.local/state/spillway/installed.json");
     assert!(
