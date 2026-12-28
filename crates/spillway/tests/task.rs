@@ -289,7 +289,7 @@ fn nothing_is_pushed_when_the_branch_moved_or_the_clone_is_another() {
     let publish = ["task", "publish", "t-1", "--clone", &clone];
     let o = home.run(&publish);
     assert!(
-        said(&o).contains("moved since it was reviewed"),
+        said(&o).contains("moved since it was shown"),
         "{}",
         said(&o)
     );
