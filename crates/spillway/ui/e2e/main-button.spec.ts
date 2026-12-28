@@ -33,13 +33,18 @@ async function hidden(page: Page): Promise<string[]> {
   const out: string[] = [];
   for (let press = 0; press < 25; press++) {
     await page.keyboard.press("Tab");
-    const name = await page.evaluate((footers) => {
-      const at = document.activeElement;
-      const footer = [...document.querySelectorAll(footers)].pop();
-      if (!at || at === document.body || !footer || footer.contains(at)) return null;
-      const box = at.getBoundingClientRect();
-      const under = box.bottom > footer.getBoundingClientRect().top + 1 && box.top >= 0 && box.height < innerHeight / 3;
-      return under || box.top >= innerHeight || box.bottom <= 0 ? (at.textContent!.trim() || at.id || at.tagName) : null;
+    const name = await page.evaluate(async (footers) => {
+      const covered = (): string | null => {
+        const at = document.activeElement;
+        const footer = [...document.querySelectorAll(footers)].pop();
+        if (!at || at === document.body || !footer || footer.contains(at)) return null;
+        const box = at.getBoundingClientRect();
+        const under = box.bottom > footer.getBoundingClientRect().top + 1 && box.top >= 0 && box.height < innerHeight / 3;
+        return under || box.top >= innerHeight || box.bottom <= 0 ? (at.textContent!.trim() || at.id || at.tagName) : null;
+      };
+      // The browser may scroll to the focus a few frames after it moved: what stays covered counts.
+      for (let frame = 0; frame < 30 && covered(); frame++) await new Promise(requestAnimationFrame);
+      return covered();
     }, footers);
     if (name) out.push(name);
   }
