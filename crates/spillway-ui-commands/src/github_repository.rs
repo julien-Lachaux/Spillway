@@ -91,7 +91,7 @@ pub(crate) enum RepositoryPage {
 }
 
 pub(crate) fn linked() -> Result<Token, CommandError> {
-    if !github::is_linked().map_err(failed)? {
+    if !github::is_linked().map_err(github::failure)? {
         return Err(CommandError::new(
             "github_not_linked",
             "no GitHub account is linked",

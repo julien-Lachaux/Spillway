@@ -63,6 +63,23 @@ fn each_step_is_checked_and_a_refusal_says_which_one() {
     let none = refused(&app, "github_link_poll", json!({}));
     assert_eq!(none.0, "no_link_pending");
 
+    // No code is asked for when the keychain would not keep the token.
+    std::fs::remove_file(home.path("asked")).unwrap();
+    for (said, code) in [
+        ("The name is not activatable", "keychain_missing"),
+        ("a locked collection", "keychain_unavailable"),
+    ] {
+        home.program(
+            "secret-tool",
+            &format!("[ \"$1\" != store ] || echo 'secret-tool: {said}' >&2; exit 1"),
+        );
+        let (found, message) = refused(&app, "github_link_start", json!({}));
+        assert_eq!(found, code, "{message}");
+        assert!(message.contains(said), "{message}");
+    }
+    assert!(!home.path("asked").exists());
+    github::fakes(&home);
+
     // Refused, then expired: each ends the link, with its own code.
     for (error, code) in [
         ("access_denied", "link_refused"),

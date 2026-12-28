@@ -3,7 +3,7 @@
 [English](../en/projects.md)
 
 `spillway github` et `spillway project` tournent sur le poste. Les jetons GitHub y restent, dans le
-trousseau du système (`secret-tool` sous Linux, le trousseau de session sous macOS, le Gestionnaire
+trousseau du système ([`secret-tool` et un trousseau](guide/start.md#le-trousseau-sous-linux) sous Linux, le trousseau de session sous macOS, le Gestionnaire
 d'identification sous Windows ; les autres systèmes ne sont pas pris en charge). Un environnement ne
 reçoit qu'une clé de déploiement d'un seul dépôt, que vous ajoutez sur GitHub à la main.
 
@@ -151,4 +151,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: 4eb03891b634e1bc55da831ada8bc18771687c27 -->
+<!-- translates: 65695826f0a80ddbcb558035ef7e84a53b22dcfc -->

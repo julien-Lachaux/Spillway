@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient, type DataClient, type FakeData } from "../src/data/client";
 import type { GithubAccess } from "../src/data/types";
+import { helpForError } from "../src/documentation/topics";
 import { CommandFailure } from "../src/failure";
 import { judge, pageOf } from "../src/github-setup";
 import { axeViolations } from "./axe";
@@ -130,6 +131,23 @@ describe("the guided setup of GitHub", () => {
     await user.click(await button("Rouvrir la page"));
     await said(/Compte octo-example lié/);
     expect(code).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["missing", /Aucun trousseau/, "is missing"],
+    ["unavailable", /verrouillé ou ne répond pas/, "refused to keep"],
+  ] as const)("shows no code when the keychain is %s, and says what to do", async (keychain, text, words) => {
+    const client = fakeClient({ github: null, keychain });
+    const opened = vi.spyOn(client, "openGithubPage");
+    const user = await start(client);
+    await user.click(await button(/Copier le code/));
+    await said(text);
+    await said(new RegExp(words));
+    expect(opened).not.toHaveBeenCalled();
+    expect(page.queryByText("ABCD-1234")).toBeNull();
+    // The help knows this error.
+    expect(helpForError(`keychain_${keychain}`)?.page).toBe("guide/troubleshooting");
+    expect(await axeViolations()).toEqual([]);
   });
 
   it("resumes where it stopped, with what the installation lacks", async () => {

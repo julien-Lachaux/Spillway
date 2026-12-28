@@ -668,11 +668,12 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | GitHub does not know it | `unknown_client_id` |
 | | the device flow of the app is off | `device_flow_disabled` |
 | `github_link_start` | no GitHub App is set | `no_github_app` |
-| | no system keychain (before any code is shown) | `failed` |
+| | no system keychain, or one that is locked or refuses to store (tried with an entry of its own, before any code is asked for) | `keychain_missing`, `keychain_unavailable` |
 | `github_link_poll` | no link was started | `no_link_pending` |
 | | refused on GitHub: the link is to be started again, as for the next two | `link_refused` |
 | | the code expired | `code_expired` |
-| | GitHub or the keychain fails | `failed` |
+| | GitHub fails | `failed` |
+| | the keychain fails | as for `github_link_start` |
 | `github_access` | not linked, or GitHub does not answer | `failed` |
 | `project_create`, `project_deploy`, `project_step`, `project_abandon` | malformed owner, name or repository; unknown environment (not for `project_abandon`); no such deployment, or none with a step left | `invalid_request` |
 | | the environment does not answer or shares no contract (not for `project_abandon`) | `unreachable`, `incompatible_contract` |
@@ -694,7 +695,8 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | such a pull request is already open | `change_pending` |
 | | the same repository is being deployed or changed by this application | `already_running` |
 | `project_tool_install` | no such release, a download that is not the published file, no program for this system | the codes of `release`, `release_no_program` |
-| `github_unlink` | the keychain cannot be reached or does not erase | `failed` |
+| `github_unlink` | the keychain is missing, is locked, cannot be reached or does not erase | `keychain_missing`, `keychain_unavailable` |
+| any command that needs the link | the keychain is missing, or is locked with a link in it | `keychain_missing`, `keychain_unavailable` |
 | `github_repositories` | not linked, or GitHub does not answer | `failed` |
 
 An incompatible environment can be added: `blocked` says why, and every action on it stays refused.

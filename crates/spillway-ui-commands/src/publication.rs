@@ -30,12 +30,12 @@ const FOLLOW_EVERY: Duration = Duration::from_secs(600);
 /// The publications of this run of the application, by orchestrator and task.
 pub(crate) type Publications = Mutex<BTreeMap<(String, String), Progress>>;
 
-/// Whether no request to GitHub would pass: no link, no network, or its rate limit. Another refusal
+/// Whether no request to GitHub would pass: no link, no keychain to read it, no network, or its rate limit. Another refusal
 /// is about one repository, as when the app may not read its pull requests.
 fn github_fails(failure: &Failure) -> bool {
     matches!(
         failure.code.as_str(),
-        "github_not_linked" | "github_unreachable"
+        "github_not_linked" | "github_unreachable" | "keychain_missing" | "keychain_unavailable"
     ) || failure.message.to_lowercase().contains("rate limit")
 }
 

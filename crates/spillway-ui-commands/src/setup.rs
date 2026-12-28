@@ -311,7 +311,7 @@ impl<F: Fleet> App<F> {
     }
 
     pub(crate) fn github_status(&self) -> Result<Linked, CommandError> {
-        if !github::is_linked().map_err(failed)? {
+        if !github::is_linked().map_err(github::failure)? {
             return Ok(Linked { login: None });
         }
         let login = github::linked(&deploy::state_folder()?)
@@ -363,7 +363,7 @@ impl<F: Fleet> App<F> {
         let app = github_app::chosen(&self.config)?
             .ok_or_else(|| CommandError::new("no_github_app", "no GitHub App is set"))?;
         // Before showing a code: the token must have somewhere to go.
-        github::is_linked().map_err(failed)?;
+        github::keychain_ready().map_err(github::failure)?;
         let flow = DeviceFlow::start(&app.client_id).map_err(Failure::from)?;
         let started = Started {
             code: flow.code.clone(),
@@ -396,7 +396,7 @@ impl<F: Fleet> App<F> {
         };
         let login = github::login(&session.access).map_err(failed)?;
         let _lock = github::lock(&deploy::state_folder()?).map_err(failed)?;
-        github::store(&session).map_err(failed)?;
+        github::store(&session).map_err(github::failure)?;
         Ok(Linked { login: Some(login) })
     }
 
@@ -598,7 +598,7 @@ impl<F: Fleet> App<F> {
         let mut pending = lock(&self.ongoing.link);
         *pending = None;
         let _lock = github::lock(&deploy::state_folder()?).map_err(failed)?;
-        github::forget().map_err(failed)?;
+        github::forget().map_err(github::failure)?;
         Ok(())
     }
 
