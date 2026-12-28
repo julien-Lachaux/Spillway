@@ -38,6 +38,30 @@ for (const [address, why, tied] of [
   });
 }
 
+for (const [width, height] of [
+  [1280, 800],
+  [800, 600],
+  [640, 400],
+] as const) {
+  for (const [address, focused] of [
+    ["agent@unreachable", "Tester la connexion"],
+    ["unknown", "Adresse"],
+  ] as const) {
+    test(`the refusal of ${address} is in sight in a window of ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, "#/add-environment");
+      await page.getByLabel(/^Nom/).fill("dev-9");
+      await page.getByLabel(/^Adresse/).fill(address);
+      await page.getByRole("button", { name: "Tester la connexion" }).press("Enter");
+      await expect(page.getByRole("alert")).toBeInViewport({ ratio: 0.98 });
+      await expect(page.getByText("Détail technique")).toBeInViewport({ ratio: 0.98 });
+      const focus = focused === "Adresse" ? page.getByLabel(/^Adresse/) : page.getByRole("button", { name: focused });
+      await expect(focus).toBeFocused();
+      await expect(focus).toBeInViewport({ ratio: 0.98 });
+    });
+  }
+}
+
 test("GitHub is set up with the keyboard, from the configuration", async ({ page }) => {
   await open(page, "#/configuration");
   await page.getByRole("button", { name: "Reprendre la configuration" }).press("Enter");

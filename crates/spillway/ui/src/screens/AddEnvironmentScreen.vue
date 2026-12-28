@@ -47,6 +47,8 @@ const perform = usePerform();
  */
 const removed = ref<Role[] | null>(null);
 const keep = useTemplateRef("keep");
+const banner = useTemplateRef("banner");
+const again = useTemplateRef("again");
 
 watch(form, () => {
   status.value = "";
@@ -59,9 +61,16 @@ const describedBy = (field: Field) => (refusal(field) ? `${id}-${field}-refused 
 async function refuse(field: Field | null, why: Explained): Promise<void> {
   status.value = "";
   failure.value = { ...why, field };
-  if (!field) return;
   await nextTick();
-  document.getElementById(`${id}-${field}`)?.focus();
+  // The form may be longer than the window: what has the focus, then the reason, are brought in sight.
+  const control = field && document.getElementById(`${id}-${field}`);
+  control?.focus();
+  const focused = document.activeElement;
+  // With the edge of the dialog, for the ring around a button.
+  (focused?.closest(".dialog-actions") ?? focused)?.scrollIntoView?.({ block: "nearest" });
+  // The hint of a field ends what is said about it.
+  const reason = field ? document.getElementById(`${id}-${field}-hint`) : (banner.value?.$el as HTMLElement | undefined);
+  reason?.scrollIntoView?.({ block: "nearest" });
 }
 
 async function go(to: typeof step.value): Promise<void> {
@@ -183,6 +192,8 @@ async function add(): Promise<void> {
       offered.value = null;
       confirmed.value = false;
       await go("form");
+      // Next to the reason, which is at the end of the form.
+      again.value?.focus();
       throw error;
     }
     if (shown.blocked) {
@@ -252,12 +263,12 @@ async function add(): Promise<void> {
       <p :id="`${id}-roles-hint`" class="detail">{{ say.rolesHint }}</p>
     </fieldset>
 
-    <BaseBanner v-if="failure && !failure.field">
+    <BaseBanner v-if="failure && !failure.field" ref="banner">
       <div role="alert"><p><strong>{{ failure.text }}</strong></p></div>
       <p v-if="failure.detail"><TechnicalDetail :words="failure.detail" /></p>
     </BaseBanner>
     <DialogAction>
-      <BaseButton type="submit" look="primary" :form="`${id}-test`" :unavailable="busy">{{ text.testConnection }}</BaseButton>
+      <BaseButton ref="again" type="submit" look="primary" :form="`${id}-test`" :unavailable="busy">{{ text.testConnection }}</BaseButton>
     </DialogAction>
   </form>
 
@@ -304,7 +315,7 @@ async function add(): Promise<void> {
 
   <template v-else-if="step === 'roles'">
     <h2 ref="heading" tabindex="-1">{{ say.rolesFailedTitle(form.name) }}</h2>
-    <BaseBanner v-if="failure">
+    <BaseBanner v-if="failure" ref="banner">
       <div role="alert"><p>{{ failure.text }}</p></div>
       <p v-if="failure.detail"><TechnicalDetail :words="failure.detail" /></p>
     </BaseBanner>
