@@ -25,7 +25,8 @@ const ENDED_FRESH: Duration = Duration::from_secs(60);
 
 /// One collection, made by the first who asks while the others wait for it.
 pub(crate) struct Shared<T> {
-    held: Mutex<Option<(Instant, Arc<T>)>>,
+    /// `None` in place of the time: an action made it old.
+    held: Mutex<Option<(Option<Instant>, Arc<T>)>>,
     fresh: Duration,
 }
 
@@ -43,17 +44,24 @@ impl<T> Shared<T> {
     ) -> Result<Arc<T>, CommandError> {
         let mut held = lock(&self.held);
         if let Some((at, value)) = held.as_ref() {
-            if at.elapsed() < self.fresh {
+            if at.is_some_and(|at| at.elapsed() < self.fresh) {
                 return Ok(value.clone());
             }
         }
         let value = Arc::new(collect()?);
-        *held = Some((Instant::now(), value.clone()));
+        *held = Some((Some(Instant::now()), value.clone()));
         Ok(value)
     }
 
+    /// The last collection, however old.
+    pub fn last(&self) -> Option<Arc<T>> {
+        lock(&self.held).as_ref().map(|(_, value)| value.clone())
+    }
+
     fn clear(&self) {
-        *lock(&self.held) = None;
+        if let Some((at, _)) = lock(&self.held).as_mut() {
+            *at = None;
+        }
     }
 }
 

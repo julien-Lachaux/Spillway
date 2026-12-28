@@ -102,9 +102,11 @@ sa version.
 ## Fraîcheur des données
 
 La fenêtre relit tout chaque minute tant qu'elle est visible, et aussitôt quand vous y revenez après
-plus de 30 secondes. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture est en haut, et le menu a un bouton
-« Actualiser » pour relire tout de suite. Les réglages ne sont pas relus : un changement fait dans leurs fichiers
-hors de l'application apparaît après l'action suivante, ou au prochain démarrage.
+plus de 30 secondes. Les ateliers, l'orchestrateur et les tâches du poste, qui ne demandent aucune connexion,
+sont relus toutes les 5 secondes, et à chaque retour dans la fenêtre : ce qui y a changé apparaît sans attendre
+la minute. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture complète est en haut, et
+le menu a un bouton « Actualiser » pour relire tout de suite. Ce bouton relit aussi les réglages et les
+fournisseurs de modèles, qui sont relus chaque minute tant que « Configuration » est ouverte.
 
 ## Alertes, icône et arrière-plan
 
@@ -361,4 +363,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 11ce6322b8ddf9a0b040040faa4bf14446e8bb4f -->
+<!-- translates: e63c9b3d004061a8074eccffb46dae7190d2fe7a -->
