@@ -626,6 +626,14 @@ allows. With one, it is asked once each time the application is opened.
 `-`: `ssh` completes the rest from its configuration. The address is one argument of `ssh`, after `--`,
 never given to a shell. The view checks the format before it sends anything.
 
+### Links to a web page
+
+The window opens no other window. A link of the view (`target="_blank"`) is handed to the browser of
+the workstation instead, by the shell (`follow_link`), and only if it is a plain web address by the
+rule of `workspace_open`: `http` or `https`, a host, printable ASCII without quoting characters, no
+user part, 2048 bytes at most. The view has the same rule (`webLink`) and shows any other address as
+text. A link that could not be opened is said by an alert of the system.
+
 ### Host key of a new environment
 
 1. `environment_probe` connects, records the key the machine presents in a file of its own,

@@ -1962,6 +1962,46 @@ code {
   }
 }
 
+/* An address: a link that shows it opens. */
+.address {
+  overflow-wrap: anywhere;
+}
+
+.address.short a {
+  display: inline-flex;
+  max-width: 190px;
+  white-space: nowrap;
+}
+
+.address.short .words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.address.short a > [aria-hidden] {
+  white-space: pre;
+}
+
+.ready-address .where {
+  margin: 12px 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.btn.large {
+  min-height: 36px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+.ready-address .btn > [aria-hidden] {
+  white-space: pre;
+}
+
+.ready-address .actions {
+  align-items: center;
+}
+
 .copy {
   margin-left: 0.5rem;
   font-size: 0.85rem;
@@ -2489,26 +2529,9 @@ td time {
   gap: 6px;
 }
 
-.url-line {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-
 /* Wide enough for "2 fichiers non commités" on one line. */
 td.worktree {
   min-width: 11.8em;
-}
-
-.url-line .short {
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.url-line .copy {
-  margin-left: 0;
 }
 
 /* The cards of a detail screen: a grid, whose sections need no space of their own. */

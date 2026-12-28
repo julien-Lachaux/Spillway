@@ -6,7 +6,7 @@ import FormField from "../components/FormField.vue";
 import PageHeader from "../components/PageHeader.vue";
 
 import ActionButton from "../components/ActionButton.vue";
-import CopyButton from "../components/CopyButton.vue";
+import AddressLink from "../components/AddressLink.vue";
 import OpenButton from "../components/OpenButton.vue";
 import RestartButton from "../components/RestartButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
@@ -88,6 +88,7 @@ const lines = computed(() =>
     <template v-if="environment.status === 'ok'" #actions>
       <OpenButton
         class="workspace-open"
+        :main="workspace.state === 'running'"
         :client="client"
         :environment="environment.name"
         :workspace="workspace"
@@ -144,11 +145,7 @@ const lines = computed(() =>
         <dt>{{ text.url }}</dt>
         <dd>
           <span v-if="workspace.url === null">{{ text.noUrl }}</span>
-          <template v-else>
-            <a v-if="webLink(workspace.url)" :href="workspace.url" target="_blank" rel="noreferrer">{{ workspace.url }}</a>
-            <span v-else>{{ workspace.url }}</span>
-            <CopyButton :value="workspace.url" />
-          </template>
+          <AddressLink v-else :url="workspace.url" />
         </dd>
         <template v-if="environment.status === 'ok' && host">
           <dt>{{ text.urlAnswer }}</dt>

@@ -199,6 +199,18 @@ fn own_page(url: &Url) -> bool {
     url.scheme() == scheme && url.host_str() == Some(host) && url.port().is_none()
 }
 
+/// A link of the view: the browser of the workstation opens it, never a window of the application.
+fn follow(url: Url) {
+    std::thread::spawn(move || {
+        if spillway_ui_commands::follow_link(url.as_str()).is_err() {
+            let _ = desktop::tell(
+                "Spillway",
+                "Ce lien n'a pas pu être ouvert dans le navigateur.",
+            );
+        }
+    });
+}
+
 fn main() -> ExitCode {
     // Started by `ssh` to ask for the passphrase of the operator key: no window.
     if let Some(ended) = spillway_ui_commands::answer_ssh() {
@@ -222,7 +234,10 @@ fn main() -> ExitCode {
                 // The view draws the bar of the window and its three buttons.
                 .decorations(false)
                 .on_navigation(own_page)
-                .on_new_window(|_, _| NewWindowResponse::Deny)
+                .on_new_window(|url, _| {
+                    follow(url);
+                    NewWindowResponse::Deny
+                })
                 .build()?;
             let app = app.handle().clone();
             running.answer(move || desktop::open(&app));

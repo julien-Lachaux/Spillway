@@ -19,8 +19,10 @@ checks its list of commands, its permissions, its content security policy and it
   permission per command. Of Tauri itself, it can only move, reduce, maximize and close its window, and
   change its zoom.
 - "Ouvrir" on a workspace hands its web address to the browser of the workstation (`xdg-open`,
-  `open` or `rundll32`, which must be on the `PATH`). The other links to a web page do nothing in
-  the window: it opens no other window.
+  `open` or `rundll32`, which must be on the `PATH`). So does any other link to a web page: it opens
+  in the browser, never in the window. Only a plain web address goes there: `http` or `https`, and
+  no user part (`https://github.com@other.example`) that would hide the site. An alert of the system
+  says when a link could not be opened.
 
 ## Finding your way
 

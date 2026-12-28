@@ -1,5 +1,6 @@
-//! Opening the URL of a workspace in the browser of the workstation. The URL comes from an
-//! environment: it is checked, then given to one program as one argument, never to a shell.
+//! Opening an address in the browser of the workstation: the URL of a workspace, or a link of the
+//! view. It may come from an environment or a repository: it is checked, then given to one program
+//! as one argument, never to a shell.
 
 use std::process::{Command, Stdio};
 use std::thread;
@@ -22,6 +23,18 @@ pub(crate) fn is_web_address(url: &str) -> bool {
             .all(|b| b.is_ascii_graphic() && !b"\"'<>\\^`{|}".contains(&b))
         && !authority.is_empty()
         && !authority.contains('@')
+}
+
+/// A link followed in the view, which opens in the browser and never in the application.
+pub fn follow_link(url: &str) -> Result<(), String> {
+    follow(url, in_browser)
+}
+
+fn follow(url: &str, open: impl FnOnce(&str) -> Result<(), String>) -> Result<(), String> {
+    if !is_web_address(url) {
+        return Err("not a plain web address".into());
+    }
+    open(url)
 }
 
 /// Hand a checked address to the desktop. Not waited for: an opener may stay as long as the
@@ -76,5 +89,23 @@ mod tests {
             assert!(!is_web_address(bad), "{bad:?}");
         }
         assert!(!is_web_address(&format!("https://{}", "a".repeat(3000))));
+    }
+
+    #[test]
+    fn a_link_is_checked_before_the_browser_has_it() {
+        let mut opened = Vec::new();
+        for url in [
+            "https://demo.dev.example.com/",
+            "file:///etc/passwd",
+            "https://github.com@other.example/",
+        ] {
+            let _ = follow(url, |url| {
+                opened.push(url.to_string());
+                Ok(())
+            });
+        }
+        assert_eq!(opened, ["https://demo.dev.example.com/"]);
+        assert!(follow("javascript:alert(1)", |_| Ok(())).is_err());
+        assert!(follow("https://a.example/", |_| Err("no browser".into())).is_err());
     }
 }

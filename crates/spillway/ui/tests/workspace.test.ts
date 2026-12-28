@@ -62,5 +62,5 @@ it("shows the state of the worktree and who created the workspace", async () => 
   const screen = mount(fakeClient(), hash);
   await screen.findByRole("heading", { level: 1, name: "fix/login" });
   expect(await screen.findByText("2 fichiers non commités")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Ouvrir l'URL de demo-site-fix-login" }).textContent).toBe("Ouvrir l'URL");
+  expect(screen.getByRole("button", { name: "Ouvrir l'atelier demo-site-fix-login dans le navigateur" }).textContent).toBe("Ouvrir l'atelier ↗");
 });

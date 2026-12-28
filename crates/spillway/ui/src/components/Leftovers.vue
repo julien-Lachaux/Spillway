@@ -6,6 +6,7 @@ import { dateTime } from "../format";
 import { href } from "../route";
 import { detailText, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import AddressLink from "./AddressLink.vue";
 import DataTable from "./DataTable.vue";
 import RouteProbe from "./RouteProbe.vue";
 import WorkStatus from "./WorkStatus.vue";
@@ -65,7 +66,7 @@ const columns = () =>
         <tr v-for="{ name, route } in routes" :key="`${name}/${route.host}`">
           <th scope="row">{{ text.leftoverRoute }}</th>
           <td v-if="showEnvironment"><a :href="href('environments', name)">{{ name }}</a></td>
-          <td><code>{{ route.url ?? route.host ?? "—" }}</code></td>
+          <td><AddressLink v-if="route.url" :url="route.url" no-copy /><code v-else>{{ route.host ?? "—" }}</code></td>
           <td><span class="detail">{{ text.leftoverOrphan }}</span></td>
           <td>
             <span v-if="!answering(name)" class="detail">{{ text.noActionStale }}</span>

@@ -5,6 +5,13 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.12.0
+
+A link opens, and copying it comes second. No token changes.
+
+- Address 1.0.0: an address that opens in the browser, in a line or in large with its button.
+- Button 1.2.0: a large variant, for the main button that opens what was just started.
+
 ## 1.11.1
 
 The main button of a dialog or of guided steps has one place: at the bottom right, always in sight. No token changes.

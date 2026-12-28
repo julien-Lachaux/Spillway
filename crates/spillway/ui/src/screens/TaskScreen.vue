@@ -8,6 +8,7 @@ import { computed, ref } from "vue";
 
 import ActionButton from "../components/ActionButton.vue";
 import { useSshAgent } from "../approvals";
+import AddressLink from "../components/AddressLink.vue";
 import CopyButton from "../components/CopyButton.vue";
 import IsolationWait from "../components/IsolationWait.vue";
 import LevelApproval from "../components/LevelApproval.vue";
@@ -35,7 +36,6 @@ import {
   workspaceState,
 } from "../strings";
 import { isolationPlace } from "../trust";
-import { webLink } from "../url";
 
 // Everything an agent or a card wrote is shown as text only.
 const props = defineProps<{
@@ -224,7 +224,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
           <dt>{{ text.trelloCard }}</dt>
           <dd>
             <template v-if="task.card">
-              <a v-if="card" :href="card" target="_blank" rel="noreferrer">{{ task.card.title }}</a>
+              <a v-if="card" :href="card" target="_blank" rel="noreferrer">{{ task.card.title }}<span aria-hidden="true"> ↗</span></a>
               <span v-else>{{ task.card.title }}</span>
               <CopyButton v-if="card" :value="card" />
               {{ " " }}
@@ -235,7 +235,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
           <dt>{{ text.pullRequest }}</dt>
           <dd>
             <template v-if="task.pull_request">
-              <a v-if="pullRequest" :href="pullRequest" target="_blank" rel="noreferrer">#{{ task.pull_request.number }} {{ task.pull_request.title }}</a>
+              <a v-if="pullRequest" :href="pullRequest" target="_blank" rel="noreferrer">#{{ task.pull_request.number }} {{ task.pull_request.title }}<span aria-hidden="true"> ↗</span></a>
               <template v-else>#{{ task.pull_request.number }} {{ task.pull_request.title }}</template>
               {{ " " }}
               <span class="detail">{{ pullRequestState[task.pull_request.state] ?? task.pull_request.state }}</span>
@@ -246,9 +246,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
           <dd>
             <template v-if="work">
               <template v-if="work.workspace?.url">
-                <a v-if="webLink(work.workspace.url)" :href="work.workspace.url" target="_blank" rel="noreferrer">{{ work.workspace.url }}</a>
-                <span v-else>{{ work.workspace.url }}</span>
-                <CopyButton :value="work.workspace.url" />
+                <AddressLink :url="work.workspace.url" />
                 {{ " " }}
                 <OpenButton v-if="work.reachable" :client="client" :environment="work.environment" :workspace="work.workspace" />
               </template>
