@@ -95,7 +95,7 @@ declares.
   feature into tasks, drafting a brief). It exists because some accesses allow very few
   requests per day but large ones.
 
-### Initial content (validated 2026-12-19)
+### Initial content (validated 2026-12-19, changed 2026-12-28)
 
 Scores: Artificial Analysis Coding Agent Index v1.1 (agent systems on development tasks), read
 on 2026-12-19. Each score was obtained in its vendor's own tool, so gaps under 5 points mean
@@ -108,14 +108,17 @@ generation score.
 | 5 | Claude Opus 5.6 | Anthropic | subscription, on validation | none |
 | 5 | Claude Sonnet 5.6 | Anthropic | subscription, on validation | none |
 | 4 | Kimi K3.1 Pro | NVIDIA | free | 48.6 |
-| 3 | Mistral 5 Flash | Mistral | subscription | 43.1 |
-| 3 | Mistral Large 4 | Mistral | subscription | 40.6 |
-| 2 | Mistral 5 Nano | Mistral | subscription | 31.3 |
-| 2 | GLM-5.3-Flash | NVIDIA | free | 36.8 |
+| 3 | GLM-5.3-Flash | NVIDIA | free | 36.8 |
+| 3 | Mistral 5 Flash | Mistral | subscription, suspended | 43.1 |
+| 3 | Mistral Large 4 | Mistral | subscription, suspended | 40.6 |
+| 2 | Mistral 5 Nano | Mistral | subscription, suspended | 31.3 |
 | 2 | Step 5 Preview | NVIDIA | free | 35.8 |
 | 1 | Gemini 3.5 Flash-Lite | Google | free | none |
 | 1 | Gemini 3.1 Flash-Lite | Google | free | none |
 | 1 | Nemotron 3 Ultra | NVIDIA | free | none |
+
+Operator decisions of 2026-12-28: the Mistral models are suspended until further notice, so they
+stay out of `routing.toml`; GLM-5.3-Flash moves from level 2 to level 3, which had no model left.
 
 Single-request lane: Gemini 4 Hydrogen (52.3), Gemini 3.8 Flash, Gemini 3.6 Flash, Gemini
 Helium (free, about 20 requests a day each).
