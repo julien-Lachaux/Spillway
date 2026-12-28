@@ -4,6 +4,9 @@
 //! The verdict is the last line the reviewer prints. It must carry a code chosen for this round,
 //! so that nothing the author left in the repository passes for it. What a reviewer prints is
 //! untrusted all the same.
+//!
+//! Once every role accepted, `workspace.up` runs again before the task waits for publication: an
+//! application may read its files only when it starts, and nothing else uses the worktree then.
 
 use serde_json::{json, Value};
 use spillway_common::envelope::ErrorCode;
@@ -95,7 +98,7 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
     let step = task.reviewing.as_ref().map_or(0, |r| r.step);
     let silent = task.reviewing.as_ref().map_or(0, |r| r.silent);
     let Some(role) = ROLES.get(step) else {
-        return Ok(());
+        return relaunch(scheduler, &task);
     };
     let matrix = match (scheduler.matrix)() {
         Ok(matrix) => matrix,
@@ -133,22 +136,17 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
             return Ok(());
         }
         scheduler.commit(&task, |t| {
-            if step + 1 < ROLES.len() {
-                t.reviewing = Some(Reviewing {
-                    step: step + 1,
-                    model: None,
-                    started_at: None,
-                    code: String::new(),
-                    commit: String::new(),
-                    silent: 0,
-                });
-                Ok(())
-            } else {
-                t.reviewing = None;
-                t.accepted = Some(commit);
-                t.progress = progress(4);
-                t.apply(Change::Wait(WaitingReason::Publication))
-            }
+            let last = step + 1 == ROLES.len();
+            t.reviewing = Some(Reviewing {
+                step: step + 1,
+                model: None,
+                started_at: None,
+                code: String::new(),
+                // What is published. Before that, no one read it.
+                commit: if last { commit } else { String::new() },
+                silent: 0,
+            });
+            Ok(())
         })?;
         return Ok(());
     }
@@ -261,6 +259,34 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
         Err(CallError::Unreachable(_)) => Ok(()),
         Err(e) => no_verdict(scheduler, &reviewing, &said(&e)),
     }
+}
+
+/// Start the application again on the accepted work, for the operator to try it. The environment
+/// checks the approval of the command as for any `up`. A refusal is said on the task and on the
+/// workspace, and does not hold the work back.
+fn relaunch(scheduler: &Scheduler<'_>, task: &Task) -> Result<(), Failure> {
+    let Some(Cloned { project, .. }) = repository(scheduler, task) else {
+        let why = "the repository cannot be read".into();
+        return later(scheduler, task, RETRY_SECONDS, why);
+    };
+    let args = json!({"repo": project, "branch": task.branch});
+    let message = match scheduler.call(&task.environment, "workspace.up", args) {
+        Ok(_) => "workspace.up ran again on the accepted work".into(),
+        Err(CallError::Refused(e)) if e.code != ErrorCode::Busy => format!(
+            "the work is accepted, but its workspace did not start again: {}: {}",
+            e.code, e.message
+        ),
+        Err(e) => return later(scheduler, task, RETRY_SECONDS, said(&e)),
+    };
+    let now = (scheduler.now)().to_string();
+    scheduler.commit(task, |t| {
+        t.not_before = None;
+        t.accepted = t.reviewing.take().map(|r| r.commit);
+        t.progress = progress(4);
+        note(t, &now, message);
+        t.apply(Change::Wait(WaitingReason::Publication))
+    })?;
+    Ok(())
 }
 
 fn said(error: &CallError) -> String {
@@ -423,19 +449,12 @@ fn conclude(
         });
         note(t, &now.to_string(), format!("review: {verdict}"));
         if verdict == "accepted" {
-            let step = t.reviewing.as_ref().map_or(0, |r| r.step) + 1;
-            if step < ROLES.len() {
-                if let Some(reviewing) = &mut t.reviewing {
-                    reviewing.step = step;
-                    reviewing.model = None;
-                    reviewing.silent = 0;
-                }
-                Ok(())
-            } else {
-                t.accepted = t.reviewing.take().map(|r| r.commit);
-                t.progress = progress(4);
-                t.apply(Change::Wait(WaitingReason::Publication))
+            if let Some(reviewing) = &mut t.reviewing {
+                reviewing.step += 1;
+                reviewing.model = None;
+                reviewing.silent = 0;
             }
+            Ok(())
         } else {
             t.reviewing = None;
             if let Some(attempt) = t.attempts.last_mut() {

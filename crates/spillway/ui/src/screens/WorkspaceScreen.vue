@@ -7,6 +7,7 @@ import PageHeader from "../components/PageHeader.vue";
 
 import ActionButton from "../components/ActionButton.vue";
 import AddressLink from "../components/AddressLink.vue";
+import BranchLink from "../components/BranchLink.vue";
 import OpenButton from "../components/OpenButton.vue";
 import RestartButton from "../components/RestartButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
@@ -22,6 +23,7 @@ import type { Collected, EnvironmentSnapshot, TrackedTask, Workspace } from "../
 import { computed, ref } from "vue";
 import { environmentReason, workspaceReason } from "../failure";
 import { dateTime } from "../format";
+import { useGithub } from "../github";
 import { useLoad } from "../load";
 import { executionEnvironment } from "../model";
 import { href } from "../route";
@@ -40,6 +42,7 @@ const props = defineProps<{
 }>();
 
 const removal = useRemoval();
+const github = useGithub();
 const waitingFor = useWaiting();
 /** Its commands that will not be launched. */
 const waiting = computed(() => waitingFor(props.environment.name, props.workspace.slug));
@@ -137,7 +140,9 @@ const lines = computed(() =>
         <dt>{{ text.project }}</dt>
         <dd><a :href="href('projects', workspace.project)">{{ workspace.project }}</a></dd>
         <dt>{{ text.branch }}</dt>
-        <dd class="mono">{{ workspace.branch }}</dd>
+        <dd>
+          <BranchLink :branch="workspace.branch" v-bind="github.branch(environment.name, workspace.project, workspace.slug)" />
+        </dd>
         <dt>{{ text.environmentColumn }}</dt>
         <dd><a :href="href('environments', environment.name)">{{ environment.name }}</a></dd>
         <dt>{{ text.state }}</dt>

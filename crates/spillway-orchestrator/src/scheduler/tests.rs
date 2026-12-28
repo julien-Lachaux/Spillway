@@ -15,6 +15,7 @@ use crate::task::sample;
 mod again;
 #[cfg(unix)]
 mod approving;
+mod relaunch;
 mod rules;
 mod stopping;
 
@@ -967,6 +968,10 @@ impl World {
         self.fake
             .end("one", &task.workspace.unwrap(), "done", Some(0));
         self.tick();
+        // The last one accepted: the next look starts the workspace again.
+        if self.task(id).reviewing.is_some_and(|r| r.step == 2) {
+            self.tick();
+        }
     }
 
     /// A task whose first attempt is done and whose first reviewer is at work.
@@ -1179,6 +1184,7 @@ fn what_is_accepted_is_one_commit_that_every_review_read() {
         let again = w.task(&id).reviewing.unwrap();
         assert_eq!((again.step, again.commit.as_str()), (0, "second"));
         w.review(&id, "accepted");
+        w.tick();
         w.tick();
         if security {
             w.review(&id, "accepted");

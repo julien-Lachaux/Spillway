@@ -6,10 +6,12 @@ import type { DataClient } from "../data/client";
 import type { Workspace, Worktree } from "../data/types";
 import { workspaceReason } from "../failure";
 import { dateTime, shortTime } from "../format";
+import { useGithub } from "../github";
 import { href } from "../route";
 import { addressText, overviewText, text, workspaceState } from "../strings";
 import ActionButton from "./ActionButton.vue";
 import AddressLink from "./AddressLink.vue";
+import BranchLink from "./BranchLink.vue";
 import CopyButton from "./CopyButton.vue";
 import DataTable, { type Column } from "./DataTable.vue";
 import OpenButton from "./OpenButton.vue";
@@ -38,6 +40,7 @@ const props = defineProps<{
 }>();
 
 const removal = useRemoval();
+const github = useGithub();
 /** Shown where the worktrees are read. */
 const showWorktree = computed(() => props.rows.some((row) => row.worktree));
 const columns = computed<Column[]>(() => [
@@ -58,7 +61,10 @@ const creator = (by: string) => (by === "operator" ? text.byOperator : text.byAg
     <tr v-for="{ environment, stale, seenAt, workspace, worktree, readAt } in rows" :key="`${environment}/${workspace.slug}`" :class="{ 'is-stale': stale }">
       <th scope="row">
         <a class="mono" :href="href('workspaces', `${environment}/${workspace.slug}`)">{{ workspace.branch }}</a>
-        <span class="detail">{{ workspace.project }}</span>
+        <span class="detail">
+          {{ workspace.project }}
+          <BranchLink beside :branch="workspace.branch" v-bind="github.branch(environment, workspace.project, workspace.slug)" />
+        </span>
       </th>
       <td v-if="showEnvironment">
         <a :href="href('environments', environment)">{{ environment }}</a>

@@ -18,7 +18,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 108] = [
+pub const COMMANDS: [&str; 109] = [
     "list_environments",
     "attention",
     "notices",
@@ -42,6 +42,7 @@ pub const COMMANDS: [&str; 108] = [
     "task_retry",
     "task_approve",
     "task_review",
+    "workspaces_on_github",
     "task_publication_recap",
     "task_publish",
     "task_publication",
@@ -208,6 +209,12 @@ struct ApproveTask {
     task: String,
     repository: Option<String>,
     passphrase: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Fresh {
+    fresh: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -889,6 +896,10 @@ impl<F: Fleet> App<F> {
                     "containers" => result(self.containers(&a.environment, &a.slug)),
                     _ => result(self.logs(&a.environment, &a.slug)),
                 }
+            }
+            "workspaces_on_github" => {
+                let a: Fresh = arguments(args)?;
+                result(self.workspaces_on_github(a.fresh.unwrap_or(false)))
             }
             "task_publish" => {
                 let a: Publish = arguments(args)?;

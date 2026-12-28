@@ -77,7 +77,8 @@ import { sshAgentKey, waitingKey, waitingOf } from "./approvals";
 import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
 import { approvalText, briefText, deployText, emptyText, groupText, projectFormText, providerText, text, wizardText } from "./strings";
 import { explain } from "./failure";
-import { keep, reread } from "./load";
+import { githubKey } from "./github";
+import { keep, reread, useLoad } from "./load";
 import { newer, renewed } from "./local";
 import { newsOf } from "./news";
 import { useRefresh } from "./refresh";
@@ -436,12 +437,14 @@ async function refresh(asked = false): Promise<void> {
       wanted ? props.client.configuration().catch(() => null) : null,
     ]);
     if (mine !== readings) return;
+    askedOfGithub = asked;
     await holdingFocus(() =>
       reread(() => {
         if (settings) configuration.value = renewed(configuration.value, settings);
         put(found);
       }, asked),
     );
+    askedOfGithub = false;
     refreshSaid.value = asked ? text.refreshed : "";
   } catch {
     if (mine !== readings) return;
@@ -537,6 +540,13 @@ provide(
 provide(
   waitingKey,
   computed(() => waitingOf(environments.value ?? [])),
+);
+/** The operator wants what GitHub says now. */
+let askedOfGithub = false;
+const onGithub = useLoad(() => props.client.workspacesOnGithub(askedOfGithub));
+provide(
+  githubKey,
+  computed(() => ({ environments: environments.value ?? [], workspaces: onGithub.value ?? null })),
 );
 provide(performKey, async (action, done) => {
   const from = location.hash;
