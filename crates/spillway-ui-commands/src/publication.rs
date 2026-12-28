@@ -122,6 +122,9 @@ pub(crate) struct WorkspaceBranch {
     subject: String,
     /// Files that no commit holds: they are not sent. `null` when their number is not known.
     uncommitted: Option<u64>,
+    /// The commits change a GitHub workflow, which may run with the secrets of the repository as
+    /// soon as the branch is sent; `null` when the files are not known.
+    workflows: Option<bool>,
     /// GitHub has this commit already; `null` when it cannot be asked.
     pushed: Option<bool>,
 }
@@ -316,6 +319,10 @@ impl<F: Fleet> App<F> {
                 // Absent from the answers of an older `spillway-env`.
                 _ => changes["dirty_files"].as_u64(),
             },
+            workflows: changes["files"].as_array().map(|files| {
+                let mut paths = files.iter().filter_map(|f| f["path"].as_str());
+                paths.any(|path| path.starts_with(".github/workflows"))
+            }),
             pushed: there.map(|there| there.as_deref() == Some(commit.as_str())),
             recap: Recap::new(
                 on_github,

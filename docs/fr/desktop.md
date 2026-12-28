@@ -95,10 +95,12 @@ sa version.
 - La page d'un atelier dit ce qu'est devenue la pull request de sa branche (brouillon, ouverte, fusionnée ou
   fermée), avec un lien vers elle, et la table des ateliers d'un projet aussi. Pour un travail fait à la main,
   « Créer une pull request… » en ouvre une après un récapitulatif : les commits, les fichiers qui ne partiront
-  pas parce qu'aucun commit ne les contient, et un avertissement quand le dépôt est public. Seul le commit du
+  pas parce qu'aucun commit ne les contient, et un avertissement quand le dépôt est public ou que la
+  branche modifie ses workflows GitHub, qui peuvent se lancer avec ses secrets dès l'envoi. Seul le commit du
   récapitulatif est envoyé, depuis ce poste et avec votre accès à GitHub ; personne ne l'a relu, et Spillway ne
   fusionne jamais. Quand votre app n'a pas le droit d'ouvrir des pull requests, « Créer sur GitHub » ouvre la
-  page de GitHub. Une tâche publie elle-même son travail.
+  page de GitHub. Une tâche publie elle-même son travail : rien n'est proposé ici avant qu'elle soit
+  terminée.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
   une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
 - « Documentation » contient le guide et le glossaire, en anglais et en français : ils font partie de
@@ -378,4 +380,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 95095bd783dc9b5ca511b4e8feca4194753e1d7d -->
+<!-- translates: 070568495cc6a6aa48d744a21d24ca172a7c8544 -->

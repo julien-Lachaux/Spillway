@@ -37,6 +37,13 @@ export const PullRequests = screen("Pull requests des ateliers d’un projet", "
   at: /^Ateliers$/,
 });
 export const Recap = screen("Créer une pull request : récapitulatif", login, { then: [create] });
+export const Workflows = screen("Créer une pull request : workflows modifiés", readme, {
+  data: { branches: { [README]: { workflows: true } } },
+  then: [create],
+});
+export const ByTask = screen("Pull request fermée, tâche encore en cours", "#/workspaces/dev-server-1%2Fdemo-site-feat-search", {
+  data: { on_github: { "dev-server-1/demo-site-feat-search": request(41, "Search by category", "closed") } },
+});
 export const NeverPushed = screen("Branche pas encore sur GitHub", readme);
 export const Pushed = screen("Branche déjà sur GitHub", readme, {
   data: { branches: { [README]: { pushed: true } }, on_github: { [README]: { branch: true, pull_request: null } } },

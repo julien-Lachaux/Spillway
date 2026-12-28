@@ -948,6 +948,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       public: false,
       release_key: true,
       uncommitted: tree?.dirty_files ?? 0,
+      workflows: false,
       pushed: tree?.ahead === 0,
       ...all.branches?.[`${environment}/${slug}`],
     };

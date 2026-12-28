@@ -68,7 +68,15 @@ fn the_branch_of_a_workspace_is_sent_and_its_pull_request_opened() {
         (&json!(2), &json!(true))
     );
     assert_eq!(shown["public"], false);
+    assert_eq!(shown["workflows"], false);
     assert!(!shown["subject"].as_str().unwrap().contains('\u{1b}'));
+    // A workflow runs as soon as the branch is sent; without the files, nobody can tell.
+    let file = json!({"path": ".github/workflows/ci.yml", "added": 1, "removed": 0});
+    for (files, expected) in [(json!([file]), json!(true)), (Value::Null, Value::Null)] {
+        changes(&home, &commit, json!({ "files": files }));
+        let shown = app.dispatch("workspace_branch", of.clone()).unwrap();
+        assert_eq!(shown["workflows"], expected);
+    }
     // An older `spillway-env`, and a GitHub without the branch.
     changes(&home, &commit, json!({}));
     github(&home, 404, json!({"message": "Not Found"}));

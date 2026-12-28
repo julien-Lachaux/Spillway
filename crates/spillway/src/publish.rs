@@ -415,7 +415,7 @@ impl Sent<'_> {
         if work.git(None, &["rev-parse", "FETCH_HEAD"])? != self.commit {
             return Err(coded(
                 "publication_moved",
-                "the branch moved since it was shown: nothing was pushed",
+                "the branch moved since it was reviewed or shown: nothing was pushed",
             ));
         }
 
