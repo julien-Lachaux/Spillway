@@ -39,7 +39,14 @@ export const starters: Starter[] = [
     label: "Claude Code",
     provider: "anthropic",
     programs: ["claude", "~/.local/bin/claude"],
-    command: ["-p", "--model", "{model}", "--permission-mode", "acceptEdits", "--allowedTools", "Bash"],
+    // Files of the workspace only, and Git's `add` and `commit`: Claude Code already allows the
+    // commands that only read (`git diff`, `git log`), and refuses what it cannot ask about.
+    command: [
+      ...["-p", "--model", "{model}", "--restricted", "--strict-mcp-config"],
+      ...["--tools", "Read,Glob,Grep,Edit,Write,Bash"],
+      ...["--allowedTools", "Bash(git add *),Bash(git commit *)"],
+      ...["--permission-mode", "acceptEdits"],
+    ],
     test: ["auth", "status"],
     // The sandbox or the container is the limit there.
     isolated: ["-p", "--model", "{model}", "--dangerously-skip-permissions"],
@@ -74,9 +81,15 @@ export const starters: Starter[] = [
   },
 ];
 
-/** The options of these tools that let the agent run commands without asking. */
-const unattended = ["--allowedTools", "--auto", "--dangerously-skip-permissions"];
-export const freedoms = (command: string[]) => command.filter((word) => unattended.includes(word));
+/** What lets the agent of these tools run any command without asking, among the words of a command. */
+const unattended = ["--auto", "--dangerously-skip-permissions", "bypassPermissions"];
+export const freedoms = (command: string[]) =>
+  command.filter(
+    (word, i) =>
+      unattended.includes(word) ||
+      // `Bash` alone, not `Bash(git add *)`; `--tools` only says what exists.
+      (/(^|[\s,=])Bash(\(\*?\))?($|[\s,])/.test(word) && !/^--tools(=|$)/.test(word) && command[i - 1] !== "--tools"),
+  );
 
 /** What an environment is asked to look for. */
 export const programs = [...new Set(starters.flatMap((s) => s.programs))];

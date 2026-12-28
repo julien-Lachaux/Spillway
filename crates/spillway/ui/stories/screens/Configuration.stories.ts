@@ -87,6 +87,10 @@ export const ProviderReview = screen("Fournisseurs, relire", "#/configuration/pr
   data: undeclared(),
   then: ["Relire"],
 });
+export const ProviderUnlimited = screen("Fournisseurs, relire un agent sans limite", "#/configuration/providers/new%2Flocal%2Fopencode-nvidia", {
+  data: undeclared(),
+  then: ["Relire"],
+});
 export const ProviderDeclared = screen("Fournisseurs, déclarés", "#/configuration/providers", { data: declared() });
 export const ProviderIsolated = screen("Fournisseurs, sandbox et clé", "#/configuration/providers/edit%2Flocal%2Fanthropic", {
   data: declared(),
