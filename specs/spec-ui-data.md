@@ -251,6 +251,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | --- | --- | --- |
 | `workspace_up` | `environment`, `project`, `branch`, `base?` | `workspace.up`; answers with the slug |
 | `workspace_down` | `environment`, `slug` | `workspace.down`, never with `force` |
+| `workspace_down_merged` | `environment`, `slug` | `workspace.down`, never with `force`, for a workspace whose work is merged. GitHub and the environment are asked at that moment, never what was shown: refused with `not_on_github`, `not_merged`, `not_all_merged` (its commit, from `workspace.changes`, is not the last one of the merged pull request) or `worktree_dirty` |
 | `workspace_open` | `environment`, `slug` | `workspace.show`, then opens its URL in the browser |
 | `worktree_remove` | `environment`, `path` | `worktree.remove`, never with `force` |
 | `route_remove` | `environment`, `address` | `route.remove` |

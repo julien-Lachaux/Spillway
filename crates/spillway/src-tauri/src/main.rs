@@ -74,6 +74,7 @@ commands! {
     save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, environment_thresholds: Option<Value>, shortcuts: Option<Value>, welcome: Option<Value>, notifications: Option<Value>, defaults: Option<Value>, ssh_agent: Option<bool>);
     workspace_up(environment: String, project: String, branch: String, base: Option<String>);
     workspace_down(environment: String, slug: String);
+    workspace_down_merged(environment: String, slug: String);
     workspace_open(environment: String, slug: String);
     worktree_remove(environment: String, path: String);
     route_remove(environment: String, address: String);

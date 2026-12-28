@@ -201,6 +201,8 @@ export interface DataClient {
   removeEnvironment(name: string): Promise<void>;
   /** `workspace.down`, never with `force`. */
   workspaceDown(environment: string, slug: string): Promise<void>;
+  /** Refused unless GitHub and the environment, asked again, say that all of its work is merged. */
+  workspaceDownMerged(environment: string, slug: string): Promise<void>;
   /** `environment.check`. */
   checkEnvironment(environment: string): Promise<void>;
   /** `environment.request-roles`; `true` when the environment has not applied it yet. */
@@ -969,6 +971,29 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     return found.slug;
   }
 
+  const branchesOnGithub = (): Record<string, OnGithub> | null => {
+    if (all.on_github !== undefined) return all.on_github;
+    const listed = environments.flatMap(({ name, workspaces }) => (workspaces ?? []).map(({ slug }) => ({ name: name!, slug })));
+    const merged = { number: 12, title: "Export the list", state: "merged", commit: "4f2c9ab0".repeat(5) } as const;
+    return Object.fromEntries(
+      listed.map(({ name, slug }) => {
+        const ahead = worktrees[name]?.find((t) => t.workspace === slug)?.ahead ?? null;
+        return [`${name}/${slug}`, { branch: ahead !== null, pull_request: slug === "demo-site-feat-export" ? merged : null }];
+      }),
+    );
+  };
+  const workspaceDown = (name: string, slug: string) =>
+    act(name, (environment) => {
+      const worktree = worktrees[name]?.find((t) => t.workspace === slug);
+      if (worktree && worktree.dirty_files !== 0) throw new CommandFailure("worktree_dirty");
+      const left = environment.workspaces?.filter((w) => w.slug !== slug);
+      if (!left || left.length === environment.workspaces!.length) throw new Error("unknown_workspace");
+      environment.workspaces = left;
+      all.projects = all.projects.map((p) => ({
+        ...p,
+        workspaces: p.workspaces.filter((w) => w.environment !== name || w.workspace.slug !== slug),
+      }));
+    });
   return {
     ...settings,
     startWorkspace: async ({ environment: name, project, branch }) => {
@@ -1137,14 +1162,12 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         if (at < 0) throw new Error("unknown_environment");
         environments.splice(at, 1);
       }),
-    workspaceDown: (name, slug) =>
-      act(name, (environment) => {
-        const worktree = worktrees[name]?.find((t) => t.workspace === slug);
-        if (worktree && worktree.dirty_files !== 0) throw new CommandFailure("worktree_dirty");
-        const left = environment.workspaces?.filter((w) => w.slug !== slug);
-        if (!left || left.length === environment.workspaces!.length) throw new Error("unknown_workspace");
-        environment.workspaces = left;
-      }),
+    workspaceDown,
+    workspaceDownMerged: async (name, slug) => {
+      if (branchesOnGithub()?.[`${name}/${slug}`]?.pull_request?.state !== "merged") throw new CommandFailure("not_merged");
+      if (worktrees[name]?.find((t) => t.workspace === slug)?.ahead) throw new CommandFailure("not_all_merged");
+      return workspaceDown(name, slug);
+    },
     checkEnvironment: (name) => act(name, () => {}),
     stopTask: (orchestrator, task) =>
       changeTask(orchestrator, task, ["waiting", "running", "review"], {
@@ -1183,17 +1206,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       task.pull_request = { number: 42, title, state: "open" };
       return 42;
     },
-    workspacesOnGithub: () =>
-      answer(() => {
-        if (all.on_github !== undefined) return all.on_github;
-        const listed = environments.flatMap(({ name, workspaces }) => (workspaces ?? []).map(({ slug }) => ({ name: name!, slug })));
-        return Object.fromEntries(
-          listed.map(({ name, slug }) => {
-            const ahead = worktrees[name]?.find((t) => t.workspace === slug)?.ahead ?? null;
-            return [`${name}/${slug}`, { branch: ahead !== null, pull_request: null }];
-          }),
-        );
-      }),
+    workspacesOnGithub: () => answer(branchesOnGithub),
     publication: (orchestrator, task) => answer(() => publications.get(`${orchestrator}/${task}`) ?? null),
     syncTask: (orchestrator, id) =>
       answer(() => {

@@ -357,10 +357,10 @@ export function linked(project: ProjectGroup, environments: EnvironmentSnapshot[
   return { ...project, clones: named(project.clones), workspaces: named(project.workspaces) };
 }
 
-/** Named environments that run workspaces but never said which repositories they hold. */
-export function unreadRepositories(environments: EnvironmentSnapshot[]): string[] {
+/** Named environments that run workspaces but never said which ones, or which repositories they hold. */
+export function unread(environments: EnvironmentSnapshot[], what: "repositories" | "workspaces"): string[] {
   return environments
-    .filter((e) => e.name !== null && hasRole(e, "dev") && !e.repositories)
+    .filter((e) => e.name !== null && hasRole(e, "dev") && !e[what])
     .map(environmentName);
 }
 

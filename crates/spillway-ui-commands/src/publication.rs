@@ -14,15 +14,18 @@ use serde_json::{json, Map, Value};
 use spillway::client::Environment;
 use spillway::environments;
 use spillway::failure::Failure;
-use spillway::github::OnGithub;
+use spillway::github::{OnGithub, PullRequestState};
 use spillway::publish::{self, Choice, Published, Step};
 use spillway::{deploy, github, release};
-use spillway_common::repository::RepositoryList;
+use spillway_common::repository::{Repository, RepositoryList};
 use spillway_common::request::Actor;
+use spillway_common::workspace::Workspace;
 use spillway_orchestrator::task::State;
 use spillway_routing::plain;
 
 use crate::app::lock;
+use crate::github_repository::linked;
+use crate::snapshots::ask;
 use crate::{App, CommandError, Fleet, Program};
 
 /// Between two looks at the open pull requests: each one is a request to GitHub, and one more to its
@@ -334,6 +337,64 @@ impl<F: Fleet> App<F> {
             }
         }
         Ok(Some(found))
+    }
+
+    /// Remove a workspace whose work is merged: `workspace.down`, never with `force`. What the view
+    /// shows may be old, so GitHub and the environment are asked again. Without a proof that
+    /// everything in the workspace is in the merged pull request, it stays.
+    pub(crate) fn workspace_down_merged(
+        &self,
+        environment: &str,
+        slug: &str,
+    ) -> Result<(), CommandError> {
+        self.usable(environment)?;
+        let of_workspace = Map::from_iter([("slug".to_string(), json!(slug))]);
+        let workspace: Workspace = ask(
+            &self.fleet,
+            environment,
+            "workspace.show",
+            of_workspace.clone(),
+            None,
+        )?;
+        let repositories: Vec<Repository> = ask(
+            &self.fleet,
+            environment,
+            "repo.list",
+            Map::new(),
+            Some("repositories"),
+        )?;
+        let repository = repositories
+            .iter()
+            .find(|r| r.project == workspace.project)
+            .ok_or_else(|| CommandError::new("unknown_repo", "the project has no clone there"))?;
+        let on_github = publish::on_github(&repository.remote)
+            .ok_or_else(|| CommandError::new("not_on_github", "only GitHub says what is merged"))?;
+        let pull_request = github::branch_on_github(&linked()?, on_github, &workspace.branch)
+            .map_err(|why| publish::github_failure("failed", why))?
+            .pull_request
+            .filter(|p| p.state == PullRequestState::Merged)
+            .ok_or_else(|| {
+                CommandError::new("not_merged", "its last pull request is not merged")
+            })?;
+        let base = repository.default_branch.as_deref().unwrap_or("main");
+        let mut args = of_workspace;
+        args.insert("base".into(), json!(base));
+        let changes = self
+            .fleet
+            .call(environment, Program::Env, "workspace.changes", args)?;
+        if changes["commit"].as_str() != Some(pull_request.commit.as_str()) {
+            return Err(CommandError::new(
+                "not_all_merged",
+                "its commit is not the one that was merged",
+            ));
+        }
+        if changes["clean"] != true {
+            return Err(CommandError::new(
+                "worktree_dirty",
+                "the worktree has uncommitted changes",
+            ));
+        }
+        self.workspace_down(environment, slug)
     }
 
     /// The pull request was closed without merge, and the operator says that the work is done.

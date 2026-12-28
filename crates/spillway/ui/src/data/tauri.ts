@@ -95,6 +95,7 @@ export function tauriClient(invoke: Invoke): DataClient {
     probeRoute: (environment, host) => call("route_probe", { environment, host }),
     removeEnvironment: (environment) => call("environment_remove", { environment }),
     workspaceDown: (environment, slug) => call("workspace_down", { environment, slug }),
+    workspaceDownMerged: (environment, slug) => call("workspace_down_merged", { environment, slug }),
     checkEnvironment: (environment) => call("check_environment", { environment }),
     stopTask: (orchestrator, task) => call("task_stop", { orchestrator, task }),
     retryTask: (orchestrator, task) => call("task_retry", { orchestrator, task }),

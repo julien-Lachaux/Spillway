@@ -97,6 +97,23 @@ describe("the workspaces of a project and of an environment", () => {
     expect(row("demo-api-feat-tokens").textContent).toContain("Périmé : lu le");
   });
 
+  it("name the environments that never answered, rather than look complete", async () => {
+    let screen = await open("#/projects/demo-site");
+    expect(screen.getByText("Ateliers inconnus, aucune donnée reçue : dev-server-3, dev-server-4.")).toBeTruthy();
+    unmountAll();
+    const environments = structuredClone(await fakeClient().listEnvironments());
+    for (const environment of environments) if (environment.workspaces) environment.workspaces = [];
+    screen = await open("#/projects/demo-site", fakeClient({ environments }));
+    expect(screen.getByText(/^Ateliers inconnus/)).toBeTruthy();
+    expect(screen.queryByText("Aucun atelier")).toBeNull();
+  });
+
+  it("say that what was left could not be looked for", async () => {
+    const client = { ...fakeClient(), listRoutes: () => Promise.reject(new Error("unreachable")) };
+    const screen = await open("#/environments/local", client);
+    expect(await screen.findByText(/^Restes sans application non vérifiés/)).toBeTruthy();
+  });
+
   it("copies a URL and says so", async () => {
     const user = userEvent.setup();
     const screen = await open("#/projects/demo-site");

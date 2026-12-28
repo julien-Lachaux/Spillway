@@ -45,7 +45,8 @@ sa version.
 - Une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
   « Annuler » ou Échap revient en arrière.
 - Les ateliers n'ont pas de section à eux : la page d'un projet liste les siens, celle d'un environnement ceux
-  qu'il porte. Une tâche crée son atelier.
+  qu'il porte. Une tâche crée son atelier. « Supprimer les ateliers fusionnés » supprime ceux dont la pull
+  request est fusionnée et qui ne contiennent rien d'autre.
 - Un écran sur un environnement qui ne répond pas, ou qui parle un autre contrat, le dit au-dessus de son
   contenu, avec ce qu'il faut faire.
 - Ce qui vous attend a la couleur de ce qui vous est demandé, sur l'aperçu et dans les notifications : rouge
@@ -88,9 +89,6 @@ sa version.
   prend à la fois ; « Seuils d'alerte » peut donner à un environnement ses propres seuils. « Affichage »
   règle le zoom de toute la fenêtre, de 80 à 200 %, et sa couleur principale parmi sept ; les deux sont gardés
   au prochain démarrage. Un état que l'on confondrait avec la couleur choisie change la sienne ; le logo reste rose.
-- Le nom d'une branche ouvre sa page sur GitHub, sur la page d'un atelier, sur celle d'une tâche et dans
-  « Restes sans application ». Là où le nom ouvre l'atelier, « GitHub » est à côté. Une branche que GitHub
-  n'a pas le dit, et celle d'une autre forge reste un texte.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
   une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
 - « Documentation » contient le guide et le glossaire, en anglais et en français : ils font partie de
@@ -367,4 +365,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 5c2fc70baed65a1fd7604588de07a02164b3ec50 -->
+<!-- translates: 2813402574c557030bcb98e81b5c6ceddd70e90c -->
