@@ -131,7 +131,7 @@ impl Provided {
 
     /// What the program reads on its standard input.
     pub fn input(&self, work: &Work<'_>) -> Result<String, String> {
-        input(&self.provider.command, work.instructions, work.brief)
+        input(&self.contained.command, work.instructions, work.brief)
     }
 }
 
