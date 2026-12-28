@@ -38,7 +38,7 @@ La connexion graphique le déverrouille. Dans une session ouverte autrement, par
 de passe, ou avec un nouveau si ce compte n'a jamais eu de trousseau :
 
 ```bash
-read -rsp 'Password: ' p; echo
+IFS= read -rsp 'Password: ' p; echo
 printf '%s' "$p" | gnome-keyring-daemon --replace --unlock --components=secrets; unset p
 ```
 
@@ -94,4 +94,4 @@ La page d'un projet dit quand sa définition manque ou garde des points à déci
 
 Créez un [atelier](workspaces.md) par branche ou par ticket. Un seul agent travaille dans un atelier à
 la fois. Pour confier un travail à un agent, créez une [tâche](tasks.md).
-<!-- translates: e8d2f6cea9adf5c1a78c6aed679f922987ba3f12 -->
+<!-- translates: 73ff0d0ddb797eca366dcca0846434e8c8c7dcd2 -->

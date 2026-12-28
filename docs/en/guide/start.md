@@ -38,7 +38,7 @@ stays locked. With GNOME Keyring, unlock it there with its password, or with a n
 never had a keychain:
 
 ```bash
-read -rsp 'Password: ' p; echo
+IFS= read -rsp 'Password: ' p; echo
 printf '%s' "$p" | gnome-keyring-daemon --replace --unlock --components=secrets; unset p
 ```
 

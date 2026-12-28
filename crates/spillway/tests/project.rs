@@ -519,6 +519,24 @@ fn a_project_is_adopted_cloned_and_started() {
     assert_eq!(mode & 0o777, 0o700);
 }
 
+#[test]
+fn a_refusal_of_the_adoption_is_told_and_nothing_is_pushed() {
+    let home = Home::linked();
+    home.program(
+        "spillway-project",
+        &format!(
+            "if [ \"$1\" = --version ]; then echo 'spillway-project {VERSION}'; exit; fi\n\
+             echo 'Fetching.' >&2\n\
+             echo '{{\"ok\":false,\"contract\":1,\"error\":{{\"code\":\"path_conflict\",\
+             \"message\":\"taken.\",\"details\":{{\"problems\":[{{\"code\":\"path_conflict\",\
+             \"path\":\"a/b\",\"message\":\"taken.\",\"fix\":\"Move it.\"}}]}}}}}}'; exit 1"
+        ),
+    );
+    let o = home.run(&DEPLOY);
+    fails(&o, "spillway-project init failed: a/b: taken. Move it.");
+    assert!(!home.read("git.args").contains(" push "));
+}
+
 /// The real `git`, except where it would reach GitHub: what is pushed is told in `pushed`.
 fn real_git(home: &Home) {
     home.program(

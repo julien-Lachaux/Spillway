@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
 import type { EnvironmentStatus } from "../src/data/types";
+import { helpForError } from "../src/documentation/topics";
 import { CommandFailure, environmentReason, explain, workspaceReason } from "../src/failure";
 import { failureText } from "../src/strings";
 import { axeViolations } from "./axe";
@@ -21,6 +22,17 @@ describe("why something failed", () => {
     const codes = [...listed.slice(0, listed.indexOf("\n}")).matchAll(/=> "([a-z_]+)"/g)].map((m) => m[1]!);
     expect(codes.length).toBeGreaterThan(30);
     expect(codes.filter((code) => !(code in failureText))).toEqual([]);
+  });
+
+  it("says what refused the adoption, by the name of the file when there is one", () => {
+    const said = (code: string, subject: string | null) => explain(new CommandFailure(code, "", subject)).text;
+    expect(said("binary_checksum_mismatch", "/c/spillway-project")).toMatch(/^Le fichier \/c\/spillway-project .*supprimez-le/);
+    expect(said("binary_checksum_mismatch", null)).toMatch(/téléchargé .* supprimé sans être lancé/);
+    expect(said("path_conflict", "a, b")).toContain(" : a, b. ");
+    expect(said("submodule_present", "tools/spillway")).toContain("(tools/spillway)");
+    expect(said("io_error", null)).toContain("lire ou écrire un fichier");
+    for (const code of ["binary_checksum_mismatch", "path_conflict", "submodule_present", "io_error", "release_signature"])
+      expect(helpForError(code)?.page).toBe("guide/troubleshooting");
   });
 
   it("keeps the words of the core apart, whatever the code", () => {

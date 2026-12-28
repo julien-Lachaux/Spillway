@@ -240,7 +240,8 @@ impl Report {
 pub fn print_failure(problem: &Problem, json: bool) -> u8 {
     if json {
         out(&json!({"ok": false, "contract": CONTRACT, "error": {
-            "code": problem.code, "message": problem.message, "details": {},
+            "code": problem.code, "message": problem.message,
+            "details": {"problems": [problem.to_json()]},
         }})
         .to_string());
     } else {
