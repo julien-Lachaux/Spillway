@@ -239,14 +239,15 @@ et `up` le remplit pour chaque workspace :
 path = ".env"                     # ignored by Git
 
 [workspace.env_file.variables]    # the names your tools read
-STACK_NAME = "{name}"
+TEST_STACK = "{slug}-test"
 TEST_DB_PORT = "{port:test-db}"
 TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
 ```
 
 | Dans une valeur | Devient |
 | --- | --- |
-| `{slug}`, `{name}` | le slug, et `ws-<slug>` : ce qui est nommé ainsi est supprimé par `down` |
+| `{slug}` | le slug, pour le nom de ce qui est lancé ensuite |
+| `{name}` | `ws-<slug>`, pour les conteneurs, volumes et réseaux de l'application : `up` les contrôle et `down` les supprime |
 | `{host}`, `{url}` | l'adresse du workspace, vide sans application |
 | `{port:<étiquette>}` | un port libre entre 20000 et 29999 ; la même étiquette donne le même port |
 
@@ -255,8 +256,11 @@ TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
   l'emporte dans la plupart des outils.
 - Un workspace garde ses ports jusqu'au `down` ; aucun autre workspace de l'environnement ne les reçoit. Spillway ne les
   réserve pas face aux autres programmes : il vérifie seulement que rien n'y écoute quand il les choisit. 20 étiquettes au plus.
-- **Les conteneurs du workspace ne publient toujours aucun port** : `up` le refuse. Ces ports servent à ce qui est lancé
-  ensuite dans le worktree. Faites-le écouter sur `127.0.0.1` seulement.
+- **Les conteneurs du workspace ne publient toujours aucun port.** Ces ports servent à ce qui est lancé ensuite dans le
+  worktree. Faites-le écouter sur `127.0.0.1` seulement.
+- **Ne nommez pas d'après `{name}` un conteneur qui publie un port** : le prochain `up` le prendrait pour un conteneur du
+  workspace, le refuserait (`posture_violation`) et l'arrêterait. Utilisez par exemple `{slug}-test`. `down` ne supprime pas un
+  tel conteneur, ni ses volumes et réseaux : qui les a lancés, personne ou agent, les supprime avant `down`.
 - Git doit ignorer le fichier, et son dossier doit exister dans le dépôt. Un lien est refusé.
 - Ne nommez pas le fichier dans `up`, `down` ou `reads` : leur approbation couvre le contenu des fichiers, et celui-ci diffère
   dans chaque workspace. Les variables ne sont pas non plus données à ces commandes comme variables d'environnement ; un outil
@@ -1031,4 +1035,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: 0800cab0b63ed92410eb0b9b3084a872877eddbe -->
+<!-- translates: 07deabb03c379adc198cc615fc5e1ba8936de599 -->

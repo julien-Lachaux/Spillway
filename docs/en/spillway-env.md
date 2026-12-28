@@ -260,14 +260,15 @@ read, and `up` fills it in for each workspace:
 path = ".env"                     # ignored by Git
 
 [workspace.env_file.variables]    # the names your tools read
-STACK_NAME = "{name}"
+TEST_STACK = "{slug}-test"
 TEST_DB_PORT = "{port:test-db}"
 TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
 ```
 
 | In a value | Becomes |
 | --- | --- |
-| `{slug}`, `{name}` | the slug, and `ws-<slug>`: what is named after it is removed by `down` |
+| `{slug}` | the slug, for the name of what is started afterwards |
+| `{name}` | `ws-<slug>`, for the containers, volumes and networks of the application: `up` checks them and `down` removes them |
 | `{host}`, `{url}` | the address of the workspace, empty without an application |
 | `{port:<label>}` | a free port between 20000 and 29999; the same label gives the same port |
 
@@ -277,8 +278,12 @@ TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
 - A workspace keeps its ports until `down`; no other workspace of the environment gets them. Spillway
   does not reserve them against other programs: it only checks that nothing listens there when it
   chooses them. At most 20 labels.
-- **The containers of the workspace still publish no port**: `up` refuses it. These ports are for what
-  is started afterwards in the worktree. Make it listen on `127.0.0.1` only.
+- **The containers of the workspace still publish no port.** These ports are for what is started
+  afterwards in the worktree. Make it listen on `127.0.0.1` only.
+- **Do not name a container that publishes a port after `{name}`**: the next `up` would take it for one
+  of the workspace's, refuse it (`posture_violation`) and stop it. Use `{slug}-test`, for example.
+  `down` does not remove such a container, nor its volumes and networks: whoever started them, person
+  or agent, removes them before `down`.
 - Git must ignore the file, and its folder must exist in the repository. A link is refused.
 - Do not name the file in `up`, `down` or `reads`: their approval covers the content of the files, and
   this one differs in each workspace. The variables are not given to these commands as environment

@@ -4054,6 +4054,43 @@ fn two_workspaces_of_a_project_share_no_name_and_no_port() {
     assert_eq!(m.variables("demo-feat")["DB_PORT"], one["DB_PORT"]);
 }
 
+/// What the documentation says of the containers that take a reserved port.
+#[test]
+fn a_container_that_publishes_a_port_is_left_alone_only_without_the_workspaces_name() {
+    let m = Machine::with_env_file(&format!("{DEFINITION}{ENV_FILE}"), ".env\n");
+    data(&m.up("feat"));
+    let port = m.variables("demo-feat")["TEST_DB_PORT"].clone();
+    let database = Container { name: "db", ..WEB };
+    let published =
+        format!(r#""PortBindings":{{"5432/tcp":[{{"HostIp":"127.0.0.1","HostPort":"{port}"}}]}}"#);
+    let lines = m
+        .start("demo-feat", &database)
+        .replace(r#""PortBindings":{}"#, &published);
+    assert!(lines.contains(&published));
+    let run = |lines: &str| {
+        let done = Command::new("/bin/sh").args(["-c", lines]).status();
+        assert!(done.unwrap().success());
+    };
+
+    // Started by hand, as `{slug}-test`: neither refused by the next `up` nor removed by `down`.
+    run(&lines.replace("ws-demo-feat-db", "demo-feat-test"));
+    data(&m.up("feat"));
+    data(&m.rpc("workspace.down", json!({"slug": "demo-feat"})));
+    let id = id_of("ws-demo-feat-db");
+    let container = m.path(&format!("engine/containers/{id}"));
+    assert!(container.is_file());
+
+    // With the name of the workspace, it is one of its containers.
+    data(&m.up("feat"));
+    run(&lines);
+    let e = failure(&m.up("feat"), "posture_violation");
+    assert!(
+        e["message"].as_str().unwrap().contains("published ports"),
+        "{e}"
+    );
+    assert!(m.read("engine/log").contains(&format!("stop {id}")));
+}
+
 #[test]
 fn a_workspace_without_an_application_has_its_environment_file_too() {
     let head = DEFINITION.split("[workspace]").next().unwrap();
