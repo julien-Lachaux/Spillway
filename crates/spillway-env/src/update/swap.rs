@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 
 use semver::Version;
 use serde_json::Value;
+use spillway_common::release::LICENCES;
 
+use crate::install::write_licences;
 use crate::machine::Machine;
 use crate::process;
 
@@ -156,6 +158,12 @@ pub async fn install(
     }
     for name in names {
         let _ = fs::remove_file(new(name));
+    }
+    // The binaries are in place and answer: a text that cannot be written does not undo them.
+    if let (Ok(()), Ok(text)) = (&result, fs::read(work.join(LICENCES))) {
+        if let Err(e) = write_licences(folder, &text) {
+            crate::log(&e.message);
+        }
     }
     result
 }

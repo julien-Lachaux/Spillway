@@ -10,9 +10,10 @@ use std::process::{Command, Stdio};
 use semver::Version;
 use sha2::{Digest, Sha256};
 use spillway_common::release::{
-    checksums, stable_versions, ReleaseKey, DOWNLOADS, KEY_FILE, MAX_KEY, RELEASES,
+    checksums, stable_versions, ReleaseKey, DOWNLOADS, KEY_FILE, LICENCES, MAX_KEY, RELEASES,
 };
 
+use crate::install::MAX_LICENCES;
 use crate::machine::{read_bounded, Machine, SEARCH_PATH};
 
 const MAX_TEXT: u64 = 8 << 20;
@@ -101,7 +102,8 @@ fn sha256(file: &Path) -> io::Result<String> {
         .collect())
 }
 
-/// Download the `names` of `version` into `work`, verified. Nothing is run or installed.
+/// Download the `names` of `version` and its third-party licences into `work`, verified. Nothing is
+/// run or installed.
 pub fn download(
     machine: &Machine,
     version: &Version,
@@ -126,12 +128,17 @@ pub fn download(
     )?;
     key.verify(&sums, &signature, &version.to_string())?;
     let sums = checksums(&sums).ok_or("the checksum file of the release is not valid")?;
-    for name in names {
+    // The release scripts refuse a release without them (scripts/release/assets.sh).
+    let licences = sums
+        .contains_key(LICENCES)
+        .then_some((LICENCES, MAX_LICENCES));
+    let binaries = names.iter().map(|name| (*name, MAX_BINARY));
+    for (name, max) in binaries.chain(licences) {
         let expected = sums
-            .get(*name)
+            .get(name)
             .ok_or_else(|| format!("the release has no checksum for {name}"))?;
         let file = work.join(name);
-        fetch(machine, &format!("{base}/{name}"), &file, MAX_BINARY)?;
+        fetch(machine, &format!("{base}/{name}"), &file, max)?;
         let actual = sha256(&file).map_err(|e| e.to_string())?;
         if actual != *expected {
             return Err(format!("the checksum of {name} is wrong"));

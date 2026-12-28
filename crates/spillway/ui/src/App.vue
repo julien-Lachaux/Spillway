@@ -432,7 +432,9 @@ async function refresh(asked = false): Promise<void> {
     const found = await live();
     if (mine !== readings) return;
     const focused = document.activeElement;
+    askedOfGithub = asked;
     await reread(() => put(found), asked);
+    askedOfGithub = false;
     refreshSaid.value = asked ? text.refreshed : "";
     // What had the focus may be gone with what is no longer there.
     if (focused && !focused.isConnected) heading.value?.focus();
@@ -493,7 +495,9 @@ provide(
   waitingKey,
   computed(() => waitingOf(environments.value ?? [])),
 );
-const onGithub = useLoad(() => props.client.workspacesOnGithub());
+/** The operator wants what GitHub says now. */
+let askedOfGithub = false;
+const onGithub = useLoad(() => props.client.workspacesOnGithub(askedOfGithub));
 provide(
   githubKey,
   computed(() => ({ environments: environments.value ?? [], workspaces: onGithub.value ?? null })),

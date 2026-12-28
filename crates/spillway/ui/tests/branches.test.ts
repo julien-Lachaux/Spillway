@@ -1,5 +1,6 @@
 import { within } from "@testing-library/dom";
-import { afterEach, describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient, type FakeData } from "../src/data/client";
 import { branchPage, onGithub } from "../src/github";
@@ -64,6 +65,14 @@ describe("the page of a branch on GitHub", () => {
     const link = await screen.findByRole("link", { name: /^fix\/login :\s*GitHub/ });
     expect(link.getAttribute("href")).toBe("https://github.com/acme/demo-site/tree/fix/login");
     expect(screen.queryByRole("link", { name: /^feat\/export :\s*GitHub/ })).toBeNull();
+  });
+
+  it("asks GitHub again when the operator asks for a reading", async () => {
+    const client = fakeClient();
+    const read = vi.spyOn(client, "workspacesOnGithub");
+    const screen = mount(client, PAGE);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Actualiser" }));
+    await expect.poll(() => read.mock.calls.at(-1)).toEqual([true]);
   });
 
   it("opens from a task once its branch is sent", async () => {

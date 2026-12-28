@@ -269,6 +269,8 @@ lui faut les programmes cités ci-dessus et la webview du système :
 - Windows : le runtime WebView2, inclus dans Windows 11 et dans Windows 10 à jour.
 - Linux : WebKitGTK 4.1, dans le paquet `webkit2gtk4.1` sous Fedora et `libwebkit2gtk-4.1-0` sous Debian ou Ubuntu.
 
+Les licences des logiciels qu'elle contient sont dans `THIRD-PARTY-LICENSES.txt`, dans la même release.
+
 Comparez le fichier à `checksums.txt`, que couvre sa [signature minisign](releases.md), avec
 [minisign](https://jedisct1.github.io/minisign/) 2 ou plus récent et les trois fichiers dans un même dossier. Sous
 Linux, avec le nom de votre fichier :
@@ -360,4 +362,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: c4558b191152f9cf2cadec11cffca4b08f8d0216 -->
+<!-- translates: 32e37e0170bf6e985fd31f50555f4dff77245114 -->

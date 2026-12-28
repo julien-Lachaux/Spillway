@@ -20,7 +20,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::environment::{Kind, Role};
-use spillway_common::release::{asset_name, checksums, Curl, Http, DOWNLOADS, KEY_FILE};
+use spillway_common::release::{asset_name, checksums, Curl, Http, DOWNLOADS, KEY_FILE, LICENCES};
 use spillway_engine::clean_text;
 
 use crate::local;
@@ -43,6 +43,7 @@ const OWNER_ONLY: u32 = 0o600;
 /// Largest release binary accepted.
 const MAX_BINARY: u64 = 512 * 1024 * 1024;
 const MAX_TEXT: u64 = 1024 * 1024;
+pub const MAX_LICENCES: u64 = 8 * 1024 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Options {
@@ -417,6 +418,47 @@ fn download(
     out.out.sync_all().map_err(|e| cannot("write", file, e))
 }
 
+/// Where the third-party licences go for binaries in `dir`: `share/doc/spillway`, beside `bin`.
+fn licences_file(dir: &Path) -> PathBuf {
+    dir.with_file_name("share")
+        .join("doc/spillway")
+        .join(LICENCES)
+}
+
+/// Write the third-party licences of the binaries in `dir`, readable by every account.
+pub fn write_licences(dir: &Path, text: &[u8]) -> Result<(), ContractError> {
+    let file = licences_file(dir);
+    fs::create_dir_all(file.parent().expect("a file in a folder"))
+        .and_then(|()| write_atomically(&file, text, 0o644))
+        .map_err(|e| cannot("write", &file, e))
+}
+
+/// The third-party licences of a release, unless `dir` already has them.
+fn new_licences(
+    http: &dyn Http,
+    base: &str,
+    dir: &Path,
+    sha256: &str,
+) -> Result<Option<Vec<u8>>, ContractError> {
+    if file_sha256(&licences_file(dir)).is_ok_and(|present| present == sha256) {
+        return Ok(None);
+    }
+    let mut text = hashed(Vec::new(), MAX_LICENCES);
+    http.get(&format!("{base}/{LICENCES}"), &mut text)
+        .map_err(|e| {
+            runtime(format!(
+                "cannot download {LICENCES}: {}",
+                clean_text(&e.to_string(), 300)
+            ))
+        })?;
+    if hex(text.hasher) != sha256 {
+        return Err(runtime(format!(
+            "checksum mismatch for {LICENCES}: nothing was installed, report it"
+        )));
+    }
+    Ok(Some(text.out))
+}
+
 fn owner_only() -> OpenOptions {
     let mut options = OpenOptions::new();
     options.write(true);
@@ -723,6 +765,11 @@ fn install(machine: &Machine, options: &Options, http: &dyn Http) -> Result<Repo
         }
     }
 
+    // The release scripts refuse a release without them (scripts/release/assets.sh).
+    let licences = match sums.get(LICENCES) {
+        Some(sha256) => new_licences(http, &base, dir, sha256)?,
+        None => None,
+    };
     let fetched = wanted.iter().try_for_each(|(name, asset, sha256, _)| {
         let file = staged(dir, name);
         download(http, &format!("{base}/{asset}"), &file, name, sha256)?;
@@ -750,6 +797,9 @@ fn install(machine: &Machine, options: &Options, http: &dyn Http) -> Result<Repo
         let _ = fs::remove_file(staged(dir, name));
     }
     written?;
+    if let Some(text) = &licences {
+        write_licences(dir, text)?;
+    }
     let declared = declare(machine, &settings, &roles, *system)?;
 
     Ok(Report {

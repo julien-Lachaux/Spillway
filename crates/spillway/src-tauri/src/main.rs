@@ -83,7 +83,7 @@ commands! {
     task_retry(orchestrator: String, task: String);
     task_approve(orchestrator: String, task: String, repository: Option<String>, passphrase: Option<String>);
     task_review(orchestrator: String, task: String);
-    workspaces_on_github();
+    workspaces_on_github(fresh: Option<bool>);
     task_publication_recap(orchestrator: String, task: String);
     task_publish(orchestrator: String, task: String, title: String, commit: String);
     task_publication(orchestrator: String, task: String);

@@ -12,7 +12,9 @@ for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
   native+=("${windows[@]/%/-$target.exe}" "spillway-desktop-$target.exe")
 done
 native+=(spillway-desktop spillway-desktop-aarch64-unknown-linux-gnu)
-assets=("${binaries[@]}" "${native[@]}")
+# The licences of the dependencies (licences.ts), written by the `dependency-audit` job.
+licences=THIRD-PARTY-LICENSES.txt
+assets=("${binaries[@]}" "${native[@]}" "$licences")
 
 # check_draft <tag> [signed]: download the draft release of the tag into the current folder and
 # check it: exactly the files of a release, which match checksums.txt. With `signed`, the signature

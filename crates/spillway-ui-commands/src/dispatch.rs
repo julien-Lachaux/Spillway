@@ -207,6 +207,12 @@ struct ApproveTask {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Fresh {
+    fresh: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Publish {
     orchestrator: String,
     task: String,
@@ -553,7 +559,6 @@ impl<F: Fleet> App<F> {
             | "deployments"
             | "rules"
             | "approvals"
-            | "workspaces_on_github"
             | "latest_release"
             | "groups"
             | "briefs" => {
@@ -583,7 +588,6 @@ impl<F: Fleet> App<F> {
                     "rules" => result(self.rules()),
                     "latest_release" => result(self.latest_release()),
                     "approvals" => result(self.approvals()),
-                    "workspaces_on_github" => result(self.workspaces_on_github()),
                     "groups" => result(self.groups()),
                     "briefs" => result(self.briefs()),
                     _ => result(self.configuration()),
@@ -833,6 +837,10 @@ impl<F: Fleet> App<F> {
                     "containers" => result(self.containers(&a.environment, &a.slug)),
                     _ => result(self.logs(&a.environment, &a.slug)),
                 }
+            }
+            "workspaces_on_github" => {
+                let a: Fresh = arguments(args)?;
+                result(self.workspaces_on_github(a.fresh.unwrap_or(false)))
             }
             "task_publish" => {
                 let a: Publish = arguments(args)?;
