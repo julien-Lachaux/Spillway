@@ -288,8 +288,10 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `defaults?`, `notifications?`, `ssh_agent?` | client settings; what is not given is kept |
 | `mark_read` | `ids`, `read?` (true when absent; false takes the marks off) | the database |
 
-The shell answers two commands itself (`SHELL_COMMANDS`): `desktop` gives `{tray, paused}` (whether
-the desktop shows icons, whether alerts are paused), and `notification_test` shows a fixed alert.
+The shell answers three commands itself (`SHELL_COMMANDS`): `desktop` gives `{tray, paused}` (whether
+the desktop shows icons, whether alerts are paused), `notification_test` shows a fixed alert, and
+`quit` (`stop`) ends the application. With `stop`, it first ends its orchestrator, then the sessions
+at work on the workstation (`agent.stop`); one that cannot be stopped keeps the application open.
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a
 long press. The actor is `operator`.
@@ -498,6 +500,10 @@ itself is used.
   never out of reach. On Linux, that is asked to `org.kde.StatusNotifierWatcher` (500 ms at most):
   GNOME has none without an extension. The two switches are then disabled, with the reason. If the
   area goes while the window is hidden, the window comes back at the next watch.
+- **Quitting** (the window or the icon's menu) while a task's agent has a session on the workstation
+  (`agent.show`) shows the window and sends it the event `quitting` with the titles of these tasks: the
+  view asks whether to let them finish or to stop them. Nothing is asked for an agent on another
+  environment, for an orchestrator started elsewhere, for tests alone, or when the tasks cannot be read.
 - **On Linux**, every alert goes through one D-Bus connection, kept for the life of the application:
   GNOME takes away the alerts of a connection that closes. The icon is built once, then hidden and
   shown: the library refuses a second one of the same name.

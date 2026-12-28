@@ -123,12 +123,15 @@
     "allow-provider-remove",
     "allow-desktop",
     "allow-notification-test",
+    "allow-quit",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
     "core:window:allow-is-maximized",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
-    "core:webview:allow-set-webview-zoom"
+    "core:webview:allow-set-webview-zoom",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
   ]
 }

@@ -127,6 +127,9 @@ it. The application reads the environments every 2 minutes for that, window clos
 - Closing the window leaves the application in the background while the icon is shown. Without the
   icon, closing quits. **GNOME shows no icon without an extension** (such as AppIndicator); on Linux
   the icon also needs `libayatana-appindicator3`.
+- Quitting while an agent works on this workstation asks first: let it finish (the application stays open), or
+  stop it and quit. The same from the menu of the icon. If it cannot be stopped, the window says why and still
+  lets you quit. Nothing asks when the session of the computer ends.
 - Launching the application again brings back the window of the one that runs.
 - On Windows, the application writes its display name in the registry of the current account, without
   which the system drops its alerts. There is no uninstaller: after deleting the application, remove

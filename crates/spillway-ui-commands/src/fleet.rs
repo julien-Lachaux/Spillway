@@ -127,6 +127,7 @@ impl Fleet for SshFleet {
                     // A local update downloads the binaries: it must not be cut short.
                     "workspace.up"
                         | "workspace.down"
+                        | "agent.stop"
                         | "group.sync"
                         | "environment.request-update"
                         | "environment.request-roles"

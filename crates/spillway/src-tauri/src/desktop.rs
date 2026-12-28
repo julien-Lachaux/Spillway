@@ -13,7 +13,7 @@ use dbus::blocking::Connection;
 use spillway_ui_commands::{App, Watched};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Emitter, Manager, Wry};
 
 /// The application for the system: also `identifier` in `tauri.conf.json`.
 #[cfg(any(windows, target_os = "linux"))]
@@ -108,6 +108,22 @@ impl Desktop {
         self.wants(|on| on.tray && on.background) && self.shown() && shows_icons()
     }
 
+    /// Quit. When agents would go on alone, the view asks first what becomes of them.
+    pub fn leave(&self, app: &AppHandle) {
+        let (app, core) = (app.clone(), self.core.clone());
+        // The environment is asked: off the thread of the interface.
+        thread::spawn(move || {
+            let tasks = core.map(|core| core.left_alone()).unwrap_or_default();
+            if tasks.is_empty() {
+                return app.exit(0);
+            }
+            open(&app);
+            if app.emit_to("main", "quitting", tasks).is_err() {
+                app.exit(0);
+            }
+        });
+    }
+
     fn wants(&self, choice: impl Fn(&spillway_ui_commands::Notifications) -> bool) -> bool {
         let settings = self.core.as_ref().and_then(|c| c.notifications().ok());
         settings.is_some_and(|on| choice(&on))
@@ -176,7 +192,7 @@ impl Desktop {
             .on_menu_event(move |app, event| match event.id().as_ref() {
                 "open" => open(app),
                 "pause" => this.pause(),
-                "quit" => app.exit(0),
+                "quit" => this.leave(app),
                 _ => {}
             })
             .on_tray_icon_event(|tray, event| {

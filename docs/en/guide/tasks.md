@@ -24,7 +24,9 @@ even for a trusted repository: use the Sandbox or the Conteneur mode.
 
 The orchestrator of this computer runs as long as Spillway is open, its window reduced included. It stops
 when you quit Spillway, or with **Arrêter** in **Orchestrateur**, and it is not started again by itself.
-The agents at work then end their session, and their work is taken up at the next start. One that you
+If an agent works on this computer when you quit, Spillway asks whether to let it finish or to stop it: its
+task then goes on at the next start, with a new attempt. With **Arrêter**, the agents at work end their
+session, and their work is taken up at the next start. An orchestrator that you
 started in a terminal or as a service is shown too, and is stopped where you started it.
 
 **Stay there while tasks run.** Until approvals belong to an account that agents cannot use, an agent

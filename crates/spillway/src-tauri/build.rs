@@ -119,6 +119,7 @@ const COMMANDS: &[&str] = &[
     "provider_remove",
     "desktop",
     "notification_test",
+    "quit",
 ];
 
 fn main() {

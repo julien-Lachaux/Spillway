@@ -137,8 +137,8 @@ pub const COMMANDS: [&str; 116] = [
     "provider_remove",
 ];
 
-/// The commands the shell answers itself: they are about the desktop it runs on.
-pub const SHELL_COMMANDS: [&str; 2] = ["desktop", "notification_test"];
+/// The commands the shell answers itself: they are about the application itself and its desktop.
+pub const SHELL_COMMANDS: [&str; 3] = ["desktop", "notification_test", "quit"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

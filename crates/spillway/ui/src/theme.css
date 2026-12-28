@@ -3960,11 +3960,11 @@ main > .actions {
   margin-bottom: 12px;
 }
 
-.form + .readiness {
+.readiness.below {
   margin-top: 12px;
 }
 
-.stepper .step-action {
+.readiness .step-action {
   display: block;
   margin-top: 6px;
 }

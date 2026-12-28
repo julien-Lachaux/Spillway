@@ -165,6 +165,8 @@ export interface DataClient {
   desktop(): Promise<Desktop>;
   /** Shows an alert of the system, whatever the settings. */
   testNotification(): Promise<void>;
+  /** Quits the application. `stop`: its orchestrator and the agents at work here first; when one cannot be, it stays. */
+  quit(stop: boolean): Promise<void>;
   // Actions. Each answers once done and fails with the code of the refusal. None is possible on
   // an environment that cannot be reached.
   /** `workspace.up`: a new workspace, or one started again. Answers with its slug. */
@@ -1693,6 +1695,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     configuration: () => answer(() => configuration),
     desktop: () => answer(() => ({ tray: true, paused: false })),
     testNotification: () => answer(() => undefined),
+    quit: () => answer(() => undefined),
     saveConfiguration: (change) => answer(() => (configuration = { ...configuration, ...change })),
     listEnvironments: () => answer(() => environments),
     attention: () =>
