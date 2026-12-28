@@ -33,8 +33,7 @@ The bindings of the package:
 
 MIT License
 
-The package declares this licence. It holds neither its text nor the name of a copyright holder:
-see the authors of https://github.com/wravery/webview2-rs.
+Copyright (c) 2021 Bill Avery
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
