@@ -1,6 +1,6 @@
 import type { Meta } from "@storybook/vue3-vite";
 
-import { withOrchestrator } from "./scenarios";
+import { only, withOrchestrator } from "./scenarios";
 import { parameters, screen } from "./screen";
 
 const meta: Meta = { id: "screens-projects", title: "Écrans/Projets", tags: ["!autodocs"], parameters };
@@ -16,3 +16,5 @@ export const Reviews = screen("Revues exigées", "#/projects/demo-site", { then:
 export const Settings = screen("Réglages du dépôt, étape guidée", "#/projects/demo-site", { then: ["Terminer les réglages"] });
 export const Commands = screen("Commandes à approuver", "#/approvals");
 export const New = screen("Créer un projet", "#/new-project");
+/** The workstation alone runs the tests itself. */
+export const WithoutRunner = screen("Projet sur un poste sans runner", "#/projects/demo-api", { data: { ...only(["local"]), orchestrators: [] } });
