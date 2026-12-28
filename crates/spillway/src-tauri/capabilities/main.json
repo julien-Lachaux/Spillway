@@ -11,6 +11,7 @@
     "allow-projects",
     "allow-orchestrators",
     "allow-tasks",
+    "allow-local-now",
     "allow-activity",
     "allow-journal",
     "allow-configuration",

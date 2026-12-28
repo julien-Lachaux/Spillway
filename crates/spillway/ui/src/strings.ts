@@ -118,7 +118,16 @@ export const waitingReason: Record<NonNullable<Task["waiting_reason"]>, string> 
 };
 
 export const testResult = (value: string | null): string =>
-  value === null ? "—" : ({ passed: "Réussis", failed: "En échec" }[value] ?? value);
+  value === null ? "—" : ({ passed: "Réussis", green: "Réussis", failed: "En échec", red: "En échec" }[value] ?? value);
+
+/** The steps the orchestrator writes in the progress of a task. */
+export const taskStep: Record<string, string> = {
+  prepare: "Préparation",
+  work: "Travail de l'agent",
+  tests: "Tests",
+  review: "Revue",
+  publish: "Publication",
+};
 
 export const reviewState = (value: string): string =>
   ({ pending: "En attente", accepted: "Acceptée", changes: "Changements demandés", rejected: "Refusée" })[
