@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use spillway_common::envelope::VersionInfo;
 use spillway_routing::plain;
 
+use crate::askpass;
 use crate::client::{self, Problem};
 use crate::environments::{self, Entry, Named};
 use crate::failure::{coded, failed, usage, Failure};
@@ -31,7 +32,7 @@ pub struct Offered {
 
 /// The fingerprint of the one key of a known hosts file.
 fn fingerprint(file: &Path) -> Option<String> {
-    let mut command = Command::new("ssh-keygen");
+    let mut command = Command::new(askpass::openssh("ssh-keygen"));
     programs::quiet(&mut command);
     let output = command.arg("-l").arg("-f").arg(file).output().ok()?;
     let text = String::from_utf8(output.stdout).ok()?;
@@ -58,7 +59,7 @@ fn resolved_in(text: &str) -> Option<Resolved> {
 
 /// Ask `ssh` itself, without connecting.
 fn resolve(address: &str) -> Result<Resolved, Failure> {
-    let mut command = Command::new("ssh");
+    let mut command = Command::new(transport::ssh_program());
     programs::quiet(&mut command);
     let output = command
         .args(["-G", "--", address])

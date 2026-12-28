@@ -106,7 +106,7 @@ pub fn run(
     key: &str,
     request: &str,
 ) -> Result<Ended, Refused> {
-    usable(Path::new("ssh")).map_err(Refused::Key)?;
+    usable(Path::new(ssh.get_program())).map_err(Refused::Key)?;
     let unreachable = |why: String| Refused::Problem(Problem::Unreachable(why.into()));
     let channel =
         Channel::open().map_err(|e| unreachable(format!("cannot prepare the passphrase: {e}")))?;

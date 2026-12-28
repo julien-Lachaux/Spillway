@@ -237,8 +237,8 @@ Sur un environnement distant, cela utilise la clé de votre
 
 **Donnez une phrase secrète à cette clé, et ne la mettez jamais sur un environnement.** Sous Windows,
 l'application ne peut demander la phrase secrète qu'avec l'OpenSSH du système, 8.4 ou plus récent (`ssh -V`
-répond `OpenSSH_for_Windows`) : s'il est plus ancien, ou si le `ssh` de Git passe avant dans le `PATH`,
-mettez-le à jour ou changez l'ordre, ou utilisez `ssh-agent`. Sous macOS, utilisez `ssh-agent`.
+répond `OpenSSH_for_Windows`) : s'il est plus ancien, mettez-le à jour, ou utilisez `ssh-agent`. Sous macOS,
+utilisez `ssh-agent`.
 
 **Configuration > Approbations** permet d'utiliser `ssh-agent` à la place, désactivé par défaut. Tant que la clé
 est chargée, tout programme de votre compte peut l'utiliser, y compris un agent qui y tourne. Chargez-la avec
@@ -292,8 +292,9 @@ Il faut, une fois :
 - les Visual Studio Build Tools, charge de travail « Desktop development with C++ » ;
 - le runtime WebView2 (inclus dans Windows 11 et dans Windows 10 à jour) ;
 - Node.js 24 avec npm ;
-- le client OpenSSH (la fonctionnalité facultative de Windows) dans le `PATH`, pour joindre les
-  environnements.
+- le client OpenSSH (la fonctionnalité facultative de Windows), pour joindre les environnements. S'il
+  manque, ou si un terminal comme Git Bash a lancé un `ssh-agent` (`SSH_AUTH_SOCK` est défini), Spillway
+  prend le premier `ssh` du `PATH`.
 
 Puis, dans PowerShell, depuis le dépôt :
 
@@ -353,4 +354,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 266ffe21534a0d90fe1d42836ba002cd46dc3069 -->
+<!-- translates: e8a40b31b830ade2926a3f8622532dc5dbc6dd94 -->
