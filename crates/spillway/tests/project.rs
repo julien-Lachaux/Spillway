@@ -47,10 +47,12 @@ impl Home {
         home.program(
             "secret-tool",
             "printf '%s\\n' \"$*\" >> \"$HOME/keychain.args\"\n\
+             for account; do :; done\n\
+             f=\"$HOME/keychain\"; [ \"$account\" = github ] || f=\"$f.$account\"\n\
              case \"$1\" in\n\
-             store) cat > \"$HOME/keychain\" ;;\n\
-             lookup) cat \"$HOME/keychain\" 2>/dev/null ;;\n\
-             clear) rm -f \"$HOME/keychain\" ;;\n\
+             store) cat > \"$f\" ;;\n\
+             lookup) cat \"$f\" 2>/dev/null ;;\n\
+             clear) rm -f \"$f\" ;;\n\
              esac",
         );
         home.program(
@@ -263,6 +265,10 @@ fn the_device_flow_links_checks_and_unlinks() {
     assert_eq!(ok(&o), "linked as octo\n");
     assert!(text(&o.stderr).contains("ABCD-1234"));
     let kept = home.read("keychain");
+    // Nothing is left of the trial of the keychain.
+    let files = fs::read_dir(home.path("")).unwrap().flatten();
+    let trials = files.filter(|f| f.file_name().to_string_lossy().contains("keychain.check"));
+    assert_eq!(trials.count(), 0);
     assert!(kept.starts_with("app1:Iv1.abc:") && kept.ends_with(&format!(":{TOKEN}:{REFRESH}")));
     assert!(home.read("curl.config").contains(TOKEN));
     assert!(!home.read("curl.config").contains("scope"));
@@ -324,6 +330,43 @@ fn the_link_goes_through_the_app_the_operator_saved() {
     assert!(asked(&link, &other).contains("Iv1.variable"));
     let given = ["github", "link", "--client-id", "Iv1.option"];
     assert!(asked(&given, &other).contains("Iv1.option"));
+}
+
+#[test]
+fn a_keychain_that_would_not_keep_the_token_is_told_before_a_code_is_asked() {
+    let home = Home::new();
+    let link = ["github", "link", "--client-id", "Iv1.abc"];
+    // As `secret-tool` does: a locked keychain answers nothing to a lookup.
+    for (said, why) in [
+        (
+            "Cannot create an item in a locked collection",
+            "refused to keep",
+        ),
+        ("The name is not activatable", "keychain is missing"),
+    ] {
+        home.program(
+            "secret-tool",
+            &format!("[ \"$1\" != store ] || echo 'secret-tool: {said}' >&2; exit 1"),
+        );
+        let o = home.run(&link);
+        fails(&o, why);
+        assert!(text(&o.stderr).contains(said));
+        assert!(!home.path("curl.config").exists());
+    }
+}
+
+#[test]
+fn a_locked_link_is_not_taken_for_none() {
+    let home = Home::linked();
+    // `search` lists an entry it cannot open.
+    home.program(
+        "secret-tool",
+        "case \"$1\" in search) echo '[/1]' ;; *) exit 1 ;; esac",
+    );
+    fails(&home.run(&["github", "status"]), "keychain is locked");
+    // Above all, it is not said to be erased.
+    fails(&home.run(&["github", "unlink"]), "keychain is locked");
+    assert!(home.path("keychain").exists());
 }
 
 #[test]

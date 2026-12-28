@@ -20,11 +20,27 @@ The application calls programs of this computer, which must be on its `PATH`:
 | For | Programs |
 | --- | --- |
 | a remote environment | `ssh`, `ssh-keygen` |
-| GitHub | `curl`, and the system keychain (`secret-tool` on Linux) |
+| GitHub | `curl`, and the system keychain ([on Linux](#the-keychain-on-linux), `secret-tool` and a keychain) |
 | adopting Spillway in a repository | `git`, `spillway-project` |
 
 To hold workspaces on this computer, it also needs `spillway-env`, set up as described in
 [local environment](../spillway-env.md#local-environment).
+
+### The keychain on Linux
+
+`secret-tool` (package `libsecret` on Fedora, `libsecret-tools` on Debian and Ubuntu) only talks to a
+keychain: a program that keeps the secrets of your session, through the Secret Service interface. GNOME
+Keyring (`gnome-keyring`) is one; recent versions of KWallet, on KDE, are another. Without one, the link
+with GitHub stops before any code is asked for.
+
+The graphical login unlocks it. In a session opened another way, such as `machinectl shell` or SSH, it
+stays locked. With GNOME Keyring, unlock it there with its password, or with a new one if this account
+never had a keychain:
+
+```bash
+IFS= read -rsp 'Password: ' p; echo
+printf '%s' "$p" | gnome-keyring-daemon --replace --unlock --components=secrets; unset p
+```
 
 ## Create or link a project
 

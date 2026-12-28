@@ -26,10 +26,12 @@ pub fn fakes(home: &Home) {
     );
     home.program(
         "secret-tool",
-        "case \"$1\" in\n\
-         store) cat > \"$HOME/keychain\" ;;\n\
-         lookup) cat \"$HOME/keychain\" 2>/dev/null ;;\n\
-         clear) rm -f \"$HOME/keychain\" ;;\n\
+        "for account; do :; done\n\
+         f=\"$HOME/keychain\"; [ \"$account\" = github ] || f=\"$f.$account\"\n\
+         case \"$1\" in\n\
+         store) cat > \"$f\" ;;\n\
+         lookup) cat \"$f\" 2>/dev/null ;;\n\
+         clear) rm -f \"$f\" ;;\n\
          esac",
     );
 }

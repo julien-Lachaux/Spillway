@@ -14,7 +14,8 @@ code qu'une commande affiche entre parenthèses à la fin de son message.
 | `this app gives tokens that never expire` | Dans les réglages de l'app, activez l'expiration des jetons utilisateur, puis liez de nouveau. |
 | `this is not a client id`, `unknown_client_id` | Copiez le **Client ID** de la page **General**, pas l'App ID. |
 | `GitHub no longer accepts the link`, `GitHub no longer renews the link` | Liez de nouveau votre compte. |
-| `the system keychain cannot be reached` | Déverrouillez le trousseau de votre session. Sous Linux, vérifiez que `secret-tool` est installé. |
+| `the system keychain is missing`, `keychain_missing` | Sous Linux, installez `secret-tool` et [un trousseau](start.md#le-trousseau-sous-linux), puis rouvrez votre session. |
+| `the system keychain refused to keep the token`, `the system keychain is locked`, `the system keychain cannot be reached`, `keychain_unavailable` | Déverrouillez le trousseau de votre session, puis réessayez. Une session ouverte sans la connexion graphique [le laisse verrouillé](start.md#le-trousseau-sous-linux). |
 | `GitHub refuses the creation`, `app_cannot_create` | Il manque **Repository creation** à l'app, ou vous ne l'avez pas acceptée sur l'installation. Sinon, créez le dépôt sur GitHub et déployez-le. |
 | `the name may already be taken`, `repository_exists` | Choisissez un autre nom, ou liez le dépôt existant. |
 | `does not exist, is not visible to you, or the app has no access to it`, `app_not_installed`, `repository_hidden`, `no_access` | [Donnez accès à l'app](repository.md#donner-accès-à-lapp) sur ce dépôt. |
@@ -72,4 +73,4 @@ Une machine réinstallée a une nouvelle clé d'hôte : retirez l'environnement,
 - Sur l'environnement, `spillway-env environment check` dit ce qui ne va pas et
   `spillway-env workspace logs <slug>` donne les journaux.
 - **Journal** liste ce que les agents ont fait.
-<!-- translates: 136c424fdaa57872ae238a3553d4e30d5017047f -->
+<!-- translates: 0f120c5c816db2538601ab3b7bcc8b6946f51649 -->

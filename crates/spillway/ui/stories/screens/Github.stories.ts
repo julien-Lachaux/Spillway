@@ -12,6 +12,10 @@ export const Code = screen("Code à saisir", "#/link-github", {
   ...unlinked,
   then: ["Reprendre la configuration"],
 });
+export const NoKeychain = screen("Trousseau absent", "#/link-github", {
+  data: { github: null, keychain: "missing" },
+  then: ["Reprendre la configuration", "Copier le code et ouvrir GitHub"],
+});
 export const Repositories = screen("Choix des dépôts", "#/link-github", {
   ...unlinked,
   then: ["Reprendre la configuration", "Copier le code et ouvrir GitHub", "Continuer"],

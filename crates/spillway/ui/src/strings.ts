@@ -2417,6 +2417,10 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   github_unreachable: () => "GitHub est injoignable. Vérifiez la connexion de ce poste, puis réessayez.",
   github_link_lost: () =>
     "GitHub n'accepte plus le lien avec votre compte. Déliez le compte, puis liez-le à nouveau.",
+  keychain_missing: () =>
+    "Aucun trousseau ne garde les secrets dans cette session : le jeton GitHub n'aurait pas d'endroit sûr. Sous Linux, installez secret-tool et un trousseau, comme GNOME Keyring ou KWallet, rouvrez votre session, puis réessayez.",
+  keychain_unavailable: () =>
+    "Le trousseau de ce poste est verrouillé ou ne répond pas : Spillway ne peut pas y garder ni y lire le jeton GitHub. Déverrouillez-le, puis réessayez.",
   no_github_app: () => "Aucune app GitHub n'est enregistrée sur ce poste.",
   unknown_client_id: () => "GitHub ne connaît pas ce Client ID. Copiez la ligne « Client ID », pas « App ID ».",
   device_flow_disabled: () =>

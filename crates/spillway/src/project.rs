@@ -108,7 +108,7 @@ fn run_github(line: &Line) -> Result<String, Failure> {
         ["unlink"] => {
             line.allow(&[], &[])?;
             let _lock = github::lock(&deploy::state_folder()?).map_err(failed)?;
-            github::forget().map_err(failed)?;
+            github::forget().map_err(github::failure)?;
             let value = json!({"linked": false, "revoke": REVOKE});
             Ok(printed(line, &value, || {
                 format!("unlinked: the tokens are erased here, deploy keys stay.\n{REVOKE}\n")
@@ -148,12 +148,14 @@ fn app(line: &Line) -> Result<String, Failure> {
 
 fn link(line: &Line) -> Result<String, Failure> {
     let client_id = github_app::to_link(line.value("--client-id"))?;
+    // Before showing a code: the token must have somewhere to go.
+    github::keychain_ready().map_err(github::failure)?;
     let session = github::device_flow(&client_id, |code, page| {
         eprintln!("Open {page} and type the code {code}");
     })?;
     let login = github::login(&session.access).map_err(failed)?;
     let _lock = github::lock(&deploy::state_folder()?).map_err(failed)?;
-    github::store(&session).map_err(failed)?;
+    github::store(&session).map_err(github::failure)?;
     Ok(printed(
         line,
         &json!({"linked": true, "login": login}),
