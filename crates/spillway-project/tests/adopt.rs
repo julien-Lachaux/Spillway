@@ -341,6 +341,38 @@ fn upgrade_shows_what_it_changes() {
 }
 
 #[test]
+fn upgrade_moves_the_definitions_of_the_agents_and_keeps_what_is_the_projects() {
+    let p = old_project();
+    let (former, text) = (".claude/agents/spillway-dev-back.md", "former\n");
+    let (overlay, mine) = (".spillway/overlays/dev-back.md", ".claude/agents/mine.md");
+    p.write(former, text);
+    p.write(overlay, "- Ours.\n");
+    p.write(mine, "mine\n");
+    let sum = sha256(text.as_bytes());
+    let mut lock = read(&p, ".spillway/lock.toml");
+    // Sorted, after `old.md`.
+    let entry = format!(
+        "\n[[managed_files]]\npath = \"{former}\"\nsha256 = \"{sum}\"\nkind = \"agent-definition\"\n"
+    );
+    let at = lock.rfind("\n[[managed_files]]").unwrap();
+    lock.insert_str(at, &entry);
+    p.write(".spillway/lock.toml", &lock);
+    p.commit("former definitions");
+    let o = p.run(&["upgrade", "--to", VERSION]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    for line in [
+        format!("ok: added {AGENT}"),
+        format!("ok: removed {former}"),
+    ] {
+        assert!(stdout(&o).contains(&line), "{line} in {}", stdout(&o));
+    }
+    assert!(!p.root().join(former).exists() && p.root().join(AGENT).is_file());
+    assert_eq!(read(&p, overlay), "- Ours.\n");
+    assert_eq!(read(&p, mine), "mine\n");
+    assert_eq!(p.run(&["check"]).status.code(), Some(0));
+}
+
+#[test]
 fn upgrade_fails_when_it_cannot_move_the_former_hook() {
     let p = old_project();
     p.git(&["config", "core.hooksPath", ".spillway/hooks"]);

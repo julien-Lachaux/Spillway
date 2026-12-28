@@ -29,7 +29,8 @@ const TEST_LIMIT: Duration = Duration::from_secs(40);
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Provider {
-    /// The argv of an agent session. A whole argument `{model}` or `{role}` is replaced.
+    /// The argv of an agent session. A whole argument `{model}`, `{role}` or `{instructions}` is
+    /// replaced.
     pub command: Vec<String>,
     /// The argv that exits 0 when the provider answers.
     pub test: Option<Vec<String>>,
@@ -59,21 +60,35 @@ pub struct Contained {
     /// The file or the folder of the program, on the environment. The container sees it at
     /// `/agent`, read-only.
     pub program: PathBuf,
-    /// The argv in the container. A whole argument `{model}` or `{role}` is replaced.
+    /// The argv in the container, with the same replacements.
     pub command: Vec<String>,
     /// The variable that gives the agent the content of `key_file`.
     pub key: Option<String>,
     pub key_file: Option<PathBuf>,
 }
 
-/// The argv of a session, its placeholders replaced.
-pub fn arguments(command: &[String], model: &str, role: &str) -> Vec<String> {
+/// The argument that becomes the path of a file: the instructions of the agent.
+const INSTRUCTIONS: &str = "{instructions}";
+
+/// The argv of a session, its placeholders replaced. `instructions` is the path of the file as the
+/// program sees it.
+pub fn arguments(command: &[String], model: &str, role: &str, instructions: &str) -> Vec<String> {
     let replaced = |argument: &String| match argument.as_str() {
         "{model}" => model.into(),
         "{role}" => role.into(),
+        INSTRUCTIONS => instructions.into(),
         other => other.into(),
     };
     command.iter().map(replaced).collect()
+}
+
+/// What the program reads on its standard input: the brief, after the instructions when its command
+/// does not ask for their file. An agent is never started without them.
+pub fn input(command: &[String], instructions: &str, brief: &str) -> String {
+    if command.iter().any(|argument| argument == INSTRUCTIONS) {
+        return brief.into();
+    }
+    format!("{instructions}\n# Your task\n\n{brief}")
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -221,6 +236,27 @@ async fn together<T>(all: impl Iterator<Item = impl Future<Output = T>>) -> Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_instructions_are_given_once_in_a_file_or_before_the_brief() {
+        let command = |last: &str| ["agent", "{model}", "{role}", last].map(String::from);
+        let asks = command("{instructions}");
+        assert_eq!(
+            arguments(&asks, "m", "fixer", "/a b/i"),
+            ["agent", "m", "fixer", "/a b/i"]
+        );
+        assert_eq!(input(&asks, "Rules.\n", "Do it."), "Do it.");
+        // Only a whole argument is replaced.
+        let does_not = command("x={instructions}");
+        assert_eq!(
+            arguments(&does_not, "m", "fixer", "/i")[3],
+            "x={instructions}"
+        );
+        assert_eq!(
+            input(&does_not, "Rules.\n", "Do it."),
+            "Rules.\n\n# Your task\n\nDo it."
+        );
+    }
 
     #[test]
     fn a_shown_text_is_one_bounded_line() {

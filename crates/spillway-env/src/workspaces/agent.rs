@@ -31,7 +31,8 @@ use super::exec::{self, Spec};
 use super::git::Git;
 use super::store::{create_private_dir, write_atomically, Record};
 use super::{
-    commit, declared, internal, project, provider, runtime, sandboxed, up, Context, Output,
+    commit, declared, instructions, internal, project, provider, runtime, sandboxed, up, Context,
+    Output,
 };
 use crate::machine::{read_bounded, read_untrusted};
 use crate::projects::{self, Mode};
@@ -138,6 +139,9 @@ impl Files {
     }
     fn brief(&self) -> PathBuf {
         self.dir.join("brief")
+    }
+    fn instructions(&self) -> PathBuf {
+        self.dir.join("instructions.md")
     }
     fn log(&self) -> PathBuf {
         self.dir.join("log")
@@ -536,6 +540,8 @@ pub async fn start(
         }
     }
 
+    let told = instructions::of(context, &project, asked.role).await?;
+
     let files = Files::new(context.store.dir(), slug);
     let busy = || {
         ContractError::new(ErrorCode::Busy, "an agent is at work in this workspace")
@@ -557,6 +563,15 @@ pub async fn start(
     }
     write_atomically(&files.brief(), asked.brief.as_bytes(), 0o600)
         .map_err(|e| io_error("cannot write the brief", e))?;
+    write_atomically(&files.instructions(), told.text.as_bytes(), 0o600)
+        .map_err(|e| io_error("cannot write the instructions", e))?;
+    if !told.defined {
+        let mut log = Log::new(&files);
+        log.line(&format!(
+            "spillway-env: the base branch has no definition of {}: run `spillway-project sync`",
+            asked.role
+        ));
+    }
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
@@ -723,7 +738,15 @@ struct Log<'a> {
     bytes: u64,
 }
 
-impl Log<'_> {
+impl<'a> Log<'a> {
+    fn new(files: &'a Files) -> Self {
+        Self {
+            files,
+            file: None,
+            bytes: 0,
+        }
+    }
+
     fn line(&mut self, line: &str) {
         if self.bytes >= MAX_LOG_BYTES {
             self.file = None;
@@ -771,11 +794,7 @@ pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), Contract
     let record = context.store.load(slug)?;
     session.supervisor = leader;
     files.save(&session)?;
-    let mut log = Log {
-        files: &files,
-        file: None,
-        bytes: 0,
-    };
+    let mut log = Log::new(&files);
     let done = if session.container || session.sandbox {
         let done = run_isolated(context, &files, &session, &record, &mut log).await;
         if session.sandbox {
@@ -856,6 +875,7 @@ async fn run_isolated(
         worktree: &session.worktree,
         dir: &files.dir,
         brief: &files.brief(),
+        instructions: &files.instructions(),
         role: &session.role,
         model: &session.model,
         env: env.map(|(name, value)| (name.into(), value)).into(),
@@ -925,7 +945,12 @@ async fn run(
         .command;
     let program = provider::program(context.machine, &command[0])
         .ok_or("the program of the provider is not there")?;
-    let args = provider::arguments(&command[1..], &session.model, &session.role);
+    let told = files.instructions();
+    // Under the state folder, whose path is this account's.
+    let place = told
+        .to_str()
+        .ok_or("the path of the instructions is not UTF-8")?;
+    let args = provider::arguments(&command[1..], &session.model, &session.role, place);
     let args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
     let attempt = session.attempt.to_string();
     let report = files.report().display().to_string();
@@ -942,7 +967,11 @@ async fn run(
         env.push(("GIT_AUTHOR_NAME", name));
         env.push(("GIT_COMMITTER_NAME", name));
     }
-    let brief = File::open(files.brief()).map_err(|e| format!("cannot read the brief: {e}"))?;
+    let input = contained::input(command, &told, &files.brief())?;
+    let given = files.dir.join("input");
+    let input = write_atomically(&given, input.as_bytes(), 0o600)
+        .and_then(|()| File::open(&given))
+        .map_err(|e| format!("cannot give the brief: {e}"))?;
     let spec = Spec {
         program: &program,
         args: &args,
@@ -950,7 +979,7 @@ async fn run(
         env: &env,
         limit: Duration::from_secs(session.timeout_seconds),
     };
-    exec::stream_from(context.machine, &spec, Stdio::from(brief), &mut |line| {
+    exec::stream_from(context.machine, &spec, Stdio::from(input), &mut |line| {
         log.line(line);
     })
     .await
@@ -965,11 +994,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let files = Files::new(dir.path(), "demo");
         create_private_dir(&files.dir).unwrap();
-        let mut log = Log {
-            files: &files,
-            file: None,
-            bytes: 0,
-        };
+        let mut log = Log::new(&files);
         let long = "x".repeat(4000);
         for _ in 0..2000 {
             log.line(&long);

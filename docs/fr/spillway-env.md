@@ -401,7 +401,7 @@ en `SPILLWAY_` mal orthographié.
 
 ```toml
 [providers.example]
-command = ["/usr/local/bin/example-agent", "{model}", "{role}"]
+command = ["/usr/local/bin/example-agent", "{model}", "{role}", "{instructions}"]
 test = ["/usr/local/bin/example-agent", "--version"]   # optional
 quota = "40 requests a minute"                             # optional
 note = "Prompts are recorded"                              # optional
@@ -413,12 +413,21 @@ secret. Un `spillway-env` qui ne connaît pas ces clés refuse un fichier qui le
 d'abord.
 
 Le programme est un chemin absolu ou un nom de `/usr/local/bin`, `/usr/bin` ou `/bin` ; il n'y a pas de shell. Un argument qui
-vaut exactement `{model}` ou `{role}` est remplacé. Le programme reçoit :
+vaut exactement `{model}`, `{role}` ou `{instructions}` est remplacé. Le programme reçoit :
 
+- **ses instructions** : `.spillway/agent-instructions.md`, la définition de l'agent (`.spillway/agents/<key>.md`), puis la
+  surcouche du projet. `{instructions}` devient le chemin d'un fichier qui les contient, pour un programme qui en prend un
+  (son prompt système, par exemple). Sans cet argument, elles précèdent le brief sur l'entrée standard ;
 - le brief sur son entrée standard, le worktree du workspace comme dossier courant ;
 - un environnement vidé, avec `HOME`, `PATH`, `SPILLWAY_MODEL`, `SPILLWAY_AGENT_ROLE`, `SPILLWAY_AGENT_ATTEMPT`,
   `SPILLWAY_AGENT_REPORT`, `SPILLWAY_AGENT_SESSION`, `SPILLWAY_WORKSPACE_SLUG` et l'identité Git du modèle. Les clés des
   fournisseurs sont l'affaire du programme : Spillway n'en transmet aucune.
+
+Les instructions sont lues sur la branche de base par défaut : ce qu'une branche y change n'atteint aucun agent avant sa
+fusion, pas même celui qui la relit. Les outils que liste une définition ne sont pas imposés : seuls le programme du
+fournisseur et l'isolation le peuvent. `agent start` répond `not_configured` quand la surcouche déclarée par la définition du
+projet manque ou ne peut pas être lue ; un projet sans la définition de l'agent a une ligne dans le journal de la session. Un
+`spillway-env` plus ancien que cet argument transmet `{instructions}` tel quel : mettez-le à jour d'abord.
 
 **La session** est détachée : elle continue quand l'appelant ou sa connexion a disparu. Une par workspace (`busy`), et
 `workspace down` est refusé avec `busy` tant qu'elle vit, forcé ou non : le message dit de faire d'abord `agent stop`.
@@ -492,7 +501,7 @@ l'image du rôle). `agent start` répond `not_configured`, en disant ce qui manq
    ```toml
    [providers.example.container]
    program = "/opt/example-agent"           # the file or the folder of the program, seen at /agent
-   command = ["/agent/bin/example", "{model}", "{role}"]
+   command = ["/agent/bin/example", "{model}", "{role}", "{instructions}"]
    key = "EXAMPLE_API_KEY"                  # optional: the variable that gets the key
    key_file = "/etc/spillway/keys/example"  # readable by the agent account
    ```
@@ -506,7 +515,8 @@ l'image du rôle). `agent start` répond `not_configured`, en disant ce qui manq
    domains = ["api.example.com", "*.docs.example.com"]
    ```
 
-**Ce que l'agent a** : le worktree dans `/workspace`, son programme, son brief sur l'entrée standard, sa clé, les variables
+**Ce que l'agent a** : le worktree dans `/workspace`, son programme, ses instructions (un fichier en lecture
+seule) et son brief sur l'entrée standard, sa clé, les variables
 listées plus haut, `/tmp` et son dossier personnel en mémoire. **Ce qu'il n'a pas** : les données de Git (aucune commande `git`
 ne marche), les autres dossiers, le moteur, une route vers un réseau. Le HTTPS passe par la passerelle (`HTTPS_PROXY`), sur le
 port 443 des noms listés seulement. Chaque refus se retrouve dans `agent logs`.
@@ -1043,4 +1053,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: a74dc4744cdff209aa24b1808ed152301b94b4b3 -->
+<!-- translates: a7b6f2fad9dff3ef97031ea000f39495885a9540 -->

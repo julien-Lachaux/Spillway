@@ -62,7 +62,7 @@ The list is not settled yet beyond the agents:
 
 | File | What it is |
 | --- | --- |
-| `.claude/agents/spillway-<key>.md` | One definition per [agent](#agents), active in the project or not. First version. |
+| `.spillway/agents/<key>.md` | One definition per [agent](#agents), active in the project or not. First version. |
 | `.spillway/agent-instructions.md` | What every agent follows, conventions included. |
 | `.spillway/hooks/pre-push` | The hook, for review. Git runs a copy (see below). |
 | `.spillway/schema/project-definition.schema.json` | The definition schema (location may change). |
@@ -177,6 +177,11 @@ managed file, and uncommitted changes to the lock, the managed files or the defi
 prints what it added, changed and removed; review the diff and commit it.
 
 It only removes files under `.claude/` and `.spillway/`.
+
+The definitions of the agents were in `.claude/agents/spillway-<key>.md`. The first `upgrade` to a version
+that has them in `.spillway/agents/` moves them, in the diff you review; your overlays and your own agents of
+`.claude/agents/` stay. Until then, `spillway-env` reads them at their former place. Claude Code opened by
+hand no longer offers Spillway's agents: they are for the sessions that Spillway starts.
 
 Definition migrations: the framework is in place, but there is only one schema version, so
 there is no migration step yet. An older definition is refused (`definition_outdated`), and a

@@ -27,7 +27,7 @@ pub const PRE_PUSH: &str = include_str!("../hooks/pre-push");
 macro_rules! agent {
     ($key:literal) => {
         Embedded {
-            path: concat!(".claude/agents/spillway-", $key, ".md"),
+            path: concat!(".spillway/agents/", $key, ".md"),
             kind: Kind::AgentDefinition,
             content: include_str!(concat!("../managed/agents/", $key, ".md")),
             executable: false,
@@ -37,6 +37,12 @@ macro_rules! agent {
 
 /// Sorted by path. Every agent of the catalogue has its definition, active in the project or not.
 pub const SET: &[Embedded] = &[
+    Embedded {
+        path: ".spillway/agent-instructions.md",
+        kind: Kind::AgentInstructions,
+        content: include_str!("../managed/agent-instructions.md"),
+        executable: false,
+    },
     agent!("dev-back"),
     agent!("dev-front"),
     agent!("fixer"),
@@ -49,12 +55,6 @@ pub const SET: &[Embedded] = &[
     agent!("review-pr"),
     agent!("review-release"),
     agent!("review-security"),
-    Embedded {
-        path: ".spillway/agent-instructions.md",
-        kind: Kind::AgentInstructions,
-        content: include_str!("../managed/agent-instructions.md"),
-        executable: false,
-    },
     Embedded {
         path: ".spillway/hooks/pre-push",
         kind: Kind::Hook,
@@ -85,7 +85,8 @@ impl Embedded {
 }
 
 /// The only folders of a project where `upgrade` may delete a file: the lock is in the repository,
-/// so a hand-edited one must not be able to have any file removed.
+/// so a hand-edited one must not be able to have any file removed. The definitions of the agents
+/// were in `.claude/`.
 pub fn removable(path: &str) -> bool {
     path.starts_with(".spillway/") || path.starts_with(".claude/")
 }
@@ -106,7 +107,7 @@ mod tests {
     #[test]
     fn whoever_writes_briefs_is_told_to_wait_for_the_approval_of_level_5() {
         for path in [
-            ".claude/agents/spillway-project-lead.md",
+            ".spillway/agents/project-lead.md",
             ".spillway/agent-instructions.md",
         ] {
             let file = SET.iter().find(|f| f.path == path).unwrap();
@@ -211,7 +212,7 @@ mod tests {
 
     fn definitions() -> impl Iterator<Item = (&'static str, &'static Embedded)> {
         SET.iter().filter_map(|file| {
-            let name = file.path.strip_prefix(".claude/agents/spillway-")?;
+            let name = file.path.strip_prefix(".spillway/agents/")?;
             Some((name.strip_suffix(".md")?, file))
         })
     }

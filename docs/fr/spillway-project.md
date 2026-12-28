@@ -62,7 +62,7 @@ La liste n'est pas encore arrêtée au-delà des agents :
 
 | Fichier | Ce que c'est |
 | --- | --- |
-| `.claude/agents/spillway-<key>.md` | Une définition par [agent](#agents), actif ou non dans le projet. Première version. |
+| `.spillway/agents/<key>.md` | Une définition par [agent](#agents), actif ou non dans le projet. Première version. |
 | `.spillway/agent-instructions.md` | Ce que suit tout agent, conventions comprises. |
 | `.spillway/hooks/pre-push` | Le hook, pour la relecture. Git en lance une copie (voir plus bas). |
 | `.spillway/schema/project-definition.schema.json` | Le schéma de la définition (l'emplacement peut changer). |
@@ -174,6 +174,11 @@ ajouté, changé et retiré ; relisez le diff et commitez-le.
 
 Il ne retire des fichiers que sous `.claude/` et `.spillway/`.
 
+Les définitions des agents étaient dans `.claude/agents/spillway-<key>.md`. Le premier `upgrade` vers une version
+qui les a dans `.spillway/agents/` les déplace, dans le diff que vous relisez ; vos surcouches et vos propres agents de
+`.claude/agents/` restent. D'ici là, `spillway-env` les lit à leur ancien emplacement. Claude Code ouvert à la main ne
+propose plus les agents de Spillway : ils servent aux sessions que Spillway démarre.
+
 Migrations de la définition : le cadre est en place, mais il n'existe qu'une version du schéma, donc aucune étape
 de migration pour l'instant. Une définition plus ancienne est refusée (`definition_outdated`), et une définition
 réécrite perdrait ses commentaires.
@@ -229,4 +234,4 @@ version d'un autre projet est téléchargée de nouveau par son prochain `sync`.
 | 2 | Erreur d'usage. |
 | 3 | Les fichiers sont plus récents que ce que ce binaire sait lire. |
 | 4 | La machine est en cause : version absente ou corrompue, réseau, fichier illisible, hook non installé. |
-<!-- translates: 7438ef9a2d369831c927ec8419a2270820ede569 -->
+<!-- translates: 2479a4ab6f32c18ba806e1561de67f378f6aa802 -->

@@ -8,7 +8,6 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
@@ -180,8 +179,13 @@ pub async fn run(
     mounts.push(this);
     mounts.push(Mount::read_only(shared, GATEWAY));
     mounts.push(Mount::read_only(&provided.program, contained::PROGRAM));
-    let brief = fs::read(work.brief).map_err(|e| format!("cannot read the brief: {e}"))?;
-    mounts.push(Mount::read_only(file("brief", &brief)?, contained::BRIEF));
+    let input = provided.input(&work)?;
+    for (name, content, target) in [
+        ("brief", input.as_bytes(), contained::BRIEF),
+        ("instructions.md", &work.told()?, contained::INSTRUCTIONS),
+    ] {
+        mounts.push(Mount::read_only(file(name, content)?, target));
+    }
     if let Some(key) = &provided.key {
         mounts.push(Mount::read_only(file("key", key)?, contained::KEY));
     }
@@ -265,6 +269,8 @@ pub async fn run(
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn read(lines: &[&str]) -> (Vec<String>, String) {

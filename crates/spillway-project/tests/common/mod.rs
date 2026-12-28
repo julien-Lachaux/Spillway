@@ -11,8 +11,8 @@ use sha2::{Digest, Sha256};
 pub const BIN: &str = env!("CARGO_BIN_EXE_spillway-project");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 // The managed set of this version: `check` wants the lock to list exactly it.
-pub const AGENT: &str = ".claude/agents/spillway-dev-back.md";
-pub const LEAD: &str = ".claude/agents/spillway-project-lead.md";
+pub const AGENT: &str = ".spillway/agents/dev-back.md";
+pub const LEAD: &str = ".spillway/agents/project-lead.md";
 pub const LEAD_TEXT: &str = include_str!("../../managed/agents/project-lead.md");
 pub const INSTRUCTIONS: &str = ".spillway/agent-instructions.md";
 pub const INSTRUCTIONS_TEXT: &str = include_str!("../../managed/agent-instructions.md");
@@ -161,7 +161,7 @@ pub fn managed_set() -> Vec<(String, String, &'static str)> {
         .map(|entry| {
             let file = entry.unwrap().path();
             let name = file.file_name().unwrap().to_str().unwrap();
-            let path = format!(".claude/agents/spillway-{name}");
+            let path = format!(".spillway/agents/{name}");
             let content = fs::read_to_string(&file).unwrap();
             (path, content, "agent-definition")
         })

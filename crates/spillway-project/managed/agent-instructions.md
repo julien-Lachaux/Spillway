@@ -7,7 +7,7 @@ overlay, `.spillway/overlays/<key>.md`.
 ## Which agents and conventions are active
 
 `spillway-project agents` prints the agents and conventions of this project, active or not, with
-the reason. **Start no inactive agent**, whatever definitions exist in `.claude/agents/`.
+the reason. **Start no inactive agent**, whatever definitions exist in `.spillway/agents/`.
 
 ## Rules
 
