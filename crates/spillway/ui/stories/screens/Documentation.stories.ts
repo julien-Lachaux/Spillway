@@ -6,4 +6,4 @@ const meta: Meta = { id: "screens-documentation", title: "Écrans/Documentation"
 export default meta;
 
 export const Guide = screen("Guide", "#/docs");
-export const Help = screen("Aide d’un écran", "#/workspaces", { then: [/^Aide/] });
+export const Help = screen("Aide d’un écran", "#/workspaces/local%2Fdemo-site-fix-login", { then: [/^Aide/] });

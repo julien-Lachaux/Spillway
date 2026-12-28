@@ -5,10 +5,21 @@
 Une branche, son application lancée et son adresse. Dans le code et les commandes, un atelier s'appelle
 `workspace`.
 
+## Où les voir
+
+La page d'un projet liste ses ateliers, avec leur état et leur adresse. Celle d'un environnement liste ceux
+qu'il porte.
+
 ## Créer un atelier
 
-Choisissez **Nouvel atelier** (touche `n`), puis un projet, une branche et un environnement. Spillway
-prépare le dossier de travail, lance la commande de démarrage du projet et attend que l'adresse
+Une [tâche](tasks.md) crée son propre atelier, sur sa propre branche. Pour travailler vous-même sur une
+branche, créez-en un depuis un terminal, sur l'environnement :
+
+```sh
+spillway-env workspace up <project> <branch>
+```
+
+Spillway prépare le dossier de travail, lance la commande de démarrage du projet et attend que l'adresse
 réponde. Cela peut prendre plusieurs minutes.
 
 Un projet qui ne déclare aucune commande de démarrage n'a qu'un dossier de travail, sans adresse.
@@ -42,5 +53,6 @@ L'application, ses volumes et le dossier de travail sont supprimés. La branche 
 Spillway refuse s'il reste du travail non commité, ou si un agent est à l'œuvre. Commitez dans
 l'atelier, ou arrêtez la tâche de l'agent, puis recommencez.
 
-**Restes sans application** liste ce qui n'a plus d'atelier : un dossier de travail, une adresse.
-<!-- translates: 635157b3ffa33e4e4ff24ac33541513f130557f9 -->
+**Restes sans application**, sur la page de l'environnement, liste ce qui n'a plus d'atelier :
+un dossier de travail, une adresse.
+<!-- translates: 2eaf5d3bd85ff06382e179004d1fb1376228afad -->

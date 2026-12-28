@@ -42,8 +42,10 @@ sa version.
   Les tâches sont un onglet d'« Orchestrateur » ; « Activité » s'atteint par la palette.
 - Les flèches en haut du menu reviennent d'un écran et avancent de nouveau ; les écrans de détail indiquent la
   section à laquelle ils appartiennent.
-- Un nouvel atelier, une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
+- Une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
   « Annuler » ou Échap revient en arrière.
+- Les ateliers n'ont pas de section à eux : la page d'un projet liste les siens, celle d'un environnement ceux
+  qu'il porte. Une tâche crée son atelier.
 - Un écran sur un environnement qui ne répond pas, ou qui parle un autre contrat, le dit au-dessus de son
   contenu, avec ce qu'il faut faire.
 - Ce qui vous attend a la couleur de ce qui vous est demandé, sur l'aperçu et dans les notifications : rouge
@@ -55,8 +57,8 @@ sa version.
   par la version du client.
 - La palette range par catégories les actions, les écrans, les environnements, les projets, les ateliers, les tâches
   et la documentation ; taper le nom d'une catégorie montre tout ce qu'elle contient.
-- Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
-  `t` pour une nouvelle tâche, `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
+- Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `t` pour une nouvelle tâche,
+  `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
   `Ctrl` et la molette, `Ctrl +` et `Ctrl −` agrandissent ou réduisent l'affichage sur tous les écrans, `Ctrl 0` revient à 100 %.
   `Alt ←`, `Alt →` et `F5` reviennent en arrière, avancent et relisent les données. Les flèches se déplacent dans le « ⋯ » d'une ligne.
 - En haut du menu se trouvent retour, avance et « Actualiser », puis « Chercher ou agir », qui ouvre la palette.
@@ -69,7 +71,7 @@ sa version.
   matrice en choisit un, il n'y a pas de choix manuel. Une tâche de niveau 5 peut être validée dès sa
   création. Une tâche qui attend le niveau le plus haut peut être validée, ou passée au niveau du dessous.
   Sur un orchestrateur distant, valider demande la [clé opérateur](#approuver-des-commandes).
-- « Aperçu » mène à un nouvel atelier ou une nouvelle tâche et montre l'orchestrateur de chaque projet.
+- « Aperçu » mène à une nouvelle tâche et montre l'orchestrateur de chaque projet.
   « Journal » filtre par environnement, projet, agent, type et gravité. Il montre les tentatives des agents,
   les passages des règles, et ce qui a changé dans les ateliers, les environnements et les projets. Ces
   derniers changements sont constatés par cette application quand elle lit les environnements : un changement
@@ -357,4 +359,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: ac8e96ce82591067ce1b7a60d138540757bdbb3d -->
+<!-- translates: 90f449a51bf21ec6871b36ec7d6160ff28f6d3ec -->

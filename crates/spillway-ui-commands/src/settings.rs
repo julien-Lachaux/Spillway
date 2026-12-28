@@ -131,7 +131,8 @@ impl Default for Settings {
     }
 }
 
-/// The actions with a key of their own, outside `g`.
+/// The actions with a key of their own, outside `g`. `workspace-new` left the view: a file written
+/// before still has its key.
 const ACTIONS: [&str; 5] = [
     "palette",
     "task-new",

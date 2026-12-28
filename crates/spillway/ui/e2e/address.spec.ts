@@ -23,7 +23,7 @@ test("a deployment ends with a large button that opens the workspace", async ({ 
 });
 
 test("the address of a workspace opens, and its row keeps the copy in its menu", async ({ page }) => {
-  await open(page, "#/workspaces");
+  await open(page, "#/projects/demo-site");
   const row = page.getByRole("row", { name: /fix\/login/ }).first();
   const link = row.getByRole("link", { name: /ouvre dans le navigateur/ });
   await expect(link).toHaveAttribute("href", "https://demo-site-fix-login.dev.example.com");

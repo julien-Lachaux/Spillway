@@ -406,9 +406,6 @@ const shown = computed({
       <p v-if="environment.workspaces === null" class="detail">{{ text.unknownWorkspaces }}</p>
       <EmptyState v-else-if="environment.workspaces.length === 0" :title="emptyText.workspaces.title">
         {{ emptyText.workspaces.why }}
-        <template #actions>
-          <a class="btn" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
-        </template>
       </EmptyState>
       <WorkspaceTable
         v-else
@@ -422,7 +419,6 @@ const shown = computed({
         :worktrees="leftovers.worktrees"
         :routes="leftovers.routes"
         :unchecked="leftovers.unchecked"
-        :loading="false"
         :answering="answering"
         :removing="removeAndList"
       />

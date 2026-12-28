@@ -485,8 +485,8 @@ export const publicationStops: Record<string, Publication> = {
 
 /**
  * Fake data. A Rust test checks that it still matches the contract types. The start of a branch
- * named `*slow*` takes `stepMs` per step; that of a branch named `*broken*` fails at its
- * containers.
+ * named `*slow*`, or of a workspace that failed, takes `stepMs` per step; that of a branch named
+ * `*broken*` fails at its containers.
  */
 export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataClient {
   // A copy: the actions change it.
@@ -835,10 +835,10 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
 
   const wait = () => new Promise((done) => setTimeout(done, stepMs));
 
-  /** `up`, step by step, for the branches that ask for it; else at once. */
+  /** `up`, step by step, for the branches that ask for it and after a failure; else at once. */
   async function start(found: Workspace): Promise<string> {
     const broken = found.branch.includes("broken");
-    if (broken || found.branch.includes("slow")) {
+    if (broken || found.branch.includes("slow") || found.state === "failed") {
       for (const step of ["worktree", "containers", "route"] as const) {
         Object.assign(found, { state: "starting", step, error: null });
         await wait();
@@ -857,35 +857,9 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     ...settings,
     startWorkspace: async ({ environment: name, project, branch }) => {
       const found = await answerHeld(() => {
-        const environment = reachable(name);
-        const workspaces = (environment.workspaces ??= []);
-        const known = workspaces.find((w) => w.project === project && w.branch === branch);
-        if (known) return known;
-        if (!environment.repositories?.some((r) => r.project === project)) {
-          throw new Error("unknown_repo");
-        }
-        if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.startsWith("-")) {
-          throw new Error("invalid_branch");
-        }
-        const limit = environment.info?.limits.max_workspaces;
-        if (limit !== undefined && workspaces.length >= limit) throw new Error("limit_reached");
-        const slug = `${project}-${branch}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-        const made: Workspace = {
-          slug,
-          project,
-          branch,
-          worktree: `/home/agent/spillway/${project}/worktrees/${slug}`,
-          url: `https://${slug}.dev.example.com`,
-          state: "starting",
-          step: "worktree",
-          error: null,
-          containers: { running: 1, total: 1 },
-          warnings: [],
-          created_at: new Date().toISOString(),
-          created_by: "operator",
-        };
-        workspaces.push(made);
-        return made;
+        const known = reachable(name).workspaces?.find((w) => w.project === project && w.branch === branch);
+        if (!known) throw new Error("unknown_workspace");
+        return known;
       });
       return start(found);
     },

@@ -310,7 +310,7 @@ export function issueTarget(issue: Issue): { label: string; href: string } | nul
     case "update":
       return to("versions", "configuration", "versions");
     case "limit":
-      return to("workspaces", "workspaces");
+      return environment;
     case "workspace-failed":
     case "workspace-containers":
       return issue.named ? to("workspace", "workspaces", `${name}/${issue.slug}`) : null;

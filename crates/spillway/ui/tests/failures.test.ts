@@ -51,7 +51,7 @@ describe("why something failed", () => {
     expect(workspaceReason(null)).toBe("L'atelier signale une erreur.");
   });
 
-  it.each(["#/overview", "#/environments", "#/notifications", "#/configuration/limits", "#/workspaces"])(
+  it.each(["#/overview", "#/environments", "#/notifications", "#/configuration/limits", "#/projects/demo-site"])(
     "shows no English words of the core on %s",
     async (hash) => {
       const screen = mount(fakeClient(), hash);

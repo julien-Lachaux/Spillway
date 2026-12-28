@@ -29,7 +29,7 @@ export const Variants: StoryObj = {
       <thead><tr><th scope="col">Variante</th><th scope="col">Repos</th><th scope="col">Survol</th><th scope="col">Focus</th><th scope="col">Indisponible</th></tr></thead>
       <tbody>
         ${row("", "Nouvelle tâche")}
-        ${row("primary", "Nouvel atelier")}
+        ${row("primary", "Nouvelle tâche")}
         ${row("danger", "Supprimer")}
         ${row("ghost", "Actualiser")}
         ${row("picture", "Fermer", cross)}

@@ -374,7 +374,7 @@ itself is used.
 
 ### Overview, journal and deploy keys
 
-- **Overview**: links to a new workspace and a new task, and one card per project an orchestrator
+- **Overview**: links to a new task, and one card per project an orchestrator
   manages, with its place and its tasks by state.
 - **Journal**: filters by environment, project, agent, type and severity. A line is an
   attempt, a pass of a rule or an event the workstation observed ("Who records what"). The severity
@@ -502,7 +502,7 @@ itself is used.
 - **Messages**: what an action did is said for 4.5 seconds. A failure stays where the action is; if
   its screen was left, it is alerted for 9 seconds. A message can be closed, and stays while the
   pointer or the focus is on it.
-- **Keys**: `n` new workspace, `t` new task, `?` Configuration > Raccourcis clavier, `/` and
+- **Keys**: `t` new task, `?` Configuration > Raccourcis clavier, `/` and
   `Ctrl K` the palette. The configuration changes all but `Ctrl K`. A default already given to
   another action by the operator leaves its own action without a key.
 - **First launch**: the screen opens in place of the overview when the client starts with no
@@ -526,8 +526,9 @@ itself is used.
 - At most 500 tasks are read per orchestrator; beyond, it is named in `missing`.
 - Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
   `[thresholds]`, `[shortcuts]`, `[welcome]`, `[notifications]`, `[approvals]`). A threshold is from 1 to 100. A key is one character:
-  a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`,
-  `task-new`, `help` and `context-help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
+  a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`
+  (an action that is gone, still accepted from an older file), `task-new`, `help` and `context-help`; none is
+  used twice. `[welcome]` has `closed` (boolean) and `skipped`
   (among `environment`, `github`, `project`), and `step` (one of them) until it is closed; it is written only once it differs from the default, as
   `[notifications]` is, so that a client without it still reads the file.
 - A provider that was not tested has `responds: null`.

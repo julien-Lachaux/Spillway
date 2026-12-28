@@ -291,7 +291,7 @@ describe("the help panel", () => {
 
   it("opens on the page of the screen, takes the focus and gives it back on Escape", async () => {
     const user = userEvent.setup();
-    mount(fakeClient(), "#/workspaces");
+    mount(fakeClient(), "#/workspaces/local%2Fdemo-site-fix-login");
     await user.click(await button());
     await expect.poll(() => focused()?.textContent).toBe("Ateliers");
     expect(panel()!.contains(focused())).toBe(true);
@@ -304,7 +304,7 @@ describe("the help panel", () => {
 
   it("opens and closes with h, and follows the screen without taking the focus", async () => {
     const user = userEvent.setup();
-    mount(fakeClient(), "#/workspaces");
+    mount(fakeClient(), "#/workspaces/local%2Fdemo-site-fix-login");
     await page.findByRole("contentinfo");
     await user.keyboard("h");
     await expect.poll(panel).toBeTruthy();

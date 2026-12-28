@@ -104,7 +104,6 @@ const rows = computed(() =>
       {{ text.repository }} <span class="mono">{{ distinct(repositories.map((r) => r.remote)) || text.unknown }}</span>
     </template>
     <template #actions>
-      <a class="btn" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
       <a
         v-for="name in onGithub"
         :key="name"
@@ -175,6 +174,14 @@ const rows = computed(() =>
     </dl>
   </BaseCard>
 
+  <section aria-labelledby="project-workspaces">
+    <h2 id="project-workspaces">{{ text.sections.workspaces }}</h2>
+    <EmptyState v-if="rows.length === 0" :title="emptyText.workspaces.title" :level="3">
+      {{ emptyText.workspaces.why }}
+    </EmptyState>
+    <WorkspaceTable v-else :client="client" :caption="text.caption(project.id)" :rows="rows" show-environment />
+  </section>
+
   <template v-if="repository">
     <RepositorySetup :key="`setup ${repository}`" :client="client" :repository="repository" :reader="reader" />
     <GithubRules :key="`rules ${repository}`" :client="client" :repository="repository" :reader="reader" />
@@ -200,17 +207,6 @@ const rows = computed(() =>
         </td>
       </tr>
     </DataTable>
-  </section>
-
-  <section aria-labelledby="project-workspaces">
-    <h2 id="project-workspaces">{{ text.sections.workspaces }}</h2>
-    <EmptyState v-if="rows.length === 0" :title="emptyText.workspaces.title" :level="3">
-      {{ emptyText.workspaces.why }}
-      <template #actions>
-        <a class="btn" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
-      </template>
-    </EmptyState>
-    <WorkspaceTable v-else :client="client" :caption="text.caption(project.id)" :rows="rows" show-environment />
   </section>
 
   <AgentTable :project="project" :read="agents" :reachable="clone !== null" :rules="rules ?? []" :part="part" />
