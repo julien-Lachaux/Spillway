@@ -17,6 +17,10 @@ export function onGithub(remote: string | null | undefined): string | null {
 const path = (branch: string) =>
   branch.split("/").map((part) => encodeURIComponent(part).replace(/'/g, "%27")).join("/");
 
+export const comparePage = (repository: string, base: string, branch: string) =>
+  webLink(`https://github.com/${repository}/compare/${path(base)}...${path(branch)}?expand=1`);
+export const pullRequestPage = (repository: string, number: number) =>
+  webLink(`https://github.com/${repository}/pull/${number}`);
 export const branchPage = (repository: string, branch: string) =>
   webLink(`https://github.com/${repository}/tree/${path(branch)}`);
 

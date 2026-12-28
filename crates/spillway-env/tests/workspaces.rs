@@ -2277,7 +2277,11 @@ fn changes_list_what_the_branch_holds_beyond_its_base() {
     m.commit(&worktree);
     fs::write(m.worktree("demo-feat").join("left"), "x").unwrap();
     let changed = data(&m.rpc("workspace.changes", args));
-    assert_eq!(changed["clean"], false);
+    assert_eq!(
+        (&changed["clean"], &changed["dirty_files"]),
+        (&json!(false), &json!(1))
+    );
+    assert!(!changed["subject"].as_str().unwrap().is_empty());
     assert_eq!(changed["commits"], 1);
     assert_ne!(changed["commit"], start["commit"]);
     assert_eq!(changed["commit"].as_str().unwrap().len(), 40);

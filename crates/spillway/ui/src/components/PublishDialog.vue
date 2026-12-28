@@ -9,29 +9,35 @@ import {
   DialogRoot,
   DialogTitle,
 } from "reka-ui";
-import { onMounted, ref, shallowRef, useTemplateRef } from "vue";
+import { computed, onMounted, ref, shallowRef, useTemplateRef } from "vue";
 
-import type { DataClient } from "../data/client";
-import type { PublicationRecap, TrackedTask } from "../data/types";
+import type { PublicationRecap, WorkspaceBranch } from "../data/types";
 import { explain, type Explained } from "../failure";
-import { publishText as words, text } from "../strings";
+import { branchText, publishText as words, text } from "../strings";
+import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import FormField from "./FormField.vue";
 import TextInput from "./TextInput.vue";
 
-const props = defineProps<{ client: DataClient; tracked: TrackedTask }>();
+const props = defineProps<{
+  title: string;
+  /** What would be sent, read when the window opens. */
+  read: () => Promise<PublicationRecap | WorkspaceBranch>;
+  /** The branch of a workspace, that no task had reviewed. */
+  unreviewed?: boolean;
+}>();
 const emit = defineEmits<{ close: []; publish: [title: string, commit: string] }>();
 
 const titleField = useTemplateRef<{ focus(): void }>("title-field");
-const title = ref(props.tracked.task.title);
+const title = ref(props.title);
 const missing = ref(false);
-const recap = shallowRef<PublicationRecap | null>(null);
+const recap = shallowRef<PublicationRecap | WorkspaceBranch | null>(null);
 const failure = shallowRef<Explained | null>(null);
 
 onMounted(async () => {
   try {
-    recap.value = await props.client.publicationRecap(props.tracked.orchestrator, props.tracked.task.id);
+    recap.value = await props.read();
   } catch (error) {
     failure.value = explain(error);
   }
@@ -45,6 +51,7 @@ function submit(): void {
   else emit("publish", title.value.trim(), recap.value.commit);
 }
 
+const branch = computed(() => (recap.value && "uncommitted" in recap.value ? recap.value : null));
 const counted = ({ commits, files, added, removed }: PublicationRecap) =>
   commits === null || files === null ? null : words.contentOf(commits, files, added ?? 0, removed ?? 0);
 </script>
@@ -54,8 +61,8 @@ const counted = ({ commits, files, added, removed }: PublicationRecap) =>
     <DialogPortal>
       <DialogOverlay class="overlay" />
       <DialogContent class="dialog">
-        <DialogTitle>{{ words.dialogTitle }}</DialogTitle>
-        <DialogDescription>{{ words.dialogLead }}</DialogDescription>
+        <DialogTitle>{{ unreviewed ? branchText.dialogTitle : words.dialogTitle }}</DialogTitle>
+        <DialogDescription>{{ branch?.pushed ? branchText.leadPushed : words.dialogLead }}</DialogDescription>
         <form class="form" novalidate @submit.prevent="submit">
           <FormField :label="words.title" :error="missing ? words.titleMissing : undefined" v-slot="field">
             <TextInput
@@ -76,13 +83,14 @@ const counted = ({ commits, files, added, removed }: PublicationRecap) =>
             </dd>
             <dt>{{ words.content }}</dt>
             <dd>{{ counted(recap) ?? words.contentUnknown }}</dd>
-            <dt>{{ words.commit }}</dt>
+            <dt>{{ unreviewed ? branchText.commit : words.commit }}</dt>
             <dd class="mono">{{ recap.commit.slice(0, 7) }}</dd>
             <dt>{{ words.reviews }}</dt>
-            <dd>{{ words.accepted }}</dd>
+            <dd>{{ unreviewed ? branchText.unreviewed : words.accepted }}</dd>
           </dl>
           <p v-if="failure"><FailureNote :failure="failure" /></p>
           <p role="status" class="detail loading">{{ recap || failure ? "" : words.loading }}</p>
+          <BaseBanner v-if="branch && branch.uncommitted !== 0" as="p" severity="warning">{{ branchText.uncommitted(branch.uncommitted) }}</BaseBanner>
           <template v-if="recap">
             <p class="detail">{{ words.from }}</p>
             <p v-if="recap.public !== false">
@@ -92,7 +100,7 @@ const counted = ({ commits, files, added, removed }: PublicationRecap) =>
           </template>
           <p class="dialog-actions">
             <DialogClose as-child><BaseButton>{{ text.cancel }}</BaseButton></DialogClose>
-            <BaseButton type="submit" look="primary" :unavailable="!recap">{{ words.submit }}</BaseButton>
+            <BaseButton type="submit" look="primary" :unavailable="!recap">{{ unreviewed ? branchText.submit : words.submit }}</BaseButton>
           </p>
         </form>
       </DialogContent>

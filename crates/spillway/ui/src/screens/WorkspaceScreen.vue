@@ -8,6 +8,7 @@ import PageHeader from "../components/PageHeader.vue";
 import ActionButton from "../components/ActionButton.vue";
 import AddressLink from "../components/AddressLink.vue";
 import BranchLink from "../components/BranchLink.vue";
+import WorkspacePullRequest from "../components/WorkspacePullRequest.vue";
 import OpenButton from "../components/OpenButton.vue";
 import RestartButton from "../components/RestartButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
@@ -126,6 +127,14 @@ const lines = computed(() =>
     <p><TechnicalDetail :words="workspace.error.message" /></p>
   </template>
   <StartSteps :workspace="workspace" :has-up="hasUp" />
+  <WorkspacePullRequest
+    v-if="environment.status === 'ok'"
+    :key="`${environment.name}/${workspace.slug}`"
+    :client="client"
+    :environment="environment.name"
+    :workspace="workspace"
+    :task="linked ?? null"
+  />
   <TabGroup
     v-model="shown"
     :label="text.tabsLabel(workspace.slug)"

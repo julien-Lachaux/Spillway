@@ -564,6 +564,7 @@ pub fn open_pull_request(
     let answer = call(&format!("{API}{path}"), Some(token), Some(&request))?;
     let found = if answer.status == 422 {
         let owner = repository.split('/').next().unwrap_or_default();
+        let head = encoded(head);
         let list = get(token, &format!("{path}?state=open&head={owner}:{head}"))?;
         list.body[0].clone()
     } else {
@@ -640,9 +641,9 @@ fn encoded(name: &str) -> String {
 /// Ask GitHub for `branch` of `repository` (`owner/name`) and its pull request.
 pub fn branch_on_github(token: &Token, repository: &str, branch: &str) -> Result<OnGithub, String> {
     let owner = repository.split('/').next().unwrap_or_default();
-    let branch = encoded(branch);
+    let head = encoded(branch);
     // The most recent first.
-    let query = format!("state=all&head={owner}:{branch}&per_page={PER_PAGE}");
+    let query = format!("state=all&head={owner}:{head}&per_page={PER_PAGE}");
     let answer = get(token, &format!("/repos/{repository}/pulls?{query}"))?;
     let Some(listed) = answer.body.as_array().filter(|_| answer.status == 200) else {
         return Err(answer.why());
@@ -657,15 +658,27 @@ pub fn branch_on_github(token: &Token, repository: &str, branch: &str) -> Result
             pull_request,
         });
     }
+    Ok(OnGithub {
+        branch: branch_commit(token, repository, branch)?.is_some(),
+        pull_request,
+    })
+}
+
+/// The commit GitHub has for a branch; `None` when it does not have the branch.
+pub fn branch_commit(
+    token: &Token,
+    repository: &str,
+    branch: &str,
+) -> Result<Option<String>, String> {
+    let branch = encoded(branch);
     let answer = get(
         token,
         &format!("/repos/{repository}/git/ref/heads/{branch}"),
     )?;
-    match answer.status {
-        200 | 404 => Ok(OnGithub {
-            branch: answer.status == 200,
-            pull_request,
-        }),
+    let commit = answer.body["object"]["sha"].as_str();
+    match (answer.status, commit) {
+        (200, Some(commit)) => Ok(Some(plain(commit))),
+        (404, _) => Ok(None),
         _ => Err(answer.why()),
     }
 }

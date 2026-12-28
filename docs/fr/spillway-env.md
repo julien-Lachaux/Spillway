@@ -456,7 +456,8 @@ son rapport et son journal : les deux sont ce qu'elle dit, pas une preuve.
 `agent logs` donne les dernières lignes de la sortie standard et d'erreur (200 par défaut, 5000 au plus ; les 2 à 4 derniers Mio
 sont gardés), telles quelles : **non fiables**.
 
-`workspace changes` donne le `commit` de tête, si le worktree est `clean`, le nombre de `commits` que `base` n'a pas
+`workspace changes` donne le `commit` de tête et son `subject`, si le worktree est `clean`, le nombre de `dirty_files` dont
+le travail n'est dans aucun commit, le nombre de `commits` que `base` n'a pas
 (`origin/<base>` quand le clone l'a), et les `files` commités depuis que la branche l'a quittée, avec les lignes `added` et
 `removed` (`null` pour un fichier binaire). Il ne récupère rien.
 
@@ -1118,4 +1119,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: 09ae81588bed39dca914902b3e695f75f57e86bc -->
+<!-- translates: 9c3b19671579494f366f46e562256a8d35f12c2b -->

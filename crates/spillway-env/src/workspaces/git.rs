@@ -401,6 +401,12 @@ impl<'a> Git<'a> {
         Ok(u32::try_from(lines).unwrap_or(u32::MAX))
     }
 
+    /// The first line of the message of `commit`; empty without one.
+    pub async fn subject(&self, dir: &Path, commit: &str) -> Result<String, ContractError> {
+        let args = ["log", "-1", "--format=%s", commit, "--"];
+        Ok(self.line(dir, &args).await?.unwrap_or_default())
+    }
+
     /// Commits missing from the upstream; `None` without one.
     pub async fn ahead(&self, worktree: &Path) -> Result<Option<u32>, ContractError> {
         let args = ["rev-list", "--count", "@{upstream}..HEAD"];
