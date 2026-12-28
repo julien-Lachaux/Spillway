@@ -5,7 +5,7 @@ import { fixed, states } from "../story";
 
 const meta: Meta = {
   title: "Composants complexes/SidebarBar",
-  tags: ["stable", "v1.1.1"],
+  tags: ["stable", "v1.1.2"],
   parameters: { ...fixed, ...states },
 };
 export default meta;
