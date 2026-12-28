@@ -171,7 +171,7 @@ Toutes les 5 secondes, la tâche la plus ancienne d'abord :
   Passé le délai, elle est arrêtée.
 - **Une session qui dit `done`** est suivie des tests du projet (`workspace.tests-start`, `tests-show`), si sa branche de
   base en déclare. Ils doivent passer : un run rouge est un échec, et le `fixer` reçoit la fin de la sortie. Un runner
-  injoignable, une commande ou une approbation manquante, ou des fichiers non commités font attendre la tâche (`runner`,
+  injoignable, une commande, une image ou une approbation manquante, ou des fichiers non commités font attendre la tâche (`runner`,
   `operator`) ; elle ne passe jamais à la suite.
 - **Une tentative terminée** est inscrite au journal (`finish`). Un travail réussi passe en `review` ; tout le reste fait
   une nouvelle tentative, jusqu'à `max_attempts` depuis le dernier `task.retry`. Après un quota ou une erreur du
@@ -359,4 +359,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 0fa96294d20906cef295f692210ba88f7fe2f941 -->
+<!-- translates: e305850e30b167ab5013cd8bba8a5b8eec09a686 -->

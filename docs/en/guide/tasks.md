@@ -15,7 +15,9 @@ A task hands work to an agent, on its own branch and workspace.
 - a project whose agents may run there: a new project is in the Standard mode, and its first task waits for
   you until you [trust its repository or change the mode](repository.md#change-the-mode-of-the-agents);
 - the [model matrix](../model-routing.md), which says which models each level may use;
-- a runner, only when the project declares tests: without one, its tasks wait before the review.
+- what runs the tests, only when the project declares some: a runner, or on this computer without one,
+  [a container](../spillway-env.md#the-tests-without-a-runner), with an image that the project declares. Without
+  either, its tasks wait before the review.
 
 A task of the highest level never runs in the Standard mode on a shared machine, which this computer is,
 even for a trusted repository: use the Sandbox or the Conteneur mode.

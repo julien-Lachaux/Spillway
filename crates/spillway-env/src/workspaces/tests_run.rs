@@ -1,5 +1,6 @@
 //! `workspace.tests-start` and `tests-show`: the test commands the project declares, as they are
-//! at the base branch, run on a runner through `runq-remote` from the worktree.
+//! at the base branch, run on a runner through `runq-remote` from the worktree, or in a container on
+//! a workstation without a runner ([`tests_here`]).
 //!
 //! They need the operator's approval, as `up` and `down`: their argv and the files it names. Like
 //! an agent session, a run is handed to a supervisor process and outlives the call. `passed` is
@@ -26,7 +27,7 @@ use super::exec::{self, Spec};
 use super::git::Git;
 use super::project;
 use super::store::{create_private_dir, write_atomically};
-use super::{internal, runtime, up, Context, Output};
+use super::{internal, runtime, tests_here, up, Context, Output};
 use crate::machine::{read_bounded, Machine};
 
 const PROGRAM: &str = "runq-remote";
@@ -244,7 +245,10 @@ pub async fn start(
             &[],
         )?;
     }
-    if !commands.is_empty() && program(context.machine).is_none() {
+    if !commands.is_empty() && tests_here::applies(context) {
+        let engine = context.engine_for_changes()?;
+        tests_here::ready(context, engine.as_ref(), &git, &project, &base_commit).await?;
+    } else if !commands.is_empty() && program(context.machine).is_none() {
         return Err(ContractError::new(
             ErrorCode::NotConfigured,
             "runq-remote is not installed on this environment",
@@ -312,11 +316,12 @@ pub fn show(context: &Context<'_>, slug: &str, tail: u32) -> Result<Output, Cont
 }
 
 /// End what runs and remove the files of a removed workspace.
-pub fn forget(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
+pub async fn forget(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
     let files = Files::new(context.store.dir(), slug);
     if let Some(run) = files.load()?.filter(|r| r.finished_at.is_none()) {
         end_processes(&run.marker, run.supervisor.filter(|_| files.supervised()));
     }
+    tests_here::forget(context, slug, &files.dir).await?;
     match fs::remove_dir_all(&files.dir) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => {
             Err(internal(format!("cannot delete the test run: {e}")))
@@ -343,14 +348,33 @@ pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), Contract
         .filter(|r| r.finished_at.is_none())
         .ok_or_else(|| ContractError::invalid("no test run to supervise"))?;
     let record = context.store.load(slug)?;
+    // Said before the wait for the turn, so that the run can be ended meanwhile.
+    run.supervisor = leader;
+    files.save(&run)?;
+    let mut here = match tests_here::applies(context) {
+        true => Some(
+            tests_here::Here::prepare(context, &record, &run.base, &run.commit, &files.dir)
+                .await
+                .map_err(|e| e.message),
+        ),
+        false => None,
+    };
+    let tree = match &here {
+        Some(Ok(here)) => here.tree(),
+        _ => record.worktree.clone(),
+    };
     let place = Place {
         project: &record.project,
-        worktree: &record.worktree,
+        worktree: &tree,
         slug: Some(&record.slug),
         label: slug,
         hook: &Hook::of_test,
     };
-    execute(context, &files, &mut run, leader, &place).await?;
+    let done = execute(context, &files, &mut run, leader, &place, here.as_mut()).await;
+    if let Some(Ok(here)) = here {
+        here.end().await;
+    }
+    done?;
     files.save(&run)
 }
 
@@ -376,7 +400,7 @@ pub(super) struct Place<'a> {
     pub hook: &'a dyn Fn(&str) -> Hook,
 }
 
-/// Run the commands on the runner until one does not end well, and set how it ended. The caller
+/// Run the commands on the runner, or `here` on this environment, until one does not end well, and set how it ended. The caller
 /// saves it.
 pub(super) async fn execute(
     context: &Context<'_>,
@@ -384,6 +408,7 @@ pub(super) async fn execute(
     run: &mut Run,
     leader: Option<i32>,
     place: &Place<'_>,
+    mut here: Option<&mut Result<tests_here::Here<'_>, String>>,
 ) -> Result<(), ContractError> {
     run.supervisor = leader;
     files.save(run)?;
@@ -427,10 +452,15 @@ pub(super) async fn execute(
             place.worktree,
             &[],
         );
-        let done = match (approved, program(context.machine)) {
-            (Err(e), _) => Err(e.message),
-            (Ok(()), None) => Err("runq-remote is not installed".into()),
-            (Ok(()), Some(program)) => {
+        let done = match (approved, here.as_deref_mut(), program(context.machine)) {
+            (_, Some(Err(why)), _) => Err(why.clone()),
+            (Err(e), _, _) => Err(e.message),
+            (Ok(()), Some(Ok(here)), _) => here.run(argv, &mut write).await.map(|(code, own)| {
+                ran = code.filter(|_| own);
+                code
+            }),
+            (Ok(()), None, None) => Err("runq-remote is not installed".into()),
+            (Ok(()), None, Some(program)) => {
                 let mut args = ["--label", place.label, "--"].map(OsStr::new).to_vec();
                 args.extend(argv.iter().map(OsStr::new));
                 let spec = Spec {

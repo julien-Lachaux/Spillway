@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
 import { linked } from "../src/model";
-import { isMissing, lacksRunner, levelReached, readinessOf, refusesTop } from "../src/readiness";
+import { isMissing, lacksRunner, levelReached, readinessOf, refusesTop, testsHere } from "../src/readiness";
 import { placesOf } from "../src/trust";
 
 const client = fakeClient();
@@ -65,8 +65,12 @@ describe("a runner", () => {
     const [place] = placesOf(project).filter((p) => p.environment.name === "local");
     expect(lacksRunner([])).toBe(false);
     expect(lacksRunner([place!])).toBe(true);
+    // The workstation then runs the tests itself; a server does not.
+    expect(testsHere([place!])).toBe(true);
+    expect(testsHere([{ ...place!, environment: { ...place!.environment, name: "dev-server-1" } }])).toBe(false);
     const attached = { ...place!, environment: { ...place!.environment, info: { ...place!.environment.info!, runner: "dev-server-1" } } };
     expect(lacksRunner([place!, attached])).toBe(false);
+    expect(testsHere([place!, attached])).toBe(false);
     expect(lacksRunner([{ ...place!, environment: { ...place!.environment, info: null } }])).toBe(false);
   });
 });

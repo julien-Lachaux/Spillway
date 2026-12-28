@@ -22,7 +22,7 @@ import type { Configuration, Orchestrator } from "../data/types";
 import { useLoad } from "../load";
 import { topByDefault, topOf, useMatrix } from "../matrix";
 import { cardId, projectNamed, repositoryOf, type Project } from "../model";
-import { lacksRunner, levelReached, refusesTop } from "../readiness";
+import { lacksRunner, levelReached, refusesTop, testsHere } from "../readiness";
 import { href } from "../route";
 import { formText, levelName, levelText, projectFormText, readyText, taskType, text, trustText } from "../strings";
 import { placesOf } from "../trust";
@@ -117,13 +117,13 @@ const byDefault = computed(() =>
 );
 /** The level the task will be picked at. */
 const picked = computed(() => (byDefault.value ? top.value : form.level));
-/** A level that waits for the operator, who may validate it with the creation. */
 /** The one it reaches when no model below has a provider. */
 const reached = computed(() => {
   if (!matrix.value || !target.value) return picked.value;
   const here = props.configuration?.providers.filter((p) => places.value.some((one) => one.environment.name === p.environment));
   return levelReached(matrix.value, picked.value, target.value.project, here ?? []);
 });
+/** A level that waits for the operator, who may validate it with the creation. */
 const askable = computed(() => !byDefault.value && form.level >= top.value);
 const remote = computed(() => target.value !== undefined && target.value.orchestrator !== "local");
 /** What the operator account is told on a remote orchestrator. */
@@ -328,7 +328,7 @@ function leave(): void {
       </div>
     </div>
 
-    <p v-if="lacksRunner(places)" class="detail">{{ readyText.runner.about }}</p>
+    <p v-if="lacksRunner(places)" class="detail">{{ testsHere(places) ? readyText.runner.here : readyText.runner.about }}</p>
 
     <div class="two">
       <div class="field">

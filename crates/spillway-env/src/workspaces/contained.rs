@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::environment::Kind;
-use spillway_engine::agent::{self, Agent, Input};
+use spillway_engine::agent::{self, Agent, Input, Purpose};
 use spillway_engine::gateway::Gateway;
 use spillway_engine::{
     ContainerEngine, ContainerId, ContainerState, EngineError, ExitOutcome, ImageRef, LogQuery,
@@ -166,20 +166,24 @@ pub(super) fn provided(
             })?),
             None => None,
         };
-    let get = |key: &str, default: &'static str| context.settings.get(key).unwrap_or(default);
-    let resources = project::resources([
-        get(settings::AGENT_CPUS, CPUS),
-        get(settings::AGENT_MEMORY, MEMORY),
-        get(settings::AGENT_PIDS, PIDS),
-    ])?;
     Ok(Provided {
         provider,
         contained,
         program,
         key,
         list: list(machine, context.settings.kind)?,
-        resources,
+        resources: resources(&context.settings)?,
     })
+}
+
+/// What the container of an agent, or of a test run of this environment, may use at most.
+pub(super) fn resources(settings: &Settings) -> Result<ResourceLimits, ContractError> {
+    let get = |key: &str, default: &'static str| settings.get(key).unwrap_or(default);
+    project::resources([
+        get(settings::AGENT_CPUS, CPUS),
+        get(settings::AGENT_MEMORY, MEMORY),
+        get(settings::AGENT_PIDS, PIDS),
+    ])
 }
 
 /// Everything a session needs, checked: nothing is missing that only the operator can add.
@@ -331,7 +335,7 @@ pub struct End {
     pub report: String,
 }
 
-fn names(slug: &str) -> Result<WorkspaceNames, String> {
+pub(super) fn names(slug: &str) -> Result<WorkspaceNames, String> {
     WorkspaceNames::new(slug).map_err(|e| e.to_string())
 }
 
@@ -340,7 +344,7 @@ pub async fn running(
     engine: &dyn ContainerEngine,
     slug: &str,
 ) -> Result<Option<ContainerId>, String> {
-    let found = agent::find(engine, &names(slug)?).await;
+    let found = agent::find(engine, Purpose::Agent, &names(slug)?).await;
     Ok(found
         .map_err(|e| e.to_string())?
         .filter(|c| c.state == ContainerState::Running)
@@ -348,7 +352,7 @@ pub async fn running(
 }
 
 pub async fn remove(engine: &dyn ContainerEngine, slug: &str) -> Result<(), String> {
-    agent::remove(engine, &names(slug)?)
+    agent::remove(engine, Purpose::Agent, &names(slug)?)
         .await
         .map_err(|e| e.to_string())
 }
@@ -459,6 +463,7 @@ pub(super) async fn run(
     env.insert("SPILLWAY_AGENT_REPORT".into(), REPORT.into());
     let environment = context.settings.get(settings::ENV_NAME).unwrap_or("local");
     let plan = agent::plan(Agent {
+        purpose: Purpose::Agent,
         workspace: &workspace,
         environment,
         project: work.project,
@@ -467,6 +472,7 @@ pub(super) async fn run(
         argv: provided.argv(work.model, work.role),
         env,
         inputs: &inputs,
+        home: None,
         resources: provided.resources,
         gateway: Gateway {
             image: ready.gateway_image,
@@ -476,7 +482,7 @@ pub(super) async fn run(
     })
     .map_err(|e| e.to_string())?;
 
-    let id = agent::start(engine, &workspace, &plan)
+    let id = agent::start(engine, Purpose::Agent, &workspace, &plan)
         .await
         .map_err(|e| e.to_string())?;
     let ended = engine.wait(&id, Some(work.limit)).await;
@@ -498,9 +504,9 @@ pub(super) async fn run(
             "spillway-env: the output of the agent is lost: {e}"
         )),
     }
-    refusals(engine, &workspace, each).await;
+    refusals(engine, Purpose::Agent, &workspace, each).await;
     // Whatever happened, nothing of it goes on.
-    agent::remove(engine, &workspace)
+    agent::remove(engine, Purpose::Agent, &workspace)
         .await
         .map_err(|e| format!("the container of the agent may still be there: {e}"))?;
     let code = match ended.map_err(|e| e.to_string())? {
@@ -523,12 +529,13 @@ pub(super) async fn run(
 
 /// What the gateway refused, at the end of the log of the session: the operator reads there which
 /// domain is missing.
-async fn refusals(
+pub(super) async fn refusals(
     engine: &dyn ContainerEngine,
+    purpose: Purpose,
     workspace: &WorkspaceNames,
     each: &mut dyn FnMut(&str),
 ) {
-    let Ok(Some(gateway)) = agent::find_gateway(engine, workspace).await else {
+    let Ok(Some(gateway)) = agent::find_gateway(engine, purpose, workspace).await else {
         return;
     };
     let tail = LogQuery::tail(GATEWAY_LOG_TAIL);

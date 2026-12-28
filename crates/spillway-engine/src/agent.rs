@@ -2,6 +2,9 @@
 //! `specs/spec-container-engine.md`, section 7.2): one per workspace, seeing its worktree, what it
 //! needs to run (read-only), and nothing else of the environment. It has no route to the outside:
 //! its [`gateway`] lets the allowed domain names through. Engine-neutral: no adapter is named here.
+//!
+//! The declared tests of a workspace run the same way on a workstation without a runner
+//! ([`Purpose::Tests`]), beside its agent and without anything in common with it.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -11,7 +14,7 @@ use crate::{
     ContainerEngine, ContainerId, ContainerInfo, ContainerName, ContainerSpec, EngineError,
     ImageRef, Labels, Mount, NetworkAttachment, NetworkInfo, NetworkName, NetworkSpec, ObjectKind,
     PullPolicy, RemoveOpts, ResourceLimits, Selector, WorkspaceNames, LABEL_KIND, LABEL_PROJECT,
-    LABEL_WORKSPACE,
+    LABEL_RUN, LABEL_WORKSPACE,
 };
 
 /// Where the worktree is in the container.
@@ -19,6 +22,57 @@ pub const WORKTREE_DIR: &str = "/workspace";
 /// The home folder of the agent: in memory, gone with the container.
 pub const HOME_DIR: &str = "/home/agent";
 const TMPFS_BYTES: u64 = 256 << 20;
+
+/// What the container of a workspace is for. The objects of one are never those of the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    Agent,
+    /// A run of the declared tests, on a checkout of its own. Not labelled for the workspace: the
+    /// audit of its application would refuse a checkout that is not its worktree, so
+    /// `workspace.down` removes these objects by itself.
+    Tests,
+}
+
+impl Purpose {
+    fn kind(self) -> ObjectKind {
+        match self {
+            Self::Agent => ObjectKind::Agent,
+            Self::Tests => ObjectKind::Run,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Agent => LABEL_WORKSPACE,
+            Self::Tests => LABEL_RUN,
+        }
+    }
+
+    /// `agent-<slug>` or `tests-<slug>`. Not a `ws-` name: the objects of an agent belong to the
+    /// workspace by their label, so that `workspace.down` removes them and the posture audit
+    /// covers the container like any other.
+    pub fn name(self, workspace: &WorkspaceNames) -> String {
+        let prefix = match self {
+            Self::Agent => "agent",
+            Self::Tests => "tests",
+        };
+        format!("{prefix}-{}", workspace.slug())
+    }
+
+    /// `_` is in no slug: the gateway of `demo` never has the name of the agent of another
+    /// workspace.
+    pub fn gateway_name(self, workspace: &WorkspaceNames) -> String {
+        format!("{}_gateway", self.name(workspace))
+    }
+
+    fn selector(self, workspace: &WorkspaceNames) -> Result<Selector, EngineError> {
+        Selector::label(self.label(), workspace.slug())
+    }
+
+    fn owns(self, labels: &BTreeMap<String, String>) -> bool {
+        labels.get(LABEL_KIND).map(String::as_str) == Some(self.kind().as_str())
+    }
+}
 
 /// Something the agent reads: its program, its brief. Never writable, so that no session changes
 /// what the next one runs.
@@ -33,6 +87,7 @@ pub struct Input<'a> {
 /// What the caller decides about one agent.
 #[derive(Debug, Clone)]
 pub struct Agent<'a> {
+    pub purpose: Purpose,
     pub workspace: &'a WorkspaceNames,
     pub environment: &'a str,
     pub project: &'a str,
@@ -46,6 +101,9 @@ pub struct Agent<'a> {
     /// inherited.
     pub env: BTreeMap<String, String>,
     pub inputs: &'a [Input<'a>],
+    /// A folder of the environment for its home folder, when memory is too small for what it
+    /// keeps there (the cache of a package manager). `None`: in memory.
+    pub home: Option<&'a Path>,
     pub resources: ResourceLimits,
     pub gateway: Gateway<'a>,
 }
@@ -63,21 +121,10 @@ fn invalid(message: &str) -> EngineError {
     EngineError::InvalidSpec(message.to_string())
 }
 
-/// `agent-<slug>`. Not a `ws-` name: the objects belong to the workspace by their label, so that
-/// `workspace.down` removes them and the posture audit covers the container like any other.
-pub fn name(workspace: &WorkspaceNames) -> String {
-    format!("agent-{}", workspace.slug())
-}
-
-/// `_` is in no slug: the gateway of `demo` never has the name of the agent of another workspace.
-fn gateway_name(workspace: &WorkspaceNames) -> String {
-    format!("{}_gateway", name(workspace))
-}
-
 fn labels(agent: &Agent<'_>) -> Result<Labels, EngineError> {
-    Labels::new(ObjectKind::Agent, agent.environment)?
+    Labels::new(agent.purpose.kind(), agent.environment)?
         .with(LABEL_PROJECT, agent.project)?
-        .with(LABEL_WORKSPACE, agent.workspace.slug())
+        .with(agent.purpose.label(), agent.workspace.slug())
 }
 
 /// The worktree in [`WORKTREE_DIR`]. Refuses one that would give the container more than the
@@ -114,8 +161,8 @@ pub fn plan(agent: Agent<'_>) -> Result<AgentPlan, EngineError> {
     gateway::pinned("agent", &agent.image)?;
     let mounts = worktree_mounts(agent.worktree, false)?;
     let labels = labels(&agent)?;
-    let inside = NetworkName::new(name(agent.workspace))?;
-    let outside = NetworkName::new(gateway_name(agent.workspace))?;
+    let inside = NetworkName::new(agent.purpose.name(agent.workspace))?;
+    let outside = NetworkName::new(agent.purpose.gateway_name(agent.workspace))?;
     let network = |name: &NetworkName, internal| NetworkSpec {
         name: name.clone(),
         labels: labels.clone(),
@@ -124,14 +171,14 @@ pub fn plan(agent: Agent<'_>) -> Result<AgentPlan, EngineError> {
     let networks = [network(&inside, true), network(&outside, false)];
     let gateway = gateway::container(
         agent.gateway,
-        ContainerName::new(gateway_name(agent.workspace))?,
+        ContainerName::new(agent.purpose.gateway_name(agent.workspace))?,
         labels.clone(),
         &inside,
         &outside,
     )?;
 
     let mut container = ContainerSpec::new(
-        ContainerName::new(name(agent.workspace))?,
+        ContainerName::new(agent.purpose.name(agent.workspace))?,
         agent.image,
         labels,
         agent.resources,
@@ -156,12 +203,19 @@ pub fn plan(agent: Agent<'_>) -> Result<AgentPlan, EngineError> {
             read_only: true,
         });
     }
-    for target in ["/tmp", HOME_DIR] {
-        container.mounts.push(Mount::Tmpfs {
-            target: target.into(),
-            size_bytes: TMPFS_BYTES,
-        });
-    }
+    let tmpfs = |target: &str| Mount::Tmpfs {
+        target: target.into(),
+        size_bytes: TMPFS_BYTES,
+    };
+    container.mounts.push(tmpfs("/tmp"));
+    container.mounts.push(match agent.home {
+        None => tmpfs(HOME_DIR),
+        Some(home) => Mount::Bind {
+            source: gateway::utf8("home", home)?.into(),
+            target: HOME_DIR.into(),
+            read_only: false,
+        },
+    });
     container.networks = vec![NetworkAttachment {
         network: inside,
         aliases: Vec::new(),
@@ -182,13 +236,14 @@ pub fn plan(agent: Agent<'_>) -> Result<AgentPlan, EngineError> {
 /// error, nothing runs.
 pub async fn start(
     engine: &dyn ContainerEngine,
+    purpose: Purpose,
     workspace: &WorkspaceNames,
     plan: &AgentPlan,
 ) -> Result<ContainerId, EngineError> {
     for image in [&plan.gateway.image, &plan.container.image] {
         engine.ensure_image(image, PullPolicy::Never).await?;
     }
-    remove(engine, workspace).await?;
+    remove(engine, purpose, workspace).await?;
     let started = async {
         for network in &plan.networks {
             engine.ensure_network(network).await?;
@@ -201,7 +256,7 @@ pub async fn start(
     .await;
     if started.is_err() {
         // The first error is the one to report; `workspace.down` removes what stays.
-        let _ = remove(engine, workspace).await;
+        let _ = remove(engine, purpose, workspace).await;
     }
     started
 }
@@ -209,56 +264,54 @@ pub async fn start(
 /// The container of the workspace's agent, in any state.
 pub async fn find(
     engine: &dyn ContainerEngine,
+    purpose: Purpose,
     workspace: &WorkspaceNames,
 ) -> Result<Option<ContainerInfo>, EngineError> {
-    named(engine, workspace, name(workspace)).await
+    named(engine, purpose, workspace, purpose.name(workspace)).await
 }
 
 /// The container of its gateway, in any state.
 pub async fn find_gateway(
     engine: &dyn ContainerEngine,
+    purpose: Purpose,
     workspace: &WorkspaceNames,
 ) -> Result<Option<ContainerInfo>, EngineError> {
-    named(engine, workspace, gateway_name(workspace)).await
+    named(engine, purpose, workspace, purpose.gateway_name(workspace)).await
 }
 
 async fn named(
     engine: &dyn ContainerEngine,
+    purpose: Purpose,
     workspace: &WorkspaceNames,
     name: String,
 ) -> Result<Option<ContainerInfo>, EngineError> {
-    let found = engine.list_containers(&selector(workspace)?).await?;
+    let found = engine
+        .list_containers(&purpose.selector(workspace)?)
+        .await?;
     Ok(found
         .into_iter()
-        .find(|c| c.name.as_str() == name && is_agent(&c.labels)))
-}
-
-fn selector(workspace: &WorkspaceNames) -> Result<Selector, EngineError> {
-    Selector::label(LABEL_WORKSPACE, workspace.slug())
-}
-
-fn is_agent(labels: &BTreeMap<String, String>) -> bool {
-    labels.get(LABEL_KIND).map(String::as_str) == Some(ObjectKind::Agent.as_str())
+        .find(|c| c.name.as_str() == name && purpose.owns(&c.labels)))
 }
 
 /// Remove the agent of the workspace, running or not, with its gateway and its networks. Nothing
 /// there is a success.
 pub async fn remove(
     engine: &dyn ContainerEngine,
+    purpose: Purpose,
     workspace: &WorkspaceNames,
 ) -> Result<(), EngineError> {
-    let selector = selector(workspace)?;
+    let selector = purpose.selector(workspace)?;
     let opts = RemoveOpts {
         force: true,
         anonymous_volumes: true,
     };
     for container in engine.list_containers(&selector).await? {
-        if is_agent(&container.labels) {
+        if purpose.owns(&container.labels) {
             engine.remove(&container.id, opts).await?;
         }
     }
     let networks: Vec<NetworkInfo> = engine.list_networks(&selector).await?;
-    for network in networks.iter().filter(|n| is_agent(&n.labels)) {
+    for network in networks.iter().filter(|n| purpose.owns(&n.labels)) {
         engine.remove_network(&network.name).await?;
     }
     Ok(())

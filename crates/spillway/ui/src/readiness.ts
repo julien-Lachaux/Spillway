@@ -25,6 +25,9 @@ export function lacksRunner(places: Place[]): boolean {
   return places.length > 0 && places.every((p) => p.environment.info && !runs(p));
 }
 
+/** Whether this workstation then runs the tests of the project itself, in a container. */
+export const testsHere = (places: Place[]): boolean => lacksRunner(places) && places.some((p) => p.environment.name === "local");
+
 export function readinessOf(
   project: Project,
   given: {
