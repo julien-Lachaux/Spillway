@@ -3978,3 +3978,152 @@ fn a_project_that_is_not_isolated_keeps_its_command() {
     assert_ne!(m.read("received"), "");
     assert!(!m.read("engine/log").contains("create"));
 }
+
+const ENV_FILE: &str = "[workspace.env_file]\npath = \".env\"\n[workspace.env_file.variables]\n\
+                        STACK = \"{name}\"\nDB_PORT = \"{port:db}\"\nTEST_DB_PORT = \"{port:test}\"\n\
+                        DB_URL = \"db://localhost:{port:db}/x?a=1&b\"\nSITE = \"{url}\"\n";
+
+impl Machine {
+    /// `demo` with an environment file, and what its `up` command finds in it.
+    fn with_env_file(definition: &str, ignored: &str) -> Self {
+        let m = Self::new();
+        let base = "home/spillway/demo/repo";
+        m.write(&format!("{base}/.spillway/project.toml"), definition);
+        m.write(&format!("{base}/.gitignore"), ignored);
+        let body = format!(
+            "cat .env > '{}'\ncase $SPILLWAY_WORKSPACE_SLUG in\n\
+             demo-feat) {}\n;; demo-feat-2) {}\n;; esac",
+            m.text("found"),
+            m.start("demo-feat", &WEB),
+            m.start("demo-feat-2", &WEB)
+        );
+        m.hooks("demo", &body);
+        m.commit(&m.repo("demo"));
+        if definition.contains("up =") {
+            data(&m.approve(&[]));
+        }
+        m
+    }
+
+    fn variables(&self, slug: &str) -> std::collections::BTreeMap<String, String> {
+        fs::read_to_string(self.worktree(slug).join(".env"))
+            .unwrap()
+            .lines()
+            .filter_map(|l| l.split_once('='))
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+}
+
+#[test]
+fn two_workspaces_of_a_project_share_no_name_and_no_port() {
+    let m = Machine::with_env_file(&format!("{DEFINITION}{ENV_FILE}"), ".env\n");
+    let ups: Vec<_> = std::thread::scope(|s| {
+        let started: Vec<_> = ["feat", "feat-2"].map(|b| s.spawn(|| m.up(b))).into();
+        started.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    ups.iter().for_each(|o| {
+        data(o);
+    });
+    let (one, two) = (m.variables("demo-feat"), m.variables("demo-feat-2"));
+    assert_eq!(one["STACK"], "ws-demo-feat");
+    assert_eq!(two["STACK"], "ws-demo-feat-2");
+    assert_eq!(one["SITE"], "https://demo-feat.dev.example.com");
+    let url = format!("'db://localhost:{}/x?a=1&b'", one["DB_PORT"]);
+    assert_eq!(one["DB_URL"], url);
+    let ports = [&one, &two].map(|v| [v["DB_PORT"].clone(), v["TEST_DB_PORT"].clone()]);
+    let distinct: std::collections::BTreeSet<_> = ports.iter().flatten().collect();
+    assert_eq!(distinct.len(), 4, "{ports:?}");
+    // There before the command, and not in its environment.
+    assert!(m.read("found").contains("STACK=ws-demo-feat"));
+    assert!(!m.read("received").contains("DB_PORT"));
+
+    // The next start keeps the ports, and what was added to the file.
+    let file = m.worktree("demo-feat").join(".env");
+    let text = fs::read_to_string(&file).unwrap();
+    fs::write(&file, format!("{text}MINE=1\n")).unwrap();
+    data(&m.up("feat"));
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        format!("{text}MINE=1\n")
+    );
+
+    // Not in the way of `down`, which gives the ports back.
+    data(&m.rpc("workspace.down", json!({"slug": "demo-feat"})));
+    data(&m.up("feat"));
+    assert_eq!(m.variables("demo-feat")["DB_PORT"], one["DB_PORT"]);
+}
+
+/// What the documentation says of the containers that take a reserved port.
+#[test]
+fn a_container_that_publishes_a_port_is_left_alone_only_without_the_workspaces_name() {
+    let m = Machine::with_env_file(&format!("{DEFINITION}{ENV_FILE}"), ".env\n");
+    data(&m.up("feat"));
+    let port = m.variables("demo-feat")["TEST_DB_PORT"].clone();
+    let database = Container { name: "db", ..WEB };
+    let published =
+        format!(r#""PortBindings":{{"5432/tcp":[{{"HostIp":"127.0.0.1","HostPort":"{port}"}}]}}"#);
+    let lines = m
+        .start("demo-feat", &database)
+        .replace(r#""PortBindings":{}"#, &published);
+    assert!(lines.contains(&published));
+    let run = |lines: &str| {
+        let done = Command::new("/bin/sh").args(["-c", lines]).status();
+        assert!(done.unwrap().success());
+    };
+
+    // Started by hand, as `{slug}-test`: neither refused by the next `up` nor removed by `down`.
+    run(&lines.replace("ws-demo-feat-db", "demo-feat-test"));
+    data(&m.up("feat"));
+    data(&m.rpc("workspace.down", json!({"slug": "demo-feat"})));
+    let id = id_of("ws-demo-feat-db");
+    let container = m.path(&format!("engine/containers/{id}"));
+    assert!(container.is_file());
+
+    // With the name of the workspace, it is one of its containers.
+    data(&m.up("feat"));
+    run(&lines);
+    let e = failure(&m.up("feat"), "posture_violation");
+    assert!(
+        e["message"].as_str().unwrap().contains("published ports"),
+        "{e}"
+    );
+    assert!(m.read("engine/log").contains(&format!("stop {id}")));
+}
+
+#[test]
+fn a_workspace_without_an_application_has_its_environment_file_too() {
+    let head = DEFINITION.split("[workspace]").next().unwrap();
+    let m = Machine::with_env_file(&format!("{head}{ENV_FILE}"), ".env\n");
+    data(&m.up("feat"));
+    let found = m.variables("demo-feat");
+    assert_eq!(found["STACK"], "ws-demo-feat");
+    assert_eq!(found["SITE"], "");
+}
+
+#[test]
+fn an_environment_file_that_is_not_the_projects_to_give_is_refused() {
+    let declared = |path: &str| {
+        format!(
+            "{DEFINITION}{}",
+            ENV_FILE.replace("\".env\"", &format!("{path:?}"))
+        )
+    };
+    for (definition, ignored, why) in [
+        (declared(".env"), "", "Git must ignore"),
+        // Tracked.
+        (declared("README"), "README\n", "Git must ignore"),
+        (declared(".spillway/x"), "x\n", "not the project's"),
+        (
+            declared(".env").replace("[workspace]\n", "[workspace]\nreads = [\".env\"]\n"),
+            ".env\n",
+            "approval",
+        ),
+    ] {
+        let m = Machine::with_env_file(&definition, ignored);
+        let e = failure(&m.up("feat"), "not_configured");
+        assert!(e["message"].as_str().unwrap().contains(why), "{e}");
+        // The command did not run.
+        assert!(!m.path("received").exists());
+    }
+}
