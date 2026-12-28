@@ -2849,6 +2849,7 @@ fn a_workstation_without_an_orchestrator_is_not_asked_for_tasks() {
     info["roles"] = json!(["dev"]);
     setup.fleet.answer("local", "environment.info", info);
     setup.run("list_environments", json!({}));
+    setup.fleet.world().no_orchestrator.insert("local".into());
     let now = setup.run("local_now", json!({}));
     assert_eq!(now["tasks"], Value::Null);
     assert_eq!(now["orchestrator"], Value::Null);

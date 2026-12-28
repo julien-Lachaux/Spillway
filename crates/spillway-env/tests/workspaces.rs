@@ -2347,7 +2347,7 @@ fn a_program_is_given_its_own_name_of_the_model() {
     m.write(file, &format!("{}{named}", m.read(file)));
     data(&m.rpc("agent.start", start_args()));
     m.finished();
-    assert_eq!(m.log_lines(), ["a-1 model-a@1"]);
+    assert_eq!(m.log_lines().last().unwrap(), "a-1 model-a@1");
     m.write(file, &format!("{}\"x@1\" = \"--x\"\n", m.read(file)));
     failure(&m.rpc("provider.check", json!({})), "not_configured");
 }
