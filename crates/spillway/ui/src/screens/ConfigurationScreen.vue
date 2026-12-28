@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 
 import ApprovalSettings from "../components/ApprovalSettings.vue";
 import CheckBox from "../components/CheckBox.vue";
+import DisplaySettings from "../components/DisplaySettings.vue";
 import FontLicences from "../components/FontLicences.vue";
 import GithubSettings from "../components/GithubSettings.vue";
 import KeyEditor from "../components/KeyEditor.vue";
@@ -50,7 +51,7 @@ async function toggle(event: Event): Promise<void> {
   }
 }
 
-const items = ["github", "providers", "orchestrator", "approvals", "versions", "limits", "alerts", "notifications", "shortcuts"] as const;
+const items = ["github", "providers", "orchestrator", "approvals", "versions", "limits", "alerts", "notifications", "display", "shortcuts"] as const;
 const shown = computed(() => items.find((i) => i === props.item) ?? "github");
 </script>
 
@@ -109,6 +110,11 @@ const shown = computed(() => items.find((i) => i === props.item) ?? "github");
           :waiting="waiting"
           :save="save"
         />
+      </section>
+
+      <section v-if="shown === 'display'" aria-labelledby="configuration-display">
+        <h2 id="configuration-display" tabindex="-1">{{ text.rubrics.display }}</h2>
+        <DisplaySettings />
       </section>
 
       <section v-if="shown === 'shortcuts'" aria-labelledby="configuration-shortcuts">

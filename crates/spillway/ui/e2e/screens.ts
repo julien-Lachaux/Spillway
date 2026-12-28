@@ -60,6 +60,7 @@ export const screens: [string, string, string, string][] = [
   ["docs", "#/docs", "Documentation", "Du premier lancement au premier atelier."],
   ["docs-tables", "#/docs/guide%2Ftroubleshooting", "Documentation", "Où chercher"],
   ["docs-online", "#/docs/install", "Documentation", "se lit sur le site de documentation"],
+  ["configuration-display", "#/configuration/display", "Configuration", "marchent sur tous les écrans."],
   ["configuration-shortcuts", "#/configuration/shortcuts", "Configuration", "Activer les raccourcis"],
 ];
 

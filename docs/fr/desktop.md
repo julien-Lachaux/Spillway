@@ -17,7 +17,8 @@ sa version.
 - Elle affiche la vue embarquée dans le binaire. Il n'y a ni serveur de développement, ni contenu distant, et
   elle ne peut ni naviguer ailleurs ni ouvrir une autre fenêtre.
 - Elle peut appeler les commandes de l'interface et rien d'autre : `capabilities/main.json` liste une
-  permission par commande, et aucune permission de Tauri lui-même.
+  permission par commande. De Tauri lui-même, elle peut seulement déplacer, réduire, agrandir et fermer sa
+  fenêtre, et changer son zoom.
 - « Ouvrir » sur un workspace confie son adresse web au navigateur du poste (`xdg-open`, `open` ou
   `rundll32`, qui doit être dans le `PATH`). Les autres liens vers une page web ne font rien dans la fenêtre :
   elle n'ouvre aucune autre fenêtre.
@@ -54,6 +55,7 @@ sa version.
   et la documentation ; taper le nom d'une catégorie montre tout ce qu'elle contient.
 - Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
   `t` pour une nouvelle tâche, `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
+  `Ctrl` et la molette, `Ctrl +` et `Ctrl −` agrandissent ou réduisent l'affichage sur tous les écrans, `Ctrl 0` revient à 100 %.
   `Alt ←`, `Alt →` et `F5` reviennent en arrière, avancent et relisent les données. Les flèches se déplacent dans le « ⋯ » d'une ligne.
 - En haut du menu se trouvent retour, avance et « Actualiser », puis « Chercher ou agir », qui ouvre la palette.
 - « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
@@ -78,7 +80,8 @@ sa version.
 - « Commandes à approuver » s'atteint depuis « À traiter », la page d'un atelier ou la palette : voir
   [plus bas](#approuver-des-commandes).
 - « Configuration » a une page par rubrique. « Limites » fixe les ateliers et les runs qu'un environnement
-  prend à la fois ; « Seuils d'alerte » peut donner à un environnement ses propres seuils.
+  prend à la fois ; « Seuils d'alerte » peut donner à un environnement ses propres seuils. « Affichage »
+  règle le zoom de toute la fenêtre, de 80 à 200 % ; il est gardé au prochain démarrage.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
   une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
 - « Documentation » contient le guide et le glossaire, en anglais et en français : ils font partie de
@@ -351,4 +354,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 2f5efca4c38bc241b8058eeb5b6b5a43d328ab55 -->
+<!-- translates: e8a40b31b830ade2926a3f8622532dc5dbc6dd94 -->

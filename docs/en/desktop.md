@@ -16,7 +16,8 @@ checks its list of commands, its permissions, its content security policy and it
 - It shows the view embedded in the binary. There is no development server, no remote content, and
   it cannot navigate elsewhere or open another window.
 - It can invoke the commands of the interface and nothing else: `capabilities/main.json` lists one
-  permission per command, and no permission of Tauri itself.
+  permission per command. Of Tauri itself, it can only move, reduce, maximize and close its window, and
+  change its zoom.
 - "Ouvrir" on a workspace hands its web address to the browser of the workstation (`xdg-open`,
   `open` or `rundll32`, which must be on the `PATH`). The other links to a web page do nothing in
   the window: it opens no other window.
@@ -51,6 +52,7 @@ checks its list of commands, its permissions, its content security policy and it
   category; typing the name of a category shows all it holds.
 - Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `n` for a new workspace,
   `t` for a new task, `h` for the help of the screen, `?` for the list of keys, where all but `Ctrl K` can be changed.
+  `Ctrl` and the wheel, `Ctrl +` and `Ctrl −` zoom in and out from any screen, `Ctrl 0` goes back to 100 %.
   `Alt ←`, `Alt →` and `F5` go back, forward and read the data again. The arrows move inside a row's "⋯".
 - At the top of the menu are back, forward and "Actualiser", then "Chercher ou agir", which opens the palette.
 - "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
@@ -75,7 +77,8 @@ checks its list of commands, its permissions, its content security policy and it
 - "Commandes à approuver" is reached from "À traiter", the page of a workspace, or the palette: see
   [below](#approving-commands).
 - "Configuration" has one page per rubric. "Limites" sets the workspaces and runs an environment
-  takes at once; "Seuils d'alerte" can give an environment thresholds of its own.
+  takes at once; "Seuils d'alerte" can give an environment thresholds of its own. "Affichage" zooms the
+  whole window, from 80 to 200 %; the next start keeps it.
 - A workspace has the tabs "Informations" and "Journaux". The page of an environment or a project
   checks a deploy key on request; the rotation command is shown, not run.
 - "Documentation" holds the guide and the glossary, in English and French: they are part of the

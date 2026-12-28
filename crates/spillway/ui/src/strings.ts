@@ -644,7 +644,7 @@ export const text = {
   taskCreated: "Tâche créée.",
   saveThresholds: "Enregistrer les seuils",
   rubricsLabel: "Rubriques de configuration",
-  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", orchestrator: "Orchestrateur", approvals: "Approbations", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", notifications: "Notifications et zone de notification", shortcuts: "Raccourcis clavier" },
+  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", orchestrator: "Orchestrateur", approvals: "Approbations", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", notifications: "Notifications et zone de notification", display: "Affichage", shortcuts: "Raccourcis clavier" },
   workspaceLimits: "Ateliers simultanés = agents en parallèle",
   workspaceLimitsNote: "Chaque environnement a un nombre maximal d'ateliers en même temps. Un seul agent travaille dans un atelier : cette limite est aussi celle des agents en parallèle. Un atelier en échec compte tant qu'il n'est pas supprimé.",
   noLimit: "Aucun environnement.",
@@ -896,9 +896,26 @@ export const settingsText = {
     ["Alt →", "Aller à l'écran suivant"],
     ["F5", "Actualiser les données"],
     ["Ctrl B", "Masquer ou afficher le menu"],
+    ["Ctrl molette", "Agrandir ou réduire l'affichage"],
+    ["Ctrl + / Ctrl −", "Agrandir ou réduire l'affichage"],
+    ["Ctrl 0", "Revenir à 100 %"],
     ["Échap", "Fermer la fenêtre, le panneau ou la palette"],
     ["Tab / Maj Tab", "Naviguer entre les éléments"],
   ] as [string, string][],
+};
+
+/** Configuration › Affichage. */
+export const displayText = {
+  zoom: "Zoom",
+  percent: (value: number) => `${value}\u00a0%`,
+  in: "Agrandir l'affichage",
+  out: "Réduire l'affichage",
+  reset: "Revenir à 100\u00a0%",
+  wheel: "molette",
+  and: "et",
+  anywhere: "marchent sur tous les écrans.",
+  back: "revient à 100\u00a0%.",
+  said: (value: number) => `Zoom ${value}\u00a0%`,
 };
 
 /** Configuration › Orchestrateur, Versions and the providers' quota. */
