@@ -85,6 +85,9 @@ Dans un autre ordre, les agents des projets en mode `standard` s'arrêtent jusqu
   `~/.local/state/spillway/installed.json`). Tout autre fichier, comme le `spillway-env` en Bash,
   arrête l'installation : déplacez-le vous-même.
 - Un binaire dont plus aucun rôle n'a besoin est nommé, pas supprimé.
+- Les licences des logiciels contenus dans les binaires vont dans
+  `/usr/local/share/doc/spillway/THIRD-PARTY-LICENSES.txt`, ou sous `~/.local/share` sur un poste. Les mises à jour
+  les remplacent aussi.
 
 ## La signature de la release
 
@@ -125,4 +128,4 @@ si un binaire ne répond pas. Il n'installe rien tant que la clé publique des r
 [les demandes et le service de mise à jour](spillway-env.md#demandes-et-service-de-mise-à-jour).
 
 Pour la CI d'un projet, voir [spillway-project](spillway-project.md#ci).
-<!-- translates: 1578279d96455dad59139f041c957cc82e8d5c81 -->
+<!-- translates: 8b8d0c7ec3c34793ae02face1b6d1bafb2d5ae69 -->

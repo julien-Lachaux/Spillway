@@ -7,7 +7,7 @@ license = "Apache-2.0 AND MIT-0"
 description = "The base layer inside every project (init, sync, check, upgrade). No GUI: it also runs in CI and on headless environments."
 
 [dependencies]
-jsonschema = { version = "0.64", default-features = false }
+jsonschema = { version = "0.68", default-features = false }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

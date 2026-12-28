@@ -83,6 +83,8 @@ In another order, the agents of the projects in the `standard` mode stop until i
   `~/.local/state/spillway/installed.json`). Anything else, such as the Bash `spillway-env`,
   stops the install: move it away yourself.
 - A binary no role needs any more is named, not removed.
+- The licences of the software in the binaries go in `/usr/local/share/doc/spillway/THIRD-PARTY-LICENSES.txt`,
+  or under `~/.local/share` on a workstation. Updates replace them too.
 
 ## The signature of the release
 
