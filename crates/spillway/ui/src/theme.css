@@ -1105,11 +1105,28 @@ body:has(.guided) :is(.topbar > :not(.logotype, .window-controls), .sidebar-bar 
   /* Zoomed this far, the bar takes the lines it needs rather than scroll the page sideways. */
   .topbar {
     flex-wrap: wrap;
+    gap: 6px;
     height: auto;
     min-height: var(--titlebar-h);
   }
 
   .refresh > .detail {
+    display: none;
+  }
+}
+
+/* No room on one line: the buttons of the window keep the corner, the way back goes below. */
+@media (max-width: 30rem) {
+  .topbar :is(.crumbs, .show-sidebar) {
+    order: 1;
+  }
+
+  .topbar > .crumbs {
+    flex-basis: 100%;
+  }
+
+  /* The guided steps start under the first line. */
+  body:has(.guided) .topbar > :is(.crumbs, .show-sidebar) {
     display: none;
   }
 }
@@ -1604,6 +1621,15 @@ code {
 @media (max-width: 40rem) {
   .shell {
     flex-direction: column;
+  }
+
+  /* The bar of the window stays the first thing at the top, over the menu. */
+  .column {
+    display: contents;
+  }
+
+  .column > .topbar {
+    order: -1;
   }
 
   .sidebar {
@@ -2173,9 +2199,39 @@ input.key {
     overflow: visible;
   }
 
-  /* The bar of the logotype leaves with the page. */
-  .help-panel.help-panel {
+  /* The bar of the window does not leave with it: the window can always be moved and closed. */
+  .topbar {
+    position: sticky;
     top: 0;
+    z-index: 18;
+  }
+
+  /* What takes the focus never hides under that bar. */
+  html {
+    scroll-padding-top: calc(2 * var(--titlebar-h));
+  }
+
+  main .doc-nav {
+    top: var(--titlebar-h);
+  }
+
+  /* Over the veil (35) with its buttons, which it holds here; the rest of it is not offered. */
+  body:has(.overlay, .guided) .topbar {
+    z-index: 45;
+    pointer-events: none;
+  }
+
+  body:has(.overlay) .topbar {
+    border-color: transparent;
+    background: none;
+  }
+
+  body:has(.overlay) .topbar > :not(.window-controls) {
+    visibility: hidden;
+  }
+
+  .help-panel.help-panel {
+    top: var(--titlebar-h);
   }
 }
 
