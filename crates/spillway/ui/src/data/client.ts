@@ -41,6 +41,7 @@ import type {
   JournalLine,
   KeyState,
   KnownGroup,
+  LocalNow,
   LogEntry,
   ModelMatrix,
   NewRepository,
@@ -99,6 +100,11 @@ export interface DataClient {
   orchestrators(): Promise<Orchestrator[]>;
   /** `task.list` and `task.show` of every orchestrator that answers. */
   tasks(): Promise<Collected<TrackedTask>>;
+  /**
+   * The workspaces, the orchestrator and the tasks of this workstation alone: cheap, no connection
+   * is opened. `null`: it does not answer, or was not read yet.
+   */
+  localNow(): Promise<LocalNow | null>;
   /** `event.list`, newest first. */
   activity(): Promise<Collected<Activity>>;
   /** The attempts, what the workstation observed and the passes of the rules, newest first. */
@@ -1487,6 +1493,8 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       }),
     orchestrators: () => answer(() => all.orchestrators),
     tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
+    // Nothing moves by itself here.
+    localNow: () => answer(() => null),
     // The events were read before an environment fell silent: all are kept.
     activity: () => answer(() => ({ items: all.activity, missing: [] })),
     // What the workstation recorded does not depend on who answers now.

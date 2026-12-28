@@ -362,4 +362,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 67e912a97b741d00fd8c2f7483e1e533ef1ca465 -->
+<!-- translates: 0117285dcea2bcf112dae9dc30df04824a77877a -->

@@ -76,7 +76,8 @@ import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
 import { approvalText, briefText, deployText, emptyText, groupText, projectFormText, text, wizardText } from "./strings";
 import { explain } from "./failure";
 import { githubKey } from "./github";
-import { reread, useLoad } from "./load";
+import { keep, reread, useLoad } from "./load";
+import { newer, renewed } from "./local";
 import { newsOf } from "./news";
 import { useRefresh } from "./refresh";
 import SidebarBar from "./components/SidebarBar.vue";
@@ -370,7 +371,7 @@ let acting = 0;
 /** Until the first screen is shown: only then may the first launch open. */
 let starting = true;
 
-/** What changes without the operator. The settings do not. */
+/** What changes without the operator. The settings are read apart. */
 function live() {
   return Promise.all([
     props.client.listEnvironments(),
@@ -402,7 +403,7 @@ async function load(): Promise<void> {
   try {
     const [found, settings] = await Promise.all([live(), props.client.configuration()]);
     if (mine !== readings) return;
-    configuration.value = settings;
+    configuration.value = renewed(configuration.value, settings);
     await reread(() => put(found));
     const [all, , grouped] = found;
     // A workstation where nothing is set up yet, or whose first launch was left before its end,
@@ -427,21 +428,66 @@ async function refresh(asked = false): Promise<void> {
   refreshing.value = true;
   if (asked) refreshSaid.value = text.refreshing;
   try {
-    const found = await live();
+    // The providers are asked to every orchestrator: only for who looks at them, or asks.
+    const wanted = asked || route.value.screen === "configuration";
+    const [found, settings] = await Promise.all([
+      live(),
+      wanted ? props.client.configuration().catch(() => null) : null,
+    ]);
     if (mine !== readings) return;
-    const focused = document.activeElement;
     askedOfGithub = asked;
-    await reread(() => put(found), asked);
+    await holdingFocus(() =>
+      reread(() => {
+        if (settings) configuration.value = renewed(configuration.value, settings);
+        put(found);
+      }, asked),
+    );
     askedOfGithub = false;
     refreshSaid.value = asked ? text.refreshed : "";
-    // What had the focus may be gone with what is no longer there.
-    if (focused && !focused.isConnected) heading.value?.focus();
   } catch {
     if (mine !== readings) return;
     missed.value = true;
     refreshSaid.value = text.refreshMissed;
   } finally {
     refreshing.value = false;
+  }
+}
+
+/** What had the focus may be gone with what is no longer there. */
+async function holdingFocus(change: () => Promise<void>): Promise<void> {
+  const focused = document.activeElement;
+  await change();
+  if (focused && !focused.isConnected) heading.value?.focus();
+}
+
+/** The last answer of the workstation that had everything read again. */
+let followed = "";
+/** Between two readings, what the workstation says of itself. Nothing is said to a screen reader. */
+async function follow(): Promise<void> {
+  const quiet = () => !refreshing.value && acting === 0 && !failed.value;
+  if (environments.value === null || !quiet()) return;
+  const mine = readings;
+  // The next reading of everything says what is wrong.
+  const now = await props.client.localNow().catch(() => null);
+  if (!now || mine !== readings || !quiet()) return;
+  const found = newer(now, {
+    environments: environments.value,
+    tasks: tasks.value,
+    orchestrators: orchestrators.value,
+  });
+  if (found.tasks || found.orchestrators) {
+    await holdingFocus(() =>
+      keep(() => {
+        if (found.tasks) tasks.value = found.tasks;
+        if (found.orchestrators) orchestrators.value = found.orchestrators;
+      }),
+    );
+  }
+  // Once for the same answer: a list that kept disagreeing would open connections without end.
+  const said = JSON.stringify(now);
+  if (found.moved && said !== followed) {
+    followed = said;
+    await refresh();
   }
 }
 
@@ -652,7 +698,7 @@ watch(route, (now, before) => {
 });
 
 onMounted(load);
-useRefresh(refresh);
+useRefresh(refresh, follow);
 useShortcuts({
   enabled: () => configuration.value?.shortcuts_enabled === true,
   keys: () => keys.value,
