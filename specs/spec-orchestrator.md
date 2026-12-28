@@ -166,7 +166,11 @@ blocks a command.
 7. Review: a `review-code` session **in the same workspace**, after the author's has ended, then
    `review-security` when the project has it active. It reads agent definitions and overlays from
    the base branch. `log review`. Refused: new attempt.
-8. Accepted: `review` / `publication`.
+8. Accepted: `workspace.up` again on the same branch, since an application may read its files only
+   when it starts, then `review` / `publication`. Not earlier: tests and reviewers use the same
+   worktree, and a workspace that failed to start takes no session. The approval of the command is
+   checked as for any `up`. `busy` or no answer: asked again. Any other refusal is written in the
+   task's log and on the workspace, and the task goes on to `publication`: no work is lost.
 9. Pull request merged: `workspace.down` without `force`; `worktree_dirty` is reported to the
    operator and the workspace stays.
 
