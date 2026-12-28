@@ -29,6 +29,12 @@ Sur un environnement distant, l'application demande la phrase secrète de votre 
 lot : [la clé opérateur](../desktop.md#approuver-des-commandes). Sur ce poste, aucune clé n'est demandée : un accord
 n'arrête donc pas un agent qui tourne sous votre compte.
 
+## Le redémarrer
+
+**Redémarrer**, sur la fiche de l'atelier, relance sa commande de démarrage : par exemple après une
+modification à la main, quand l'application ne lit ses fichiers qu'à son démarrage. L'adresse peut cesser de
+répondre pendant ce temps. Vos fichiers ne changent pas.
+
 ## Quand le démarrage échoue
 
 La fiche de l'atelier s'ouvre sur **Journaux**. Corrigez la cause, puis choisissez **Relancer le
@@ -43,4 +49,4 @@ Spillway refuse s'il reste du travail non commité, ou si un agent est à l'œuv
 l'atelier, ou arrêtez la tâche de l'agent, puis recommencez.
 
 **Restes sans application** liste ce qui n'a plus d'atelier : un dossier de travail, une adresse.
-<!-- translates: 635157b3ffa33e4e4ff24ac33541513f130557f9 -->
+<!-- translates: 265cb6313876b06cf7ef554935c7a1fb2495bfd9 -->

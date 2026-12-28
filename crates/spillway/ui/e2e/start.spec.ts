@@ -43,3 +43,12 @@ test("says that a workspace has launched no run", async ({ page }) => {
   await expect(page.getByText("Aucun run lancé depuis cet atelier.")).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
 });
+
+test("a running workspace starts again with the keyboard", async ({ page }) => {
+  await open(page, "#/workspaces/local%2Fdemo-site-fix-login");
+  const again = page.getByRole("button", { name: "Redémarrer demo-site-fix-login" });
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Atelier demo-site-fix-login démarré.")).toBeVisible();
+  await expect(again).toBeFocused();
+});
