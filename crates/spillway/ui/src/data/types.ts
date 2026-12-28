@@ -479,6 +479,13 @@ export interface Orchestrator {
   stopped: string[];
 }
 
+/** What moves by itself on this workstation; `null`: it did not say. */
+export interface LocalNow {
+  workspaces: Workspace[] | null;
+  orchestrator: Orchestrator | null;
+  tasks: TrackedTask[] | null;
+}
+
 export interface Activity {
   type: "task.done" | "task.failed" | "task.review_waiting" | "environment.unreachable";
   at: string;

@@ -7,17 +7,24 @@ const asked = shallowRef(0);
 /** Set while the app puts newer data in place of the same: what is shown stays until then. */
 let keeping = false;
 
-/** Put newer data in place, without a "loading" in the meantime. `byOperator`: they asked for it. */
-export async function reread(put: () => void, byOperator = false): Promise<void> {
+/** Put newer data in place, without a "loading" in the meantime. */
+export async function keep(put: () => void): Promise<void> {
   keeping = true;
   try {
     put();
-    readings.value++;
-    if (byOperator) asked.value++;
     await nextTick();
   } finally {
     keeping = false;
   }
+}
+
+/** Same, and what the screens read for themselves is read again. `byOperator`: they asked for it. */
+export function reread(put: () => void, byOperator = false): Promise<void> {
+  return keep(() => {
+    put();
+    readings.value++;
+    if (byOperator) asked.value++;
+  });
 }
 
 /**
