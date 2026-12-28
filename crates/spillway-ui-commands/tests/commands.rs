@@ -2626,6 +2626,29 @@ fn a_mode_is_asked_of_a_repository_and_among_the_delivered_ones_only() {
 }
 
 #[test]
+fn the_agents_are_changed_for_a_repository_only() {
+    let s = setup();
+    for repository in ["demo", "acme/demo/../x", "-x/demo"] {
+        for (command, mut args) in [
+            ("agent_choices", json!({})),
+            ("agent_choices_change", json!({"active": {"fixer": false}})),
+            ("agent_text", json!({"agent": "fixer"})),
+            (
+                "agent_text_change",
+                json!({"agent": "fixer", "content": "x"}),
+            ),
+        ] {
+            args["repository"] = repository.into();
+            assert_eq!(
+                s.code(command, args),
+                "invalid_request",
+                "{command} {repository}"
+            );
+        }
+    }
+}
+
+#[test]
 fn what_is_about_to_be_published_is_shown_first() {
     let setup = setup();
     let accepted = "a".repeat(40);

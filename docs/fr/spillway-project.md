@@ -88,8 +88,9 @@ liste chacun, actif ou non, avec la raison (`--json` aussi). Les règles sont da
 - `agents.<key>.enabled` et `conventions.<key>.enabled` l'emportent sur les règles.
 
 Pour ajouter des consignes du projet à un agent ou à une convention, écrivez `.spillway/overlays/<key>.md` (ou le
-chemin donné dans `overlay`) : UTF-8, 32 Kio au plus, un fichier ordinaire. Il est à vous : Spillway ne l'écrit
-jamais. `check` signale aussi les clés inconnues, et avertit d'une surcouche d'un agent inactif (`overlay_unused`)
+chemin donné dans `overlay`) : UTF-8, 32 Kio au plus, un fichier ordinaire. Il est à vous : `spillway-project`
+ne l'écrit jamais, et l'application de bureau [en propose un changement](projects.md#agents-dun-projet)
+seulement quand vous le demandez. `check` signale aussi les clés inconnues, et avertit d'une surcouche d'un agent inactif (`overlay_unused`)
 ou d'un agent désactivé dont d'autres ont besoin (`agent_dependency`).
 
 ## Règles
@@ -228,4 +229,4 @@ version d'un autre projet est téléchargée de nouveau par son prochain `sync`.
 | 2 | Erreur d'usage. |
 | 3 | Les fichiers sont plus récents que ce que ce binaire sait lire. |
 | 4 | La machine est en cause : version absente ou corrompue, réseau, fichier illisible, hook non installé. |
-<!-- translates: df06d2a22fc7f0d273f7790550f43a9129b4811d -->
+<!-- translates: 7438ef9a2d369831c927ec8419a2270820ede569 -->

@@ -138,6 +138,9 @@ mod tests {
         keys.sort();
         let defined: Vec<_> = definitions().map(|(key, _)| key.to_string()).collect();
         assert_eq!(defined, keys);
+        for (key, file) in definitions() {
+            assert_eq!(file.path, spillway_project::catalog::definition_path(key));
+        }
     }
 
     #[test]

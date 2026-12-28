@@ -147,6 +147,27 @@ environment of the project.
 The desktop application does the same from the page of a project (**Mode des agents**, **Changer**),
 with the linked GitHub account and your own Git access.
 
+## Agents of a project
+
+From the page of a project, the desktop application also changes its agents, one pull request at a
+time for each of these:
+
+- **Choisir les agents actifs** turns agents on and off. The choice is `agents.<key>.enabled` in
+  `.spillway/project.toml`, written only where it differs from
+  [what Spillway deduces](spillway-project.md). The application says first what is lost: a reviewer
+  turned off no longer reads the pull requests, a rule that targets the agent no longer starts, and
+  a task given to it fails. The required checks on GitHub do not change.
+- **Personnaliser** writes the instructions of the project for one agent, in
+  `.spillway/overlays/<key>.md`, beside the text of Spillway, which is shown and never changed.
+  **Revenir au texte d'origine** deletes that file.
+
+Nothing changes before the merge, and Spillway never merges. The instructions are at most 32 KiB; a
+text that looks like it holds a secret, or that holds invisible characters, is refused. Anyone who can
+read the repository can read them. An overlay kept at another path is shown, and changed by hand.
+
+Your provider's command decides what the agent reads: Spillway gives it the name of the agent and the task,
+not these files.
+
 ## Deploy keys
 
 ```bash

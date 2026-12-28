@@ -79,6 +79,11 @@ pub fn reports_only(key: &str) -> bool {
     key == "project-lead" || key.starts_with("review-")
 }
 
+/// Where the definition Spillway provides for the agent `key` is, in a project.
+pub fn definition_path(key: &str) -> String {
+    format!(".claude/agents/spillway-{key}.md")
+}
+
 /// Where the overlay of `key` is when the definition does not say.
 pub fn default_overlay(key: &str) -> String {
     format!(".spillway/overlays/{key}.md")
@@ -207,6 +212,20 @@ pub fn deduce(definition: &Value) -> Vec<Item> {
     }));
     items.sort_by_key(|i| i.key);
     items
+}
+
+/// The same, as if the definition turned no agent on or off.
+pub fn deduce_without_overrides(definition: &Value) -> Vec<Item> {
+    let mut definition = definition.clone();
+    for (key, _) in AGENTS {
+        if let Some(entry) = definition
+            .pointer_mut(&format!("/agents/{key}"))
+            .and_then(Value::as_object_mut)
+        {
+            entry.remove("enabled");
+        }
+    }
+    deduce(&definition)
 }
 
 /// Something allowed but probably not wanted.
