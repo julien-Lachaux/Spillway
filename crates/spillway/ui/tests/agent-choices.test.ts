@@ -61,7 +61,8 @@ describe("the active agents of a project", () => {
     await user.click(submit);
     await closed();
     expect(send).toHaveBeenCalledOnce();
-    expect(send.mock.calls[0]![1]).toMatchObject({ "qa-front": false, "qa-back": true });
+    // Not the others: another change may have been merged since they were read.
+    expect(send.mock.calls[0]![1]).toEqual({ "qa-front": false });
     await page.findByText("Pull request n° 51 en attente de revue");
     expect(button.getAttribute("aria-disabled")).toBe("true");
     expect(described(button)).toContain("attend sa revue");
@@ -72,6 +73,30 @@ describe("the active agents of a project", () => {
     client.agentSettings = async (of) => ({ ...(await read(of)), pending: null });
     await user.click(page.getByRole("button", { name: "Vérifier à nouveau les pull requests des agents" }));
     await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("false"));
+  });
+
+  it("reads GitHub again when the operator refreshes, without touching an open choice", async () => {
+    const user = userEvent.setup();
+    const client = linked();
+    const send = vi.spyOn(client, "changeAgents");
+    const read = client.agentSettings.bind(client);
+    const settings = vi.spyOn(client, "agentSettings");
+    mount(client, "#/projects/demo-site");
+    const { dialog, submit } = await open(user, "Choisir les agents actifs");
+    expect(settings).toHaveBeenCalledOnce();
+    // Merged by someone else meanwhile.
+    settings.mockImplementation(async (of) => {
+      const now = await read(of);
+      return { ...now, agents: now.agents.map((a) => (a.key === "qa-back" ? { ...a, active: false } : a)) };
+    });
+    page.getByRole("button", { name: "Actualiser", hidden: true }).click();
+    await waitFor(() => expect(settings).toHaveBeenCalledTimes(2));
+    expect(within(dialog).getByRole<HTMLInputElement>("checkbox", { name: "Testeur back" }).checked).toBe(true);
+    await user.click(within(dialog).getByRole("checkbox", { name: "Testeur front" }));
+    expect(dialog.textContent).toContain("Désactivés : Testeur front.");
+    await user.click(submit);
+    await closed();
+    expect(send.mock.calls[0]![1]).toEqual({ "qa-front": false });
   });
 
   it("marks what the project chose, and keeps a refusal in the dialog", async () => {
@@ -88,6 +113,16 @@ describe("the active agents of a project", () => {
     await user.click(submit);
     await within(dialog).findByText(/#8/);
     expect(release.checked).toBe(true);
+  });
+
+  it("says where the definitions are, and that an upgrade moves them", async () => {
+    mount(linked({ formerAgents: true }), "#/projects/demo-site");
+    await page.findByText(/encore dans .claude\/agents/);
+    expect(page.getByText(".claude/agents/spillway-fixer.md")).toBeTruthy();
+    unmountAll();
+    mount(linked(), "#/projects/demo-site");
+    await page.findByText(".spillway/agents/fixer.md");
+    expect(page.queryByText(/encore dans .claude\/agents/)).toBeNull();
   });
 
   it("says why nothing can be changed without GitHub", async () => {
@@ -117,7 +152,7 @@ describe("the instructions of an agent", () => {
     await user.type(field, "- One rule.");
     await user.click(submit);
     await closed();
-    expect(send).toHaveBeenCalledWith("acme/demo-site", "fixer", "- One rule.");
+    expect(send).toHaveBeenCalledWith("acme/demo-site", "fixer", null, "- One rule.");
     await page.findByText("Consignes : Correcteur.", { exact: false });
     await waitFor(() => expect(document.activeElement).toBe(button));
     expect(button.getAttribute("aria-disabled")).toBe("true");
@@ -139,7 +174,7 @@ describe("the instructions of an agent", () => {
     expect(described(submit)).toContain("Vos consignes seront supprimées");
     await user.click(submit);
     await closed();
-    expect(send).toHaveBeenCalledWith("acme/demo-site", "dev-front", null);
+    expect(send).toHaveBeenCalledWith("acme/demo-site", "dev-front", expect.stringContaining("src/ui/"), null);
   });
 
   it("refuses a text too long, and says the line of a secret", async () => {

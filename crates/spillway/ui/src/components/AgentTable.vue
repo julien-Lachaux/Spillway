@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { AgentSettings, ProjectAgents, PullRequest, Rule } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
+import { useLoad } from "../load";
 import type { Project } from "../model";
 import { href } from "../route";
 import { agentModeText, agentName, agentReason, agentsText, agentText, text } from "../strings";
@@ -38,19 +39,24 @@ const id = useId();
 const settings = shallowRef<AgentSettings | null>(null);
 const unread = shallowRef<(Explained & { code: string | null }) | null>(null);
 const reading = ref(false);
+let latest = 0;
 async function load(): Promise<void> {
   if (props.repository === null) return;
+  const mine = ++latest;
   reading.value = true;
   try {
-    settings.value = await props.client.agentSettings(props.repository);
+    const found = await props.client.agentSettings(props.repository);
+    if (mine !== latest) return;
+    settings.value = found;
     unread.value = null;
   } catch (error) {
-    unread.value = { ...explain(error), code: error instanceof CommandFailure ? error.code : null };
+    if (mine === latest) unread.value = { ...explain(error), code: error instanceof CommandFailure ? error.code : null };
   } finally {
-    reading.value = false;
+    if (mine === latest) reading.value = false;
   }
 }
-onMounted(load);
+// GitHub is asked on opening and when the operator refreshes, not at each reading of the app.
+useLoad(load, { onlyWhenAsked: true });
 const blocked = computed(() => {
   if (props.repository === null) return agentsText.noGithub;
   if (unread.value) return agentsText.unread;
@@ -81,6 +87,9 @@ function focusLast(): void {
 }
 function opened(request: PullRequest, key: string | null): void {
   if (!settings.value) return;
+  // A reading under way does not know it.
+  latest++;
+  reading.value = false;
   settings.value =
     key === null
       ? { ...settings.value, pending: request }
@@ -105,6 +114,7 @@ watch(() => props.read, async (value, before) => {
       </BaseButton>
     </div>
     <p class="detail">{{ agentsText.lead }}</p>
+    <p v-if="settings?.former" class="detail">{{ agentsText.former }}</p>
     <p v-if="held" :id="`${id}-held`" class="detail">{{ held }}</p>
     <p v-if="unread">
       <FailureNote :failure="unread" />
@@ -129,7 +139,7 @@ watch(() => props.read, async (value, before) => {
         <tr v-for="agent in read.agents" :key="agent.key" :class="{ asked: part === `agent-${agent.key}` }">
           <th :id="`agent-${agent.key}`" scope="row" tabindex="-1">
             {{ agentName(agent.key) }}
-            <span class="detail mono">{{ agentsText.file(agent.key) }}</span>
+            <span class="detail mono">{{ agentsText.file(agent.key, settings?.former === true) }}</span>
           </th>
           <td>{{ agentText[agent.key]?.mission }}</td>
           <td>

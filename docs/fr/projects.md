@@ -162,8 +162,8 @@ Rien ne change avant la fusion, et Spillway ne fusionne jamais. Les consignes fo
 qui semble contenir un secret, ou qui contient des caractères invisibles, est refusé. Quiconque lit le dépôt
 peut les lire. Une surcouche gardée à un autre chemin est montrée, et se change à la main.
 
-La commande de votre fournisseur décide de ce que l'agent lit : Spillway lui donne le nom de l'agent et la
-tâche, pas ces fichiers.
+Une fois fusionnées, chaque nouvelle session de l'agent les reçoit après le texte de Spillway
+([comment](spillway-env.md#agents)).
 
 ## Clés de déploiement
 
@@ -173,4 +173,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: ac2b0ae510cc3dca80a1316d6c37f3c87d1985a5 -->
+<!-- translates: 0e3d33d815a48e25efd04b52cc3b15d4db308f8f -->

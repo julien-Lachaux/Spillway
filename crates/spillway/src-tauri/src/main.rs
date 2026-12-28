@@ -151,7 +151,7 @@ commands! {
     agent_choices(repository: String);
     agent_choices_change(repository: String, active: Value);
     agent_text(repository: String, agent: String);
-    agent_text_change(repository: String, agent: String, content: Option<String>);
+    agent_text_change(repository: String, agent: String, read: Option<String>, content: Option<String>);
     latest_release();
     environment_update(environment: String, version: String);
     model_matrix();

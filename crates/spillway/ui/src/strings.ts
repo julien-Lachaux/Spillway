@@ -1614,7 +1614,7 @@ export const agentPickerText = {
 
 export const agentOverlayText = {
   title: (agent: string) => `Personnaliser : ${agent}`,
-  lead: "Vos consignes s'ajoutent au texte de Spillway, qui n'est jamais modifié. Elles sont relues dans une pull request. L'agent les suit si la commande de son fournisseur les lui fait lire.",
+  lead: "Vos consignes s'ajoutent au texte de Spillway, qui n'est jamais modifié. Elles sont relues dans une pull request, puis données à l'agent au début de chaque nouvelle session.",
   inactive: "Cet agent est désactivé : vos consignes ne serviront qu'une fois l'agent activé.",
   own: "Consignes du projet",
   placeholder: "Par exemple : cherche un composant existant avant d'en écrire un.",
@@ -1654,7 +1654,8 @@ export const agentsText = {
   columns: ["Agent", "Mission", "État", "Pourquoi", "Règles", "Consignes"],
   active: "Actif",
   inactive: "Désactivé",
-  file: (key: string) => `.claude/agents/spillway-${key}.md`,
+  file: (key: string, former: boolean) => (former ? `.claude/agents/spillway-${key}.md` : `.spillway/agents/${key}.md`),
+  former: "Les définitions des agents de ce projet sont encore dans .claude/agents. La prochaine mise à jour de Spillway dans ce projet (spillway-project upgrade) les passe dans .spillway/agents.",
   noClone: "Agents inconnus : aucun clone joignable pour lire la définition du projet.",
   failed: "Agents inconnus : la définition du projet n'a pas pu être lue.",
 };
@@ -2717,6 +2718,7 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   overlay_too_large: () => "Ces consignes dépassent 32 Ko : raccourcissez-les.",
   overlay_hidden: (line) => `${line ? `La ligne ${line}` : "Une ligne"} contient un caractère invisible, que la revue ne montrerait pas : retirez-le.`,
   overlay_secret: (line) => `${line ? `La ligne ${line}` : "Une ligne"} ressemble à un secret : retirez-le, ce texte part dans le dépôt.`,
+  overlay_changed: () => "Ces consignes ont changé sur GitHub depuis l'ouverture de cette fenêtre. Copiez votre texte, fermez, puis rouvrez pour partir de la version actuelle.",
   overlay_elsewhere: () => "Le projet range ces consignes dans un autre fichier : modifiez-le à la main.",
   review_job_refused: () => "Un de ces jobs ne peut plus être exigé : la CI de la branche par défaut a changé. Relisez la CI, puis choisissez à nouveau.",
   /** Several environments are separated by commas. */

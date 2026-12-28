@@ -132,8 +132,11 @@ export interface DataClient {
   /** Opens a pull request that writes only what changes; `null`: the default branch already says so. */
   changeAgents(repository: string, active: Record<string, boolean>): Promise<PullRequest | null>;
   agentTexts(repository: string, agent: string): Promise<AgentTexts>;
-  /** Opens a pull request on what the project adds to the agent; without `content`, it is deleted. */
-  changeAgentText(repository: string, agent: string, content: string | null): Promise<PullRequest | null>;
+  /**
+   * Opens a pull request on what the project adds to the agent; without `content`, it is deleted.
+   * Refused when it is no longer what was `read`.
+   */
+  changeAgentText(repository: string, agent: string, read: string | null, content: string | null): Promise<PullRequest | null>;
   /** Opens a pull request; `null`: the default branch already says so. */
   changeAgentMode(repository: string, isolation: Isolation, image: string | null): Promise<ModeChange | null>;
   /** What is not given is kept. */
@@ -392,6 +395,8 @@ export interface FakeData {
   modes: Record<string, Partial<AgentMode>>;
   /** By agent: what differs from the usual text. */
   agentTexts: Record<string, Partial<AgentTexts>>;
+  /** The definitions of the agents are where an earlier Spillway put them. */
+  formerAgents: boolean;
   /** By `owner/repo`; without one, the CI has no job. */
   reviews: Record<string, Omit<RequiredReviews, "defaults" | "asked">>;
   /** The providers as their files say them, by environment; the others are made up from `configuration`. */
@@ -418,6 +423,7 @@ const defaults = {
   ...derived,
   modes: {},
   agentTexts: {},
+  formerAgents: false,
   githubApp: { client_id: "Iv1.example", from_variable: false },
   keychain: null,
   latestRelease: "0.2.0",
@@ -513,7 +519,7 @@ export const publicationStops: Record<string, Publication> = {
     failure: {
       code: "publication_check_failed",
       subject: null,
-      output: ["error: .claude/agents/spillway-fixer.md: managed_file_modified", "check failed: 1 problem."],
+      output: ["error: .spillway/agents/fixer.md: managed_file_modified", "check failed: 1 problem."],
     },
   },
   version: {
@@ -704,6 +710,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         why: reason.startsWith("override") ? "project.remote is declared" : reason,
         customised: `${repository} ${key}` in overlays,
       })),
+      former: all.formerAgents,
       ...structuredClone(waitingOn(repository)),
     };
   }
@@ -1047,7 +1054,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     agentTexts: (repository, agent) =>
       answer(() => ({
         provided: `---\nname: spillway-${agent}\ntools: Read, Grep, Glob\n---\n\nFollow \`.spillway/agent-instructions.md\`, then this definition.\n\n## Limits\n\n- Stay within the brief. Report what else you noticed instead of changing it.\n`,
-        provided_path: `.claude/agents/spillway-${agent}.md`,
+        provided_path: `.spillway/agents/${agent}.md`,
         project: overlays[`${repository} ${agent}`] ?? null,
         project_path: `.spillway/overlays/${agent}.md`,
         elsewhere: false,

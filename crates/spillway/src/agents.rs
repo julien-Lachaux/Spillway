@@ -25,6 +25,9 @@ const CHOICE_BRANCH: &str = "spillway/active-agents-";
 const TEXT_BRANCH: &str = "spillway/agent-text-";
 /// The only folder where an overlay is changed: a declared path could name any file of the project.
 const OVERLAYS: &str = ".spillway/overlays";
+/// Where the definitions are, and where they were: a project moves them by its next `upgrade`.
+const DEFINITIONS: &str = ".spillway/agents";
+const FORMER_DEFINITIONS: &str = ".claude/agents";
 /// As `spillway-project check`.
 const MAX_OVERLAY_BYTES: usize = 32 * 1024;
 const MAX_DEFINITION_BYTES: usize = 256 * 1024;
@@ -43,6 +46,8 @@ pub struct Agent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Agents {
     pub agents: Vec<Agent>,
+    /// The definitions of this project are still where an earlier Spillway put them.
+    pub former: bool,
     /// The change of the active agents that waits for a review.
     pub pending: Option<Pending>,
     /// Those of the instructions, by agent.
@@ -66,13 +71,18 @@ pub fn read(full: &str) -> Result<Agents, Failure> {
     let full = full_name(full)?;
     let token = token()?;
     let tree = parsed(&definition(&token, full)?)?;
-    let there = overlays(&token, full)?;
+    let there = files_of(&token, full, OVERLAYS)?;
+    let former = files_of(&token, full, DEFINITIONS)?.is_empty()
+        && files_of(&token, full, FORMER_DEFINITIONS)?
+            .iter()
+            .any(|path| keys().any(|key| *path == catalog::former_definition_path(key)));
     let pulls = open_pulls(&token, full)?;
     let pending_texts = keys()
         .filter_map(|key| Some((key, first(full, &pulls, &text_branch(key))?)))
         .collect();
     Ok(Agents {
         agents: agents(&tree, &there),
+        former,
         pending: first(full, &pulls, CHOICE_BRANCH),
         pending_texts,
     })
@@ -132,10 +142,18 @@ pub fn texts(full: &str, agent: &str) -> Result<Texts, Failure> {
     let token = token()?;
     let tree = parsed(&definition(&token, full)?)?;
     let project_path = overlay_path(&tree, key);
-    let provided_path = catalog::definition_path(key);
+    let mut provided_path = catalog::definition_path(key);
+    let mut provided = text_of(&token, full, &provided_path, MAX_DEFINITION_BYTES)?;
+    if provided.is_none() {
+        let former = catalog::former_definition_path(key);
+        provided = text_of(&token, full, &former, MAX_DEFINITION_BYTES)?;
+        if provided.is_some() {
+            provided_path = former;
+        }
+    }
     let elsewhere = !editable(&project_path);
     Ok(Texts {
-        provided: text_of(&token, full, &provided_path, MAX_DEFINITION_BYTES)?,
+        provided,
         project: match elsewhere {
             true => None,
             false => text_of(&token, full, &project_path, MAX_OVERLAY_BYTES)?,
@@ -146,12 +164,19 @@ pub fn texts(full: &str, agent: &str) -> Result<Texts, Failure> {
     })
 }
 
-/// Ask for these instructions by a pull request; `None` or a blank text deletes them. The answer
-/// is `None` when the default branch already says so.
-pub fn write(full: &str, agent: &str, content: Option<&str>) -> Result<Option<Pending>, Failure> {
+/// Ask for these instructions by a pull request; `None` or a blank text deletes them. `read` is
+/// what they were written from: refused when the default branch has something else by now. The
+/// answer is `None` when it already says so.
+pub fn write(
+    full: &str,
+    agent: &str,
+    read: Option<&str>,
+    content: Option<&str>,
+) -> Result<Option<Pending>, Failure> {
     let full = full_name(full)?;
     let key = known(agent).ok_or_else(|| no_such(agent))?;
-    let content = content.map(tidy).filter(|text| !text.is_empty());
+    let said = |text: Option<&str>| text.map(tidy).filter(|text| !text.is_empty());
+    let content = said(content);
     if let Some(text) = &content {
         accepted(text)?;
     }
@@ -163,8 +188,15 @@ pub fn write(full: &str, agent: &str, content: Option<&str>) -> Result<Option<Pe
             format!("the project keeps the overlay of {key} in {path}: change it there"),
         ));
     }
-    if text_of(&token, full, &path, MAX_OVERLAY_BYTES)?.map(|t| tidy(&t)) == content {
+    let now = said(text_of(&token, full, &path, MAX_OVERLAY_BYTES)?.as_deref());
+    if now == content {
         return Ok(None);
+    }
+    if now != said(read) {
+        return Err(coded(
+            "overlay_changed",
+            format!("the instructions of {key} have changed since they were read"),
+        ));
     }
     let branch = text_branch(key);
     none_pending(&token, full, &branch)?;
@@ -242,18 +274,17 @@ fn editable(path: &str) -> bool {
         })
 }
 
-/// The files of the folder of the overlays on the default branch.
-fn overlays(token: &Token, full: &str) -> Result<BTreeSet<String>, Failure> {
-    let answer =
-        github::get(token, &format!("/repos/{full}/contents/{OVERLAYS}")).map_err(failed)?;
+/// The files of a folder of the default branch.
+fn files_of(token: &Token, full: &str, folder: &str) -> Result<BTreeSet<String>, Failure> {
+    let answer = github::get(token, &format!("/repos/{full}/contents/{folder}")).map_err(failed)?;
     match (answer.status, answer.body.as_array()) {
         (404, _) => Ok(BTreeSet::new()),
         (200, Some(list)) => Ok(list
             .iter()
             .filter(|entry| entry["type"] == "file")
-            .filter_map(|entry| Some(format!("{OVERLAYS}/{}", entry["name"].as_str()?)))
+            .filter_map(|entry| Some(format!("{folder}/{}", entry["name"].as_str()?)))
             .collect()),
-        (200, None) => Err(failed(format!("{OVERLAYS} is not a folder"))),
+        (200, None) => Err(failed(format!("{folder} is not a folder"))),
         _ => Err(failed(answer.why())),
     }
 }

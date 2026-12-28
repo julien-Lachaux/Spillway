@@ -81,6 +81,11 @@ pub fn reports_only(key: &str) -> bool {
 
 /// Where the definition Spillway provides for the agent `key` is, in a project.
 pub fn definition_path(key: &str) -> String {
+    format!(".spillway/agents/{key}.md")
+}
+
+/// Where it was before: a project keeps it there until its next `upgrade`.
+pub fn former_definition_path(key: &str) -> String {
     format!(".claude/agents/spillway-{key}.md")
 }
 

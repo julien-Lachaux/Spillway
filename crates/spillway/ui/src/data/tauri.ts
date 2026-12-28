@@ -120,8 +120,8 @@ export function tauriClient(invoke: Invoke): DataClient {
     changeAgents: async (repository, active) =>
       ((await call("agent_choices_change", { repository, active })) as { pull_request: PullRequest | null }).pull_request,
     agentTexts: (repository, agent) => call("agent_text", { repository, agent }),
-    changeAgentText: async (repository, agent, content) =>
-      ((await call("agent_text_change", { repository, agent, content })) as { pull_request: PullRequest | null }).pull_request,
+    changeAgentText: async (repository, agent, read, content) =>
+      ((await call("agent_text_change", { repository, agent, read, content })) as { pull_request: PullRequest | null }).pull_request,
     lowerTaskLevel: (orchestrator, task, level) =>
       call("task_lower_level", { orchestrator, task, level }),
     trustedRepositories: (environment) => call("trusted_repositories", { environment }),

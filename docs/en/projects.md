@@ -165,8 +165,8 @@ Nothing changes before the merge, and Spillway never merges. The instructions ar
 text that looks like it holds a secret, or that holds invisible characters, is refused. Anyone who can
 read the repository can read them. An overlay kept at another path is shown, and changed by hand.
 
-Your provider's command decides what the agent reads: Spillway gives it the name of the agent and the task,
-not these files.
+Once merged, each new session of the agent gets them after Spillway's text
+([how](spillway-env.md#agents)).
 
 ## Deploy keys
 
