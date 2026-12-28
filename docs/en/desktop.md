@@ -239,8 +239,8 @@ On a remote environment, this uses the key of your
 
 **Give this key a passphrase, and never put it on an environment.** On Windows, the
 application can ask for the passphrase only with the OpenSSH of the system, 8.4 or later (`ssh -V`
-says `OpenSSH_for_Windows`): with an older one, or if the `ssh` of Git comes first in the `PATH`,
-update or reorder them, or use `ssh-agent`. On macOS, use `ssh-agent`.
+says `OpenSSH_for_Windows`): with an older one, update it, or use `ssh-agent`. On macOS, use
+`ssh-agent`.
 
 **Configuration > Approbations** can use `ssh-agent` instead, off by default. While the key is
 loaded, every program of your account can use it, an agent that runs there included. Load it with
@@ -296,7 +296,9 @@ Needed once:
 - the Visual Studio Build Tools, workload "Desktop development with C++";
 - the WebView2 runtime (part of Windows 11 and of up-to-date Windows 10);
 - Node.js 24 with npm;
-- the OpenSSH client (the Windows optional feature) on the `PATH`, to reach the environments.
+- the OpenSSH client (the Windows optional feature), to reach the environments. Without it, or when
+  a terminal such as Git Bash started an `ssh-agent` (`SSH_AUTH_SOCK` is set), Spillway takes the
+  first `ssh` of the `PATH`.
 
 Then, in PowerShell, from the repository:
 

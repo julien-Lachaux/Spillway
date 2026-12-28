@@ -207,7 +207,7 @@ fn ask(
     request: &str,
     limit: Duration,
 ) -> Result<(journal::Content, usize), String> {
-    let mut ssh = Command::new("ssh");
+    let mut ssh = Command::new(transport::ssh_program());
     ssh.args(transport::NOTHING_LENT)
         .args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]);
     for option in transport::OWN_CONNECTION {

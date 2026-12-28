@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use spillway_routing::plain;
 
+use crate::askpass;
 use crate::environments::key_alias;
 use crate::programs;
 
@@ -70,13 +71,40 @@ pub fn pinned(file: &Path, name: &str) -> Result<Vec<String>, String> {
     .options()
 }
 
+/// The `ssh` that reaches the environments. An `ssh-agent` named by `SSH_AUTH_SOCK` was started in
+/// a terminal: on Windows, only the `ssh` of that terminal can talk to it.
+pub fn ssh_program() -> PathBuf {
+    if std::env::var_os("SSH_AUTH_SOCK").is_some() {
+        return "ssh".into();
+    }
+    askpass::openssh("ssh")
+}
+
 /// A file as the value of an `ssh` option.
 fn quoted(file: &Path) -> Result<String, String> {
     file.to_str()
-        // `%` is expanded by ssh, `"` ends the value.
-        .filter(|f| !f.contains(['%', '"', '$']))
-        .map(|f| format!("\"{f}\""))
+        .and_then(|f| value_of(f, cfg!(windows)))
         .ok_or_else(|| "the configuration folder has a name ssh cannot take".into())
+}
+
+/// `None`: `ssh` would not read this name as it is.
+pub(crate) fn value_of(file: &str, windows: bool) -> Option<String> {
+    // `%` is expanded by ssh, `"` ends the value.
+    if file.contains(['%', '"', '$']) {
+        return None;
+    }
+    if !windows {
+        return Some(format!("\"{file}\""));
+    }
+    // `\` is an escape in the options of ssh, which takes `/` as well on Windows.
+    let file = file.replace('\\', "/");
+    // The `ssh` of Git loses a quote when no space makes the whole argument quoted.
+    let bare = |c: char| c.is_alphanumeric() || "/:._-~".contains(c);
+    Some(if file.chars().all(bare) {
+        file
+    } else {
+        format!("\"{file}\"")
+    })
 }
 
 /// The `-o` options that present this key and none of those an agent holds.
@@ -170,13 +198,15 @@ fn command(
             if let Some(key) = key {
                 options.extend(key_options(key)?);
             }
-            ssh(address, pin, &options, program, verb, limit)
+            ssh(&ssh_program(), address, pin, &options, program, verb, limit)
         }
     }
 }
 
-/// The connection of every remote call. `more`: `-o` options that come first, so that they win.
+/// The connection of every remote call, with this `ssh`. `more`: `-o` options that come first, so
+/// that they win.
 pub(crate) fn ssh(
+    with: &Path,
     address: &str,
     pin: &Pin,
     more: &[String],
@@ -190,7 +220,7 @@ pub(crate) fn ssh(
     options.push(format!("ConnectTimeout={CONNECT_SECONDS}"));
     options.extend(alive(limit));
     options.extend(pin.options()?);
-    let mut command = Command::new("ssh");
+    let mut command = Command::new(with);
     // From the desktop application, `ssh` must not open a console window at each call.
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
@@ -428,5 +458,57 @@ mod tests {
         assert!(!without.iter().any(|a| a.starts_with("Identit")));
         // ssh would expand it.
         assert!(arguments(Some("/c/%h/key".into())).is_err());
+    }
+
+    #[test]
+    fn on_windows_only_a_name_that_needs_quotes_gets_them() {
+        for (file, value) in [
+            (r"C:\Users\dev\known-1", "C:/Users/dev/known-1"),
+            (r"C:\Users\DEV~1\k_1.d", "C:/Users/DEV~1/k_1.d"),
+            (r"C:\Users\Zoé\k", "C:/Users/Zoé/k"),
+            (r"C:\Users\a b\k", "\"C:/Users/a b/k\""),
+            (r"C:\Users\o'b\k", "\"C:/Users/o'b/k\""),
+        ] {
+            assert_eq!(value_of(file, true).as_deref(), Some(value));
+        }
+        assert_eq!(value_of("/c/k", false).as_deref(), Some("\"/c/k\""));
+        assert_eq!(value_of(r"C:\%h\k", true), None);
+    }
+
+    /// Both read the files of the options, the `ssh` of Git included.
+    #[cfg(windows)]
+    #[test]
+    fn each_ssh_of_windows_reads_the_options() {
+        let programs = std::env::var_os("ProgramFiles").unwrap();
+        let git = Path::new(&programs).join(r"Git\usr\bin\ssh.exe");
+        let system = askpass::openssh("ssh");
+        for with in [git, system] {
+            if !with.is_file() {
+                assert!(std::env::var_os("CI").is_none(), "no {}", with.display());
+                continue;
+            }
+            for folder in [r"C:\conf", r"C:\a conf"] {
+                let pin = Pin {
+                    name: "dev-1".into(),
+                    file: Path::new(folder).join("dev-1"),
+                    learn: false,
+                };
+                let limit = SHORT_CALL;
+                let command = ssh(&with, "a@b", &pin, &[], Program::Env, Verb::Rpc, limit).unwrap();
+                // `-G`: print the options, without connecting.
+                let said = Command::new(&with)
+                    .arg("-G")
+                    .args(command.get_args())
+                    .output()
+                    .unwrap();
+                let read = String::from_utf8_lossy(&said.stdout);
+                let wanted = format!("userknownhostsfile {}/dev-1", folder.replace('\\', "/"));
+                assert!(
+                    read.lines().any(|line| line.trim_end() == wanted),
+                    "{}: {said:?}",
+                    with.display()
+                );
+            }
+        }
     }
 }

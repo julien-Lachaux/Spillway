@@ -7,7 +7,7 @@
 //! disk, in an argument, in the environment of a process or in a message.
 
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -132,13 +132,12 @@ pub fn call(
             key.file.display()
         )));
     }
-    let file = key
+    let (file, value) = key
         .file
         .to_str()
-        // `%` is expanded by ssh, `"` ends the value.
-        .filter(|f| !f.contains(['%', '"', '$']))
+        .and_then(|f| Some((f, transport::value_of(f, cfg!(windows))?)))
         .ok_or_else(|| Refused::Key("the operator key has a name ssh cannot take".into()))?;
-    // `\` is an escape in the options of ssh, which takes `/` as well on Windows.
+    // How ssh names the key when it asks: as the option does.
     let file = &if cfg!(windows) {
         file.replace('\\', "/")
     } else {
@@ -158,10 +157,14 @@ pub fn call(
     }
     .to_json();
     let mut options: Vec<String> = vec![
-        format!("IdentityFile=\"{file}\""),
+        format!("IdentityFile={value}"),
         "IdentitiesOnly=yes".into(),
         "AddKeysToAgent=no".into(),
     ];
+    let connection = |with: &Path, options: &[String]| {
+        transport::ssh(with, &address, &pin, options, program, Verb::Rpc, LIMIT)
+            .map_err(unreachable)
+    };
     let ended = match unlock {
         Unlock::Agent => {
             // Without it, `ssh` would say nothing more than "Permission denied".
@@ -175,15 +178,14 @@ pub fn call(
                 // The configuration of `ssh` may keep this key out of the agent.
                 options.push("IdentityAgent=SSH_AUTH_SOCK".into());
             }
-            let ssh = transport::ssh(&address, &pin, &options, program, Verb::Rpc, LIMIT)
-                .map_err(unreachable)?;
+            let ssh = connection(&transport::ssh_program(), &options)?;
             transport::run(ssh, "ssh", Some(&request), LIMIT, |_| {}, |_| {})
                 .map_err(unreachable)?
         }
         Unlock::Passphrase(passphrase) => {
             options.push("IdentityAgent=none".into());
-            let ssh = transport::ssh(&address, &pin, &options, program, Verb::Rpc, LIMIT)
-                .map_err(unreachable)?;
+            // The one of Git cannot ask here.
+            let ssh = connection(&askpass::openssh("ssh"), &options)?;
             askpass::run(ssh, passphrase, file, &request)?
         }
     };
