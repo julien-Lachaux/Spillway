@@ -39,6 +39,18 @@ pub(crate) const UNREACHABLE: &str = "cannot reach GitHub";
 const LINK_AGAIN: &str = "run 'spillway github link' again";
 const KEYCHAIN_SERVICE: &str = "spillway";
 const KEYCHAIN_ACCOUNT: &str = "github";
+/// How every failure of the keychain starts. There may be none, or one that refuses: what the
+/// operator has to do is not the same.
+const KEYCHAIN: &str = "the system keychain";
+const NO_KEYCHAIN: &str = "the system keychain is missing";
+/// What the two D-Bus brokers say when no program offers the service asked for.
+#[cfg(not(windows))]
+const NO_SERVICE: [&str; 2] = [
+    "is not activatable",
+    "was not provided by any .service files",
+];
+pub(crate) const KEYCHAIN_MISSING: &str = "keychain_missing";
+pub(crate) const KEYCHAIN_UNAVAILABLE: &str = "keychain_unavailable";
 const MAX_TOKEN_CHARS: usize = 255;
 const MAX_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 const MAX_MESSAGE_CHARS: usize = 200;
@@ -166,8 +178,8 @@ fn now() -> u64 {
 
 /// The keychain of macOS and Linux, through its command line.
 #[cfg(not(windows))]
-fn keychain(action: &str, secret: &str) -> Result<Output, String> {
-    let (service, account) = (KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT);
+fn keychain(action: &str, account: &str, secret: &str) -> Result<Output, String> {
+    let service = KEYCHAIN_SERVICE;
     if cfg!(target_os = "macos") {
         let mut command = Command::new("security");
         return match action {
@@ -187,7 +199,9 @@ fn keychain(action: &str, secret: &str) -> Result<Output, String> {
         };
     }
     if cfg!(not(unix)) {
-        return Err("no system keychain is supported on this system yet".into());
+        return Err(format!(
+            "{NO_KEYCHAIN}: that of this system is not supported yet"
+        ));
     }
     let mut command = Command::new("secret-tool");
     command.arg(action);
@@ -196,67 +210,110 @@ fn keychain(action: &str, secret: &str) -> Result<Output, String> {
     }
     command.args(["service", service, "account", account]);
     run(&mut command, secret)
-        .map_err(|why| format!("{why} (the system keychain needs 'secret-tool', from libsecret)"))
+        .map_err(|why| format!("{NO_KEYCHAIN}: {why} (it needs 'secret-tool', from libsecret)"))
 }
 
+/// What `secret-tool` says of its failure, if it says anything. Other lines come from its libraries
+/// and mean no failure.
 #[cfg(not(windows))]
-fn keychain_store(secret: &str) -> Result<(), String> {
-    if keychain("store", secret)?.status.success() {
-        Ok(())
-    } else {
-        Err("the system keychain refused to keep the token".into())
+fn told(output: &Output) -> Option<String> {
+    let said = String::from_utf8_lossy(&output.stderr);
+    let line = said.lines().find_map(|l| l.strip_prefix("secret-tool: "))?;
+    let cut: String = line.trim().chars().take(MAX_MESSAGE_CHARS).collect();
+    Some(plain(&cut))
+}
+
+/// Why the keychain did not do what was asked, `what` being the refusal.
+#[cfg(not(windows))]
+fn keychain_failure(what: &str, output: &Output) -> String {
+    match told(output) {
+        Some(why) if NO_SERVICE.iter().any(|none| why.contains(none)) => {
+            format!("{NO_KEYCHAIN}: no program keeps secrets in this session ({why})")
+        }
+        Some(why) => format!("{KEYCHAIN} {what}: {why}"),
+        None => format!("{KEYCHAIN} {what}"),
     }
 }
 
 #[cfg(not(windows))]
-fn keychain_lookup() -> Result<Option<String>, String> {
-    let output = keychain("lookup", "")?;
-    Ok(output
-        .status
-        .success()
-        .then(|| String::from_utf8(output.stdout).ok())
-        .flatten())
+fn keychain_store(account: &str, secret: &str) -> Result<(), String> {
+    let stored = keychain("store", account, secret)?;
+    if stored.status.success() {
+        return Ok(());
+    }
+    Err(keychain_failure("refused to keep the token", &stored))
 }
 
 #[cfg(not(windows))]
-fn keychain_clear() -> Result<(), String> {
-    let cleared = keychain("clear", "")?;
+fn keychain_lookup(account: &str) -> Result<Option<String>, String> {
+    let output = keychain("lookup", account, "")?;
+    if output.status.success() {
+        return Ok(String::from_utf8(output.stdout).ok());
+    }
+    if told(&output).is_some() {
+        return Err(keychain_failure("cannot be reached", &output));
+    }
+    // `lookup` answers the same for a locked entry as for none; `search` lists it.
+    if cfg!(target_os = "linux") && !keychain("search", account, "")?.stdout.is_empty() {
+        return Err(format!("{KEYCHAIN} is locked: the token cannot be read"));
+    }
+    Ok(None)
+}
+
+#[cfg(not(windows))]
+fn keychain_clear(account: &str) -> Result<(), String> {
+    let cleared = keychain("clear", account, "")?;
     // A keychain that cannot be reached says so; `security` uses 44 for "nothing stored".
     if !cleared.status.success() && !cleared.stderr.is_empty() && cleared.status.code() != Some(44)
     {
-        return Err("the system keychain cannot be reached: the token is not erased".into());
+        let what = "cannot be reached: the token is not erased";
+        return Err(keychain_failure(what, &cleared));
     }
     Ok(())
 }
 
 /// The name of the entry in Windows Credential Manager.
 #[cfg(windows)]
-fn target() -> String {
-    format!("{KEYCHAIN_SERVICE}:{KEYCHAIN_ACCOUNT}")
+fn target(account: &str) -> String {
+    format!("{KEYCHAIN_SERVICE}:{account}")
 }
 
 #[cfg(windows)]
-fn keychain_store(secret: &str) -> Result<(), String> {
-    credential::store(&credential::CredentialManager, &target(), secret)
+fn keychain_store(account: &str, secret: &str) -> Result<(), String> {
+    credential::store(&credential::CredentialManager, &target(account), secret)
 }
 
 #[cfg(windows)]
-fn keychain_lookup() -> Result<Option<String>, String> {
-    credential::lookup(&credential::CredentialManager, &target())
+fn keychain_lookup(account: &str) -> Result<Option<String>, String> {
+    credential::lookup(&credential::CredentialManager, &target(account))
 }
 
 #[cfg(windows)]
-fn keychain_clear() -> Result<(), String> {
-    credential::delete(&credential::CredentialManager, &target())
+fn keychain_clear(account: &str) -> Result<(), String> {
+    credential::delete(&credential::CredentialManager, &target(account))
 }
 
 pub fn store(session: &Session) -> Result<(), String> {
-    keychain_store(&session.text())
+    keychain_store(KEYCHAIN_ACCOUNT, &session.text())
+}
+
+/// Fails when the keychain would not keep a token. A locked one looks empty and only refuses to
+/// store: an entry of its own is written, read back and erased, and the link is not touched.
+pub fn keychain_ready() -> Result<(), String> {
+    const TRIED: &str = "trial";
+    let account = format!("check-{}", std::process::id());
+    keychain_store(&account, TRIED)?;
+    let read = keychain_lookup(&account);
+    keychain_clear(&account)?;
+    match read? {
+        Some(text) if text.trim() == TRIED => Ok(()),
+        _ => Err(format!("{KEYCHAIN} did not keep what was stored")),
+    }
 }
 
 /// What the keychain holds, whatever it is.
 fn kept() -> Result<Option<String>, String> {
-    Ok(keychain_lookup()?
+    Ok(keychain_lookup(KEYCHAIN_ACCOUNT)?
         .map(|text| text.trim().to_string())
         .filter(|text| !text.is_empty()))
 }
@@ -320,10 +377,10 @@ fn refresh(current: &Session) -> Result<Session, String> {
 
 /// Erase the tokens. Nothing stored is not an error.
 pub fn forget() -> Result<(), String> {
-    keychain_clear()?;
+    keychain_clear(KEYCHAIN_ACCOUNT)?;
     match kept()? {
         None => Ok(()),
-        Some(_) => Err("the system keychain did not erase the token".into()),
+        Some(_) => Err(format!("{KEYCHAIN} did not erase the token")),
     }
 }
 
@@ -649,12 +706,25 @@ pub fn link_failure(why: String) -> Failure {
     } else if why.ends_with(LINK_AGAIN) {
         "github_link_lost"
     } else {
+        return failure(why);
+    };
+    coded(code, why)
+}
+
+/// Any failure of the link: those of the keychain have their codes, as the operator can act on them.
+pub fn failure(why: String) -> Failure {
+    let code = if why.starts_with(NO_KEYCHAIN) {
+        KEYCHAIN_MISSING
+    } else if why.starts_with(KEYCHAIN) {
+        KEYCHAIN_UNAVAILABLE
+    } else {
         "failed"
     };
     coded(code, why)
 }
 
-/// Whether the keychain holds a link. Fails when there is no keychain to hold one.
+/// Whether the keychain holds a link. Fails when it cannot be reached, or is locked with a link in
+/// it. One that would refuse a new link may still answer: see [`keychain_ready`].
 pub fn is_linked() -> Result<bool, String> {
     Ok(kept()?.is_some())
 }
@@ -809,9 +879,55 @@ mod tests {
                 "github_link_lost",
             ),
             ("GitHub answered 500".to_string(), "failed"),
+            (
+                format!("{KEYCHAIN} is locked: the token cannot be read"),
+                "keychain_unavailable",
+            ),
+            (
+                format!("{NO_KEYCHAIN}: cannot run secret-tool"),
+                "keychain_missing",
+            ),
+            // The keychain has to work first, but the link is lost all the same.
+            (
+                format!("{KEYCHAIN} refused to keep the token: {LINK_AGAIN}"),
+                "github_link_lost",
+            ),
         ] {
             assert_eq!(link_failure(why).code, code);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_absent_keychain_is_told_from_one_that_refuses() {
+        use std::os::unix::process::ExitStatusExt;
+        let said = |stderr: &str| {
+            let output = Output {
+                status: std::process::ExitStatus::from_raw(256),
+                stdout: Vec::new(),
+                stderr: stderr.into(),
+            };
+            failure(keychain_failure("refused to keep the token", &output))
+        };
+        for (stderr, code) in [
+            (
+                "secret-tool: The name is not activatable\n",
+                KEYCHAIN_MISSING,
+            ),
+            (
+                "secret-tool: The name org.freedesktop.secrets was not provided by any .service files",
+                KEYCHAIN_MISSING,
+            ),
+            (
+                "warning of a library\nsecret-tool: Cannot create an item in a locked collection",
+                KEYCHAIN_UNAVAILABLE,
+            ),
+            ("", KEYCHAIN_UNAVAILABLE),
+        ] {
+            assert_eq!(said(stderr).code, code, "{stderr}");
+        }
+        let locked = said("a warning\nsecret-tool: a locked collection").message;
+        assert!(locked.ends_with("refused to keep the token: a locked collection"));
     }
 
     #[test]

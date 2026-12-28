@@ -109,7 +109,7 @@ pub struct Deployment {
 
 /// The GitHub token of the link, renewed if it has expired.
 pub fn token() -> Result<Token, Failure> {
-    github::linked(&state_folder()?).map_err(failed)
+    github::linked(&state_folder()?).map_err(github::failure)
 }
 
 pub fn state_folder() -> Result<PathBuf, Failure> {

@@ -338,7 +338,12 @@ fn github_failure(refused: &str, why: String) -> Failure {
 }
 
 fn linked() -> Result<github::Token, Failure> {
-    token().map_err(|f| github_failure("github_not_linked", f.message))
+    token().map_err(|f| {
+        if [github::KEYCHAIN_MISSING, github::KEYCHAIN_UNAVAILABLE].contains(&f.code.as_str()) {
+            return f;
+        }
+        github_failure("github_not_linked", f.message)
+    })
 }
 
 /// The title of the pull request: what the operator wrote, or the title of the task.

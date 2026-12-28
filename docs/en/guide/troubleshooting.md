@@ -14,7 +14,8 @@ that a command shows in brackets at the end of its message.
 | `this app gives tokens that never expire` | In the app's settings, turn on the expiry of user tokens, then link again. |
 | `this is not a client id`, `unknown_client_id` | Copy the **Client ID** of the **General** page, not the App ID. |
 | `GitHub no longer accepts the link`, `GitHub no longer renews the link` | Link your account again. |
-| `the system keychain cannot be reached` | Unlock the keychain of your session. On Linux, check that `secret-tool` is installed. |
+| `the system keychain is missing`, `keychain_missing` | On Linux, install `secret-tool` and [a keychain](start.md#the-keychain-on-linux), then open your session again. |
+| `the system keychain refused to keep the token`, `the system keychain is locked`, `the system keychain cannot be reached`, `keychain_unavailable` | Unlock the keychain of your session, then try again. A session opened without the graphical login [leaves it locked](start.md#the-keychain-on-linux). |
 | `GitHub refuses the creation`, `app_cannot_create` | The app lacks **Repository creation**, or you have not accepted it on the installation. Otherwise, create the repository on GitHub and deploy it. |
 | `the name may already be taken`, `repository_exists` | Choose another name, or link the existing repository. |
 | `does not exist, is not visible to you, or the app has no access to it`, `app_not_installed`, `repository_hidden`, `no_access` | [Give the app access](repository.md#give-the-app-access) to the repository. |

@@ -350,6 +350,8 @@ export interface FakeData {
   /** The account linked to GitHub. */
   github: string | null;
   githubApp: GithubApp;
+  /** What is wrong with the keychain, which a link needs. */
+  keychain: "missing" | "unavailable" | null;
   latestRelease: string | null;
   matrix: ModelMatrix;
   /** Where the app is installed; a page of GitHub that is opened installs it when nowhere. */
@@ -380,6 +382,7 @@ const defaults = {
   ...derived,
   modes: {},
   githubApp: { client_id: "Iv1.example", from_variable: false },
+  keychain: null,
   latestRelease: "0.2.0",
   matrix: {
     levels: [1, 2, 3, 4, 5].map((number) => ({ number, meaning: ["trivial", "standard", "complex", "hard", "critical"][number - 1] })),
@@ -1335,6 +1338,18 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     startGithubLink: () =>
       answer(() => {
         if (app.client_id === null) throw new Error("no GitHub App is set (no_github_app)");
+        if (all.keychain === "missing") {
+          throw new CommandFailure(
+            "keychain_missing",
+            "the system keychain is missing: no program keeps secrets in this session (The name is not activatable)",
+          );
+        }
+        if (all.keychain) {
+          throw new CommandFailure(
+            "keychain_unavailable",
+            "the system keychain refused to keep the token: Cannot create an item in a locked collection",
+          );
+        }
         polls = 1;
         return { code: "ABCD-1234", page: "https://github.com/login/device", interval: 1 };
       }),

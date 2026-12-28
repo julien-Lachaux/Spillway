@@ -20,11 +20,27 @@ L'application appelle des programmes de ce poste, qui doivent être dans son `PA
 | Pour | Programmes |
 | --- | --- |
 | un environnement distant | `ssh`, `ssh-keygen` |
-| GitHub | `curl`, et le trousseau du système (`secret-tool` sous Linux) |
+| GitHub | `curl`, et le trousseau du système ([sous Linux](#le-trousseau-sous-linux), `secret-tool` et un trousseau) |
 | adopter Spillway dans un dépôt | `git`, `spillway-project` |
 
 Pour porter des ateliers sur ce poste, il lui faut aussi `spillway-env`, mis en place comme le décrit
 [environnement local](../spillway-env.md#environnement-local).
+
+### Le trousseau sous Linux
+
+`secret-tool` (paquet `libsecret` sous Fedora, `libsecret-tools` sous Debian et Ubuntu) ne fait que parler
+à un trousseau : un programme qui garde les secrets de votre session, par l'interface Secret Service. GNOME
+Keyring (`gnome-keyring`) en est un ; les versions récentes de KWallet, sous KDE, en sont un autre. Sans
+trousseau, la liaison avec GitHub s'arrête avant de demander un code.
+
+La connexion graphique le déverrouille. Dans une session ouverte autrement, par exemple avec
+`machinectl shell` ou en SSH, il reste verrouillé. Avec GNOME Keyring, déverrouillez-le alors avec son mot
+de passe, ou avec un nouveau si ce compte n'a jamais eu de trousseau :
+
+```bash
+read -rsp 'Password: ' p; echo
+printf '%s' "$p" | gnome-keyring-daemon --replace --unlock --components=secrets; unset p
+```
 
 ## Créer ou lier un projet
 
@@ -78,4 +94,4 @@ La page d'un projet dit quand sa définition manque ou garde des points à déci
 
 Créez un [atelier](workspaces.md) par branche ou par ticket. Un seul agent travaille dans un atelier à
 la fois. Pour confier un travail à un agent, créez une [tâche](tasks.md).
-<!-- translates: e2348c9bf348bc802120bd5cabe9b11d20397a6b -->
+<!-- translates: e8d2f6cea9adf5c1a78c6aed679f922987ba3f12 -->
