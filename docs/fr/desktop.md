@@ -89,6 +89,9 @@ sa version.
   prend à la fois ; « Seuils d'alerte » peut donner à un environnement ses propres seuils. « Affichage »
   règle le zoom de toute la fenêtre, de 80 à 200 %, et sa couleur principale parmi sept ; les deux sont gardés
   au prochain démarrage. Un état que l'on confondrait avec la couleur choisie change la sienne ; le logo reste rose.
+- Le nom d'une branche ouvre sa page sur GitHub, sur la page d'un atelier, sur celle d'une tâche et dans
+  « Restes sans application ». Là où le nom ouvre l'atelier, « GitHub » est à côté. Une branche que GitHub
+  n'a pas le dit, et celle d'une autre forge reste un texte.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
   une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
 - « Documentation » contient le guide et le glossaire, en anglais et en français : ils font partie de
