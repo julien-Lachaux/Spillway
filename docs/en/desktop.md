@@ -270,6 +270,8 @@ needs the programs listed above and the system's webview:
 - Linux: WebKitGTK 4.1, in the package `webkit2gtk4.1` on Fedora and `libwebkit2gtk-4.1-0` on
   Debian or Ubuntu.
 
+The licences of the software it holds are in `THIRD-PARTY-LICENSES.txt`, in the same release.
+
 Check the file against `checksums.txt`, whose [minisign signature](releases.md) covers it, with
 [minisign](https://jedisct1.github.io/minisign/) 2 or later and the three files in one folder. On
 Linux, with the name of your file:

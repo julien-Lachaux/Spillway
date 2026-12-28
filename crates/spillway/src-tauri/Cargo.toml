@@ -23,7 +23,7 @@ tauri = { version = "=2.13.1", features = ["tray-icon"] }
 dbus = "0.9"
 
 [target.'cfg(windows)'.dependencies]
-tauri-winrt-notification = "0.8"
+tauri-winrt-notification = "0.9"
 # A second launch. Microsoft's bindings: declarations only, already locked.
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",

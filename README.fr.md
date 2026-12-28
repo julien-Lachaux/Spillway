@@ -71,4 +71,7 @@ agents, hook pre-push, schéma de la définition) sont sous
 [MIT-0](crates/spillway-project/LICENSE-MIT-0), qui ne demande rien, pas même une mention. Votre projet garde
 sa propre licence.
 
-<!-- translates: 5c4ebfde67e28eaa3a341a21e4a0047973672dd0 -->
+Chaque release est accompagnée des licences de ses dépendances, dans `THIRD-PARTY-LICENSES.txt`
+([comment](docs/fr/releases.md#les-licences-des-dépendances)).
+
+<!-- translates: 230b95f4d04c051555277d99a50ebe330db5ce82 -->
