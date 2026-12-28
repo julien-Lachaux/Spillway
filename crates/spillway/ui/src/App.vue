@@ -701,7 +701,11 @@ watch(route, (now, before) => {
 
 /** The tasks whose agent works here while the operator quits; `null`: nothing to ask. */
 const quitting = shallowRef<string[] | null>(null);
-const listening = props.frame.listen("quitting", ({ payload }) => (quitting.value = payload));
+const listening = props.frame.listen("quitting", async ({ payload }) => {
+  quitting.value = payload;
+  await nextTick();
+  void props.client.quitShown();
+});
 onUnmounted(async () => (await listening)());
 function stay(): void {
   quitting.value = null;

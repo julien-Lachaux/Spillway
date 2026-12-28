@@ -124,6 +124,7 @@
     "allow-desktop",
     "allow-notification-test",
     "allow-quit",
+    "allow-quit-shown",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",

@@ -138,7 +138,7 @@ pub const COMMANDS: [&str; 116] = [
 ];
 
 /// The commands the shell answers itself: they are about the application itself and its desktop.
-pub const SHELL_COMMANDS: [&str; 3] = ["desktop", "notification_test", "quit"];
+pub const SHELL_COMMANDS: [&str; 4] = ["desktop", "notification_test", "quit", "quit_shown"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

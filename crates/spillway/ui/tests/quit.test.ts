@@ -20,9 +20,10 @@ async function close(tasks: string[]) {
   const user = userEvent.setup();
   const client = fakeClient();
   const quit = vi.spyOn(client, "quit");
+  const shown = vi.spyOn(client, "quitShown");
   mount(client, "#/orchestrator", fakeWindow(tasks));
   await user.click(await page.findByRole("button", { name: "Fermer la fenêtre" }));
-  return { user, quit };
+  return { user, quit, shown };
 }
 
 describe("quitting", () => {
@@ -47,8 +48,9 @@ describe("quitting", () => {
   });
 
   it("stops the agents first", async () => {
-    const { user, quit } = await close(["Empty cart", "Full cart"]);
+    const { user, quit, shown } = await close(["Empty cart", "Full cart"]);
     await page.findByRole("alertdialog", { name: "Des agents travaillent encore sur ce poste" });
+    expect(shown).toHaveBeenCalledOnce();
     await user.click(page.getByRole("button", { name: "Arrêter et quitter" }));
     expect(quit.mock.calls).toEqual([[true]]);
   });
