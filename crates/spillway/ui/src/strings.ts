@@ -1775,6 +1775,7 @@ export const alertCases = {
   task_failed: "Une tâche échoue",
   review: "Une revue attend votre décision",
   approval: "Une tâche de niveau 5 attend votre validation",
+  commands: "Une commande attend votre accord",
   run_failed: "Un run échoue",
   threshold: "Le CPU ou la mémoire dépasse son seuil",
   unreachable: "Un environnement devient injoignable",
@@ -1789,7 +1790,7 @@ const counts = (running: number, waiting: number) =>
 export const alertsText = {
   when: "Notifier le système quand…",
   scope:
-    "Mêmes catégories que la section Notifications, qui garde tout. Ces réglages ne décident que des alertes du système. Elles ne montrent jamais un titre, une branche ou un message.",
+    "Mêmes catégories que la section Notifications, qui garde tout. Ces réglages ne décident que des alertes du système. Elles ne montrent jamais un titre, une branche, une commande ou un message.",
   area: "Zone de notification",
   icon: "Afficher l'icône dans la zone de notification",
   noArea: "Ce bureau n'a pas de zone de notification : fermer la fenêtre quitte Spillway.",

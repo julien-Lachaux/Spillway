@@ -578,6 +578,8 @@ export interface Notifications {
   task_failed: boolean;
   review: boolean;
   approval: boolean;
+  /** Commands of a project wait for the approval of the operator. */
+  commands: boolean;
   run_failed: boolean;
   threshold: boolean;
   unreachable: boolean;

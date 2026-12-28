@@ -1,13 +1,13 @@
 //! What the system is told: which notifications become an alert of the desktop, and its text.
 //!
 //! An alert can be read on a locked screen. It says what happened and where, never a title, a
-//! branch, a label or a message: those come from an agent or a repository.
+//! branch, a label, a command or a message: those come from an agent or a repository.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Ended, Issue, Notice, Status, What};
+use crate::{Ended, Issue, Notice, Status, Waiting, What};
 
 /// Alerts given one by one at a time; more are told as a number.
 const MAX_ALERTS: usize = 3;
@@ -16,6 +16,8 @@ const QUIET: i64 = 30 * 60;
 /// Longer than a notice is given: a forgotten identifier never comes back.
 const KEPT: i64 = 90 * 86_400;
 const MAX_NAME_BYTES: usize = 80;
+/// Before the environment and the key of a command, among what was already seen.
+const COMMAND: &str = "command:";
 
 /// What the operator chose, in `ui.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +27,8 @@ pub struct Notifications {
     pub task_failed: bool,
     pub review: bool,
     pub approval: bool,
+    /// Commands of a project wait for the approval of the operator.
+    pub commands: bool,
     pub run_failed: bool,
     pub threshold: bool,
     pub unreachable: bool,
@@ -43,6 +47,7 @@ impl Default for Notifications {
             task_failed: true,
             review: true,
             approval: true,
+            commands: true,
             run_failed: true,
             threshold: true,
             unreachable: true,
@@ -66,6 +71,7 @@ impl Notifications {
             || self.task_failed
             || self.review
             || self.approval
+            || self.commands
             || self.run_failed
             || self.threshold
             || self.unreachable
@@ -116,6 +122,14 @@ fn of_issue(issue: &Issue, on: &Notifications) -> Option<Alert> {
         What::TaskApproval { .. } => on
             .approval
             .then(|| alert("Une tâche attend votre validation", place)),
+        // Neither the command nor its project: the window shows what is approved.
+        What::Commands { commands } => on.commands.then(|| {
+            let title = match commands.len() {
+                1 => "Une commande attend votre accord",
+                _ => "Des commandes attendent votre accord",
+            };
+            alert(title, place)
+        }),
         What::Cpu { value, .. } => measure("CPU", *value),
         What::Memory { value, .. } => measure("Mémoire", *value),
         What::Status {
@@ -156,6 +170,15 @@ fn condition(id: &str) -> &str {
     id.rsplit_once('/').map_or(id, |(key, _)| key)
 }
 
+/// The commands an issue asks to approve, as they are kept among what was already seen.
+fn commands(issue: &Issue) -> Vec<String> {
+    let What::Commands { commands } = &issue.what else {
+        return Vec::new();
+    };
+    let key = |c: &Waiting| format!("{COMMAND}{}/{}", issue.environment, c.key());
+    commands.iter().map(key).collect()
+}
+
 /// What to tell now, and what is then known. `told` is `None` the first time: what is already
 /// there is on the screen, and nothing is told. Neither is what was read in the window, what came
 /// while alerts were paused, nor what came while its case was off: turning it on tells no past.
@@ -173,6 +196,16 @@ pub fn alerts(
         .iter()
         .filter(|(_, at)| now - **at < QUIET)
         .map(|(id, _)| condition(id).to_string())
+        .collect();
+    let waiting: BTreeSet<String> = issues.iter().flat_map(commands).collect();
+    // One approved among several makes another issue of the rest, which is not news.
+    let rest: BTreeSet<&str> = issues
+        .iter()
+        .filter(|issue| {
+            let asked = commands(issue);
+            !asked.is_empty() && asked.iter().all(|c| told.contains_key(c))
+        })
+        .map(|issue| issue.id.as_str())
         .collect();
     let mut found = Vec::new();
     let mut current = BTreeSet::new();
@@ -192,12 +225,20 @@ pub fn alerts(
             issue.what,
             What::Cpu { .. } | What::Memory { .. } | What::Status { .. }
         );
-        see(&issue.id, issue.read, flaps, of_issue(issue, on));
+        let alert = of_issue(issue, on).filter(|_| !rest.contains(issue.id.as_str()));
+        see(&issue.id, issue.read, flaps, alert);
     }
     for notice in notices {
         see(&notice.id, notice.read, false, of_notice(notice, on));
     }
-    told.retain(|id, at| current.contains(id) || now - *at < KEPT);
+    // Forgotten once approved: the same command asked again is news.
+    told.retain(|id, at| match id.starts_with(COMMAND) {
+        true => waiting.contains(id),
+        false => current.contains(id) || now - *at < KEPT,
+    });
+    for command in waiting {
+        told.entry(command).or_insert(now);
+    }
     if found.len() > MAX_ALERTS {
         let body = format!("{} nouvelles notifications", found.len());
         found = vec![alert("Spillway", Some(body))];
@@ -289,12 +330,23 @@ mod tests {
         };
         let (task, name) = title();
         let approval = What::TaskApproval { task, title: name };
+        let one = |n: &str| Waiting {
+            project: "secret".into(),
+            command: "rm -rf secret".into(),
+            fingerprint: n.into(),
+        };
+        let command = What::Commands {
+            commands: vec![one("1")],
+        };
+        let commands = What::Commands {
+            commands: vec![one("1"), one("2")],
+        };
         let update = What::Update {
             version: "0.2.0".into(),
             message: Some("secret".into()),
         };
         type Switch = fn(&mut Notifications) -> &mut bool;
-        let issues: [(What, Switch, bool, &str, &str); 9] = [
+        let issues: [(What, Switch, bool, &str, &str); 11] = [
             (
                 failed(),
                 |n| &mut n.task_failed,
@@ -328,6 +380,20 @@ mod tests {
                 |n| &mut n.approval,
                 true,
                 "Une tâche attend votre validation",
+                "Environnement dev-1",
+            ),
+            (
+                command,
+                |n| &mut n.commands,
+                true,
+                "Une commande attend votre accord",
+                "Environnement dev-1",
+            ),
+            (
+                commands,
+                |n| &mut n.commands,
+                true,
+                "Des commandes attendent votre accord",
                 "Environnement dev-1",
             ),
             (
@@ -515,6 +581,74 @@ mod tests {
     }
 
     #[test]
+    fn only_a_command_not_seen_yet_is_told() {
+        let on = Notifications::default();
+        // As the attention names them: another set of commands is another issue.
+        let asked = |prints: &[&str], occurrence: &str| {
+            let id = format!("dev-1/commands/{}/{occurrence}", prints.concat());
+            let commands = prints.iter().map(|print| Waiting {
+                project: "demo".into(),
+                command: "workspace.up".into(),
+                fingerprint: (*print).into(),
+            });
+            [issue(
+                &id,
+                What::Commands {
+                    commands: commands.collect(),
+                },
+            )]
+        };
+        let mut told = Some(Told::new());
+        let mut tells = |issues: &[Issue], after: i64| {
+            let (known, said) = alerts(&on, false, issues, &[], told.take(), NOW + after);
+            told = Some(known);
+            said.len()
+        };
+        assert_eq!(tells(&asked(&["a", "b"], "1"), 0), 1);
+        assert_eq!(tells(&asked(&["a", "b"], "1"), 60), 0);
+        assert_eq!(
+            tells(&asked(&["b"], "2"), 120),
+            0,
+            "one of the two approved"
+        );
+        assert_eq!(tells(&asked(&["b", "c"], "3"), 180), 1, "another content");
+        assert_eq!(tells(&[], 240), 0);
+        assert_eq!(tells(&asked(&["b"], "4"), 300), 1, "asked again");
+        // Not known for a while, as when the environment does not answer: the same issue.
+        assert_eq!(tells(&[], 360), 0);
+        assert_eq!(tells(&asked(&["b"], "4"), 420), 0);
+        // The same command of another environment is approved there.
+        let mut other = asked(&["b"], "4");
+        other[0].id = "dev-2/commands/b/4".into();
+        other[0].environment = "dev-2".into();
+        assert_eq!(tells(&[other, asked(&["b"], "4")].concat(), 480), 1);
+    }
+
+    #[test]
+    fn the_same_content_is_told_for_each_project_and_each_command() {
+        let on = Notifications::default();
+        let asked = |commands: &[(&str, &str)]| {
+            let id = format!("dev-1/commands/{commands:?}/1");
+            let commands = commands.iter().map(|(project, command)| Waiting {
+                project: (*project).into(),
+                command: (*command).into(),
+                fingerprint: "same".into(),
+            });
+            let commands = commands.collect();
+            [issue(&id, What::Commands { commands })]
+        };
+        let (a, b) = (("a", "workspace.up"), ("b", "workspace.up"));
+        let down = ("a", "workspace.down");
+        for other in [b, down] {
+            let (told, _) = alerts(&on, false, &asked(&[a]), &[], Some(Told::new()), NOW);
+            let (told, said) = alerts(&on, false, &asked(&[a, other]), &[], Some(told), NOW + 60);
+            assert_eq!(said.len(), 1, "{other:?}");
+            let (_, said) = alerts(&on, false, &asked(&[other]), &[], Some(told), NOW + 120);
+            assert_eq!(said, [], "{other:?}");
+        }
+    }
+
+    #[test]
     fn many_at_once_are_told_as_a_number_and_old_ones_are_forgotten() {
         let on = Notifications::default();
         let many: Vec<Issue> = (0..4).map(|n| issue(&format!("i{n}"), failed())).collect();
@@ -533,6 +667,7 @@ mod tests {
         assert!(Notifications::default().watching());
         let off: Notifications = serde_json::from_value(serde_json::json!({
             "task_done": false, "task_failed": false, "review": false, "approval": false,
+            "commands": false,
             "run_failed": false, "threshold": false, "unreachable": false, "tray": false,
         }))
         .unwrap();
