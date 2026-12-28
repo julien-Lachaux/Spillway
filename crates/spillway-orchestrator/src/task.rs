@@ -237,7 +237,7 @@ pub struct RuleOrigin {
 /// One review: a session of each role in turn, on one commit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reviewing {
-    /// Which of the review roles is at it.
+    /// Which of the review roles is at it. Past the last one, the workspace is to be started again.
     pub step: usize,
     /// The model reviewing, while a session runs.
     pub model: Option<String>,
