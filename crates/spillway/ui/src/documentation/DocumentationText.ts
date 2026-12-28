@@ -1,6 +1,8 @@
 // The blocks of a page as elements. Its text is never read as HTML.
 import { h, type FunctionalComponent, type VNode } from "vue";
 
+import { addressText } from "../strings";
+import { webLink } from "../url";
 import { plain, type Block, type Inline } from "./markdown";
 import { follow, type Place } from "./pages";
 
@@ -29,7 +31,17 @@ const DocumentationText: FunctionalComponent<Props, Emits> = (props, { emit }) =
       if (one.kind === "code") return h("code", one.text);
       if (one.kind === "strong") return h("strong", words(one.content));
       const to = follow(props.page, one.to);
-      if (!to) return h("span", words(one.content));
+      if (!to) {
+        // Another site: it opens in the browser, and its address is read before the click.
+        const url = webLink(one.to);
+        if (!url) return h("span", words(one.content));
+        return h("a", { class: "inline", href: url, title: url, target: "_blank", rel: "noreferrer" }, [
+          ...words(one.content),
+          h("span", { "aria-hidden": "true" }, "\u00a0↗"),
+          " ",
+          h("span", { class: "visually-hidden" }, addressText.opens),
+        ]);
+      }
       const onClick = (event: MouseEvent) => {
         event.preventDefault();
         emit("go", to);

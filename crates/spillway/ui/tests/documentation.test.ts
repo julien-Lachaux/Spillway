@@ -1,10 +1,11 @@
 import { screen as page, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp, nextTick } from "vue";
+import { createApp, h, nextTick } from "vue";
 
 import FailureNote from "../src/components/FailureNote.vue";
 import { fakeClient } from "../src/data/client";
+import DocumentationText from "../src/documentation/DocumentationText";
 import { helpKey } from "../src/documentation/help";
 import { inline, parse, slug, type Block, type Inline } from "../src/documentation/markdown";
 import {
@@ -23,6 +24,7 @@ import { helpFor, helpForError, repositoryTopic, setupTopic, topicOf } from "../
 import { CommandFailure, explain } from "../src/failure";
 import { followed, places, screens, type Route } from "../src/route";
 import { failureText } from "../src/strings";
+import { webLink } from "../src/url";
 import { axeViolations } from "./axe";
 import { mount, unmountAll } from "./mount";
 
@@ -102,6 +104,8 @@ describe("the pages of docs/", () => {
       const to = follow(name, one.to);
       // A file of the repository: its words stay, without a link.
       if (one.to.startsWith("../../")) expect(to).toBeNull();
+      // Another site: it opens in the browser.
+      else if (to === null) expect(webLink(one.to), one.to).not.toBeNull();
       else expect(to, one.to).not.toBeNull();
     }
     const ids = headingsOf(shown).map((h) => h.id);
@@ -140,6 +144,32 @@ describe("the pages of docs/", () => {
     expect(names("spillway-log")).toContain("spillway-log");
     expect(names("zzzz")).toEqual([]);
     expect(names("  ")).toHaveLength(pagesOf("fr").length);
+  });
+});
+
+describe("a link out of the documentation", () => {
+  const show = (source: string) => {
+    const root = document.body.appendChild(document.createElement("div"));
+    const props = { blocks: parse(source), page: "guide/start", prefix: "p", under: 2, address: () => "#", table: String };
+    const app = createApp(() => h(DocumentationText, props));
+    app.mount(root);
+    return { root, end: () => (app.unmount(), root.remove()) };
+  };
+
+  it("opens another site in the browser, and says so", () => {
+    const { root, end } = show("See [minisign](https://example.com/minisign/) first.");
+    const link = within(root).getByRole("link", { name: /^minisign.*\(s'ouvre dans le navigateur\)$/ });
+    for (const [name, value] of Object.entries({ href: "https://example.com/minisign/", title: "https://example.com/minisign/", target: "_blank", rel: "noreferrer" })) {
+      expect(link.getAttribute(name)).toBe(value);
+    }
+    end();
+  });
+
+  it.each(["../../../specs/spec-x.md", "javascript:void", "https://github.com@other.example/"])("keeps only the words of %s", (to) => {
+    const { root, end } = show(`See [this](${to}) first.`);
+    expect(within(root).queryByRole("link")).toBeNull();
+    expect(root.textContent).toBe("See this first.");
+    end();
   });
 });
 

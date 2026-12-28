@@ -2061,7 +2061,8 @@ td .badge.work {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: min(32rem, calc(100vw - 2rem));
+  --dialog-w: min(32rem, calc(100vw - 2rem));
+  width: var(--dialog-w);
   box-sizing: border-box;
   /* Centred, it never reaches the bar of the window. */
   max-height: calc(100vh - 2 * var(--titlebar-h));
@@ -2104,7 +2105,7 @@ td .badge.work {
 }
 
 .form-dialog {
-  width: min(580px, calc(100vw - 32px));
+  --dialog-w: min(580px, calc(100vw - 32px));
 }
 
 /* The title of a form, with a line across the dialog. */
@@ -2132,6 +2133,9 @@ td .badge.work {
   gap: 0.5rem;
   margin: 12px -18px -14px;
   padding: 10px 18px;
+  /* A scrollbar takes its width from the content, and here from the padding instead: the main
+     button does not move when it appears. 38px: the padding and the border of the dialog. */
+  padding-right: clamp(4px, 100% + 56px - var(--dialog-w), 18px);
   border-top: 1px solid var(--color-divider);
   background: var(--color-surface);
 }
@@ -4092,7 +4096,7 @@ main > .actions {
 }
 
 .ruleset-detail {
-  width: min(780px, calc(100vw - 2rem));
+  --dialog-w: min(780px, calc(100vw - 2rem));
 }
 
 .ruleset-detail .dialog-actions {
