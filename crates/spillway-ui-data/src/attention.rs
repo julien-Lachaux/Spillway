@@ -97,6 +97,14 @@ pub struct Waiting {
     pub fingerprint: String,
 }
 
+impl Waiting {
+    /// What an approval is given for: the fingerprint alone is the same in two projects made from
+    /// one template.
+    pub(crate) fn key(&self) -> String {
+        format!("{}/{}/{}", self.project, self.command, self.fingerprint)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum What {
@@ -312,20 +320,19 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
         all.push(found("key", project, Warning, what));
     }
     if let Some(waiting) = environment.approvals.as_ref().filter(|a| !a.is_empty()) {
+        let commands: Vec<Waiting> = waiting
+            .iter()
+            .map(|a| Waiting {
+                project: a.project.clone(),
+                command: a.command.clone(),
+                fingerprint: a.fingerprint.clone(),
+            })
+            .collect();
         // Another command, or another content, is another notification.
-        let mut prints: Vec<&str> = waiting.iter().map(|a| a.fingerprint.as_str()).collect();
-        prints.sort_unstable();
-        let object = hex(prints.concat().as_bytes());
-        let what = What::Commands {
-            commands: waiting
-                .iter()
-                .map(|a| Waiting {
-                    project: a.project.clone(),
-                    command: a.command.clone(),
-                    fingerprint: a.fingerprint.clone(),
-                })
-                .collect(),
-        };
+        let mut keys: Vec<String> = commands.iter().map(Waiting::key).collect();
+        keys.sort_unstable();
+        let object = hex(keys.join("\n").as_bytes());
+        let what = What::Commands { commands };
         all.push(found("commands", &object[..16], Warning, what));
     }
     for check in environment.checks.iter().flatten().filter(|c| !c.ok) {

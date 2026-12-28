@@ -201,6 +201,10 @@ fn another_command_to_approve_is_another_notification() {
     assert_eq!(of(Some(waiting(&["y", "x"])), "t3").unwrap(), first);
     let other = of(Some(waiting(&["x", "z"])), "t4").unwrap();
     assert_ne!(other[0], first[0]);
+    // The same content in another project is another approval.
+    let mut elsewhere: Vec<spillway_ui_data::Unapproved> = waiting(&["x", "z"]);
+    elsewhere[0].project = "other".into();
+    assert_ne!(of(Some(elsewhere), "t5").unwrap()[0], other[0]);
 }
 
 #[test]

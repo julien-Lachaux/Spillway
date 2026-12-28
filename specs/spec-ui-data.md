@@ -165,8 +165,9 @@ the shell, which tells the system. The window does not take part: it can be clos
   command, a message or a text of a model.
 - An alert is given once, across restarts. What was there at the very first watch, what was read in
   the window, what came during a pause or while its setting was off is never told later.
-- A command is known by its environment and its fingerprint: approving one of several does not tell
-  the rest again, another content of a script does. One approved, then asked again, is told again.
+- A command is known by its environment, its project, its name and its fingerprint: approving one of
+  several does not tell the rest again, another content of a script does, and so does the same content
+  in another project. One approved, then asked again, is told again.
 - A measure or a connection that comes and goes is told once in 30 minutes. More than three alerts
   at once are told as a number.
 

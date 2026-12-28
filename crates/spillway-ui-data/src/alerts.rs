@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Ended, Issue, Notice, Status, What};
+use crate::{Ended, Issue, Notice, Status, Waiting, What};
 
 /// Alerts given one by one at a time; more are told as a number.
 const MAX_ALERTS: usize = 3;
@@ -16,7 +16,7 @@ const QUIET: i64 = 30 * 60;
 /// Longer than a notice is given: a forgotten identifier never comes back.
 const KEPT: i64 = 90 * 86_400;
 const MAX_NAME_BYTES: usize = 80;
-/// Before the environment and the fingerprint of a command, among what was already seen.
+/// Before the environment and the key of a command, among what was already seen.
 const COMMAND: &str = "command:";
 
 /// What the operator chose, in `ui.toml`.
@@ -175,8 +175,8 @@ fn commands(issue: &Issue) -> Vec<String> {
     let What::Commands { commands } = &issue.what else {
         return Vec::new();
     };
-    let key = |fingerprint: &str| format!("{COMMAND}{}/{fingerprint}", issue.environment);
-    commands.iter().map(|c| key(&c.fingerprint)).collect()
+    let key = |c: &Waiting| format!("{COMMAND}{}/{}", issue.environment, c.key());
+    commands.iter().map(key).collect()
 }
 
 /// What to tell now, and what is then known. `told` is `None` the first time: what is already
@@ -249,7 +249,7 @@ pub fn alerts(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Severity, Tone, Waiting};
+    use crate::{Severity, Tone};
 
     const NOW: i64 = 1_800_000_000;
 
@@ -622,6 +622,30 @@ mod tests {
         other[0].id = "dev-2/commands/b/4".into();
         other[0].environment = "dev-2".into();
         assert_eq!(tells(&[other, asked(&["b"], "4")].concat(), 480), 1);
+    }
+
+    #[test]
+    fn the_same_content_is_told_for_each_project_and_each_command() {
+        let on = Notifications::default();
+        let asked = |commands: &[(&str, &str)]| {
+            let id = format!("dev-1/commands/{commands:?}/1");
+            let commands = commands.iter().map(|(project, command)| Waiting {
+                project: (*project).into(),
+                command: (*command).into(),
+                fingerprint: "same".into(),
+            });
+            let commands = commands.collect();
+            [issue(&id, What::Commands { commands })]
+        };
+        let (a, b) = (("a", "workspace.up"), ("b", "workspace.up"));
+        let down = ("a", "workspace.down");
+        for other in [b, down] {
+            let (told, _) = alerts(&on, false, &asked(&[a]), &[], Some(Told::new()), NOW);
+            let (told, said) = alerts(&on, false, &asked(&[a, other]), &[], Some(told), NOW + 60);
+            assert_eq!(said.len(), 1, "{other:?}");
+            let (_, said) = alerts(&on, false, &asked(&[other]), &[], Some(told), NOW + 120);
+            assert_eq!(said, [], "{other:?}");
+        }
     }
 
     #[test]
