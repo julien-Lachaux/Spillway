@@ -169,7 +169,8 @@ mod system {
     use std::time::Duration;
 
     use super::common::{command, confirm, keys, World, SECRET};
-    use super::openssh::{server, slashes};
+    use super::openssh::{keygen, server, slashes};
+    use spillway::transport::{call, Pin, Program, Target, Verb};
 
     /// Not the usual loopback address, where the machine may have a server of its own on this port.
     const ADDRESS: &str = "127.0.0.2";
@@ -183,10 +184,8 @@ mod system {
             eprintln!("skipped: no OpenSSH server on this machine");
             return;
         }
-        // The only thread of this process. The `ssh` of Git may come first in the path.
-        let mut path = vec![openssh];
-        path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
-        std::env::set_var("PATH", std::env::join_paths(path).unwrap());
+        // The only thread of this process.
+        first_in_path(openssh);
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path();
         std::env::set_var("APPDATA", home);
@@ -194,6 +193,10 @@ mod system {
             std::env::remove_var(name);
         }
         keys(home);
+        keygen(&home.join("plain"), "");
+        let [op, plain] =
+            ["op.pub", "plain.pub"].map(|f| fs::read_to_string(home.join(f)).unwrap());
+        fs::write(home.join("authorized"), op + &plain).unwrap();
         confirm(home, &home.join(r"spillway\known_hosts.d"));
         let _server = server(&sshd, home, ADDRESS, 22, &command(home));
 
@@ -208,8 +211,65 @@ mod system {
         world.a_key_the_account_does_not_accept_is_told_apart();
         world.another_machine_gets_nothing();
         a_program_that_ssh_did_not_start_gets_nothing(&world);
+        started_from_git_bash(&world);
         assert!(pipes().is_empty());
         println!("operator: ok");
+    }
+
+    fn first_in_path(folder: PathBuf) {
+        let mut path = vec![folder];
+        path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+        std::env::set_var("PATH", std::env::join_paths(path).unwrap());
+    }
+
+    /// There, the `ssh` of Git comes first in the path.
+    fn started_from_git_bash(world: &World) {
+        let programs = PathBuf::from(std::env::var_os("ProgramFiles").unwrap());
+        let git = programs.join(r"Git\usr\bin");
+        if !git.join("ssh.exe").is_file() {
+            assert!(std::env::var_os("CI").is_none(), "no ssh of Git");
+            eprintln!("skipped: no ssh of Git on this machine");
+            return;
+        }
+        first_in_path(git);
+        // The passphrase is still asked, by the `ssh` of Windows.
+        world.approved(world.call("dev-1", "op", &World::secret(SECRET)));
+        reads(world, "new-1");
+        // With an agent of that terminal, the `ssh` of Git makes the calls.
+        std::env::set_var("SSH_AUTH_SOCK", "/tmp/no-agent");
+        reads(world, "new-2");
+        std::env::remove_var("SSH_AUTH_SOCK");
+    }
+
+    /// A first connection, which records the key of the machine in a file of this name.
+    fn reads(world: &World, name: &str) {
+        for folder in ["known", "well known"] {
+            let folder = world.home.join(folder);
+            fs::create_dir_all(&folder).unwrap();
+            let file = folder.join(name);
+            let target = Target::Remote {
+                address: format!("{}@{ADDRESS}", world.user),
+                pin: Pin {
+                    name: name.into(),
+                    file: file.clone(),
+                    learn: true,
+                },
+                key: Some(world.home.join("plain")),
+            };
+            let limit = Duration::from_secs(30);
+            let ended = call(&target, Program::Env, Verb::Rpc, Some("{}"), limit, |_| {}).unwrap();
+            assert_eq!(
+                ended.status,
+                Some(0),
+                "{}: {}",
+                file.display(),
+                ended.errors
+            );
+            assert_eq!(world.read("asked").trim(), "spillway-env rpc");
+            let known = fs::read_to_string(&file).unwrap();
+            assert!(known.starts_with(&format!("spillway-{name} ")), "{known}");
+            fs::remove_file(world.home.join("asked")).unwrap();
+        }
     }
 
     fn pipes() -> Vec<PathBuf> {

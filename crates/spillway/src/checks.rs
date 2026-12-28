@@ -19,6 +19,7 @@ use crate::identity;
 use crate::own_key;
 use crate::programs::{self, Trouble};
 use crate::release;
+use crate::transport;
 
 /// An unlocked key answers at once; one that asks for its passphrase leaves the time to type it.
 const GIT_LIMIT: Duration = Duration::from_secs(60);
@@ -140,8 +141,12 @@ fn full_name(wanted: Wanted) -> Result<String, Failure> {
 
 /// `git` and `ssh` are the system's; `spillway-project` must be the one released with this client.
 fn tools() -> Result<Passed, Failure> {
-    for (program, version) in [("git", "--version"), ("ssh", "-V")] {
-        let mut command = Command::new(program);
+    let tools = [
+        ("git", "git".into(), "--version"),
+        ("ssh", transport::ssh_program(), "-V"),
+    ];
+    for (program, file, version) in tools {
+        let mut command = Command::new(file);
         command.arg(version);
         ended(command, TOOL_LIMIT, &|_| {}).map_err(|_| Trouble::Missing.of(program))?;
     }
