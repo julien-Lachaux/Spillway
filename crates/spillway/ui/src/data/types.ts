@@ -458,6 +458,16 @@ export interface PublicationRecap {
   release_key: boolean;
 }
 
+/** The branch of a workspace, against the default branch and GitHub. */
+export interface WorkspaceBranch extends PublicationRecap {
+  /** The first line of the message of the last commit; empty when not known. */
+  subject: string;
+  /** Files that no commit holds: they are not sent. `null`: some, their number is not known. */
+  uncommitted: number | null;
+  /** GitHub has this commit already; `null`: it cannot be asked. */
+  pushed: boolean | null;
+}
+
 /** What GitHub has of the branch of a workspace. */
 export interface OnGithub {
   branch: boolean;

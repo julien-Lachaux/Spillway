@@ -88,6 +88,13 @@ sa version.
 - Le nom d'une branche ouvre sa page sur GitHub, sur la page d'un atelier, sur celle d'une tâche et dans
   « Restes sans application ». Là où le nom ouvre l'atelier, « GitHub » est à côté. Une branche que GitHub
   n'a pas le dit, et celle d'une autre forge reste un texte.
+- La page d'un atelier dit ce qu'est devenue la pull request de sa branche (brouillon, ouverte, fusionnée ou
+  fermée), avec un lien vers elle, et la table des ateliers d'un projet aussi. Pour un travail fait à la main,
+  « Créer une pull request… » en ouvre une après un récapitulatif : les commits, les fichiers qui ne partiront
+  pas parce qu'aucun commit ne les contient, et un avertissement quand le dépôt est public. Seul le commit du
+  récapitulatif est envoyé, depuis ce poste et avec votre accès à GitHub ; personne ne l'a relu, et Spillway ne
+  fusionne jamais. Quand votre app n'a pas le droit d'ouvrir des pull requests, « Créer sur GitHub » ouvre la
+  page de GitHub. Une tâche publie elle-même son travail.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
   une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
 - « Documentation » contient le guide et le glossaire, en anglais et en français : ils font partie de
@@ -364,4 +371,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: a86e3b819b0e6ea24c6d284a9fc4b5811a650e0e -->
+<!-- translates: df8ac9296989f45f667160103ef3f7a403a1bd76 -->

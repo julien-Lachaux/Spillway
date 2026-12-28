@@ -288,7 +288,12 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
     />
   </FormDialog>
 
-  <PublishDialog v-if="asking" :client="client" :tracked="tracked" @close="asking = false" @publish="publish" />
+  <PublishDialog
+    v-if="asking"
+    :title="task.title"
+    :read="() => client.publicationRecap(tracked.orchestrator, task.id)"
+    @close="asking = false" @publish="publish"
+  />
 </template>
 
 <style scoped>
