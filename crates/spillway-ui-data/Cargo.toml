@@ -2,6 +2,7 @@
 name = "spillway-ui-data"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "Data core of the desktop interface: last known state and read notifications in SQLite, curves cached in memory."
 
 # `rusqlite` 0.44.

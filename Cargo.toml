@@ -8,6 +8,7 @@ exclude = ["crates/spillway/src-tauri"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
+license = "Apache-2.0"
 
 # One version for the whole workspace: every crate inherits it, so `--version`
 # prints the same version for spillway, spillway-env, spillway-orchestrator,

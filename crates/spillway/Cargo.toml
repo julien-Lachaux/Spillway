@@ -2,6 +2,7 @@
 name = "spillway"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The management interface of Spillway, installed on the operator's workstation (the sensei environment). Drives the other binaries, the environments and the projects."
 
 # `std::fs::File::lock`, through `spillway-log`.

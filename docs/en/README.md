@@ -43,4 +43,5 @@ today. The interface of the application is in French; these pages quote its labe
 | [`spillway-log`](spillway-log.md) | recording agent attempts |
 | [Read-only GitHub for agents](agents-github-readonly.md) | the agents' token |
 
-[Releases](releases.md) is for whoever publishes Spillway itself.
+[Releases](releases.md) is for whoever publishes Spillway itself. Spillway is under the
+[Apache License 2.0](../../LICENSE).

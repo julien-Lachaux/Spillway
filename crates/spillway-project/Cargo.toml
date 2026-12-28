@@ -2,6 +2,8 @@
 name = "spillway-project"
 version.workspace = true
 edition.workspace = true
+# The files it copies into projects are under MIT-0 (LICENSE-MIT-0).
+license = "Apache-2.0 AND MIT-0"
 description = "The base layer inside every project (init, sync, check, upgrade). No GUI: it also runs in CI and on headless environments."
 
 [dependencies]

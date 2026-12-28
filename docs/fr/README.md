@@ -44,5 +44,6 @@ Ces pages décrivent ce que le code fait aujourd'hui.
 | [`spillway-log`](spillway-log.md) | enregistrer les tentatives des agents |
 | [GitHub en lecture seule pour les agents](agents-github-readonly.md) | le jeton des agents |
 
-[Releases](releases.md) s'adresse à qui publie Spillway lui-même.
-<!-- translates: d8b974508cd7599cf1f15cd7ada575e41a4df9ed -->
+[Releases](releases.md) s'adresse à qui publie Spillway lui-même. Spillway est sous
+[licence Apache 2.0](../../LICENSE).
+<!-- translates: 87294366b0dc53020b6ee291b367d1204efd4c4f -->

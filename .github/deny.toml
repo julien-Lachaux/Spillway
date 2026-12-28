@@ -1,4 +1,4 @@
-# cargo-deny, run by CI: `cargo deny check advisories sources`. Licenses and bans are not
+# cargo-deny, run by CI: `cargo deny check advisories licenses sources`. Bans are not
 # checked. An advisory that cannot be fixed yet is listed in `ignore` with its reason.
 
 [graph]
@@ -8,6 +8,23 @@ all-features = true
 [advisories]
 yanked = "deny"
 ignore = []
+
+# What may be linked into programs under Apache-2.0. Permissive licences, and MPL-2.0, whose terms stay
+# with the files of the crate (used unmodified). GPL, LGPL and AGPL are not here on purpose.
+[licenses]
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+# Two workspaces share this list, and each uses a part of it.
+unused-allowed-license = "allow"
 
 # crates.io only: no git dependency, no other registry.
 [sources]

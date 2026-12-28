@@ -2,6 +2,7 @@
 name = "spillway-ui-commands"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "The commands of the desktop interface: the view's data and actions, over the client's transport and the data core. Free of Tauri, which only wraps them."
 
 # `rusqlite` 0.44, through `spillway-ui-data`.

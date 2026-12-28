@@ -71,6 +71,10 @@ The brief prompt is not managed. Do not edit a managed file: `check` reports it 
 restores it, losing the edit. A file the lock does not list is yours; `sync` and `upgrade` do
 not overwrite it.
 
+These files are under [MIT-0](../../crates/spillway-project/LICENSE-MIT-0), not under the Apache
+License 2.0 of Spillway: commit and publish them without any notice. Your project keeps its own
+license.
+
 `sync` needs a lock it can read. After a merge conflict inside `.spillway/lock.toml`, restore
 one side of the lock from Git first, then run `sync`.
 

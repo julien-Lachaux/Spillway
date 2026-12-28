@@ -61,4 +61,14 @@ une copie par version, construite par `scripts/docs/design-system.sh`.
   environnement de développement distant (SSH par Tailscale uniquement, Podman sans root, Traefik avec un
   certificat générique, un workspace par branche). Outillage Bash provisoire ; le `spillway-env` en Rust
   remplacera le `spillway-env` en Bash sous le même nom.
-<!-- translates: a716b1d02fcb8e971d387603329e658217e3459e -->
+
+## Licence
+
+Copyright The Spillway authors. Spillway est sous [licence Apache 2.0](LICENSE).
+
+Une exception : les fichiers que `spillway-project` copie dans un projet (définitions et instructions des
+agents, hook pre-push, schéma de la définition) sont sous
+[MIT-0](crates/spillway-project/LICENSE-MIT-0), qui ne demande rien, pas même une mention. Votre projet garde
+sa propre licence.
+
+<!-- translates: 5c4ebfde67e28eaa3a341a21e4a0047973672dd0 -->
