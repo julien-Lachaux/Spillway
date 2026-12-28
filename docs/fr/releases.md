@@ -16,12 +16,16 @@ Un fichier pour Linux x86_64 n'a pas de suffixe. Les autres finissent par leur c
 `-x86_64-pc-windows-msvc.exe` ou `-aarch64-pc-windows-msvc.exe`. `scripts/release/assets.sh` est la liste. Il n'y a pas
 de version pour macOS.
 
+`THIRD-PARTY-LICENSES.txt`, le même pour tous les systèmes, contient les [licences des
+dépendances](#les-licences-des-dépendances).
+
 La CI construit la release ; **l'opérateur la signe sur son poste**. La clé secrète et sa phrase de passe ne vont jamais
 sur GitHub : ni dans le dépôt, ni dans un secret, ni dans un job.
 
 | Qui | Fait |
 | --- | --- |
 | CI, `release native` (lecture seule) | compile sur chacun des quatre systèmes, avec une chaîne d'outils épinglée : l'application de bureau avec la vue embarquée, les binaires pour Linux ARM64 et ceux pour Windows ; les vérifie comme ci-dessous. Tourne aussi sur une pull request vers `main` |
+| CI, `dependency-audit` (lecture seule) | écrit `THIRD-PARTY-LICENSES.txt`. Tourne sur chaque pull request |
 | CI, `release build` (lecture seule) | vérifie l'étiquette, compile les binaires Linux x86_64 avec une chaîne d'outils épinglée sur Ubuntu 24.04, vérifie que les binaires répondent la version et tournent avec la glibc de Debian 13, écrit le `checksums.txt` de tous les fichiers |
 | CI, `release draft` (peut écrire des releases) | crée une release **en brouillon** avec ces fichiers |
 | Opérateur | vérifie et signe le brouillon, puis le publie |
@@ -31,6 +35,23 @@ Un brouillon est invisible pour `install`, `self-update` et `spillway-project`.
 Les releases sont **immuables** (réglage du dépôt) : une fois publiée, une release garde ses fichiers et son
 étiquette pour toujours. Rien ne peut non plus y être ajouté : tout, signature comprise, est donc déposé dans le
 brouillon. Seuls le titre, les notes et les marques « pre-release » et « latest » peuvent encore changer.
+
+## Les licences des dépendances
+
+La plupart des licences, dont MIT et BSD, demandent que leur texte accompagne les programmes.
+`scripts/release/licences.ts` les écrit toutes dans un seul fichier, d'après les fichiers de verrou : les crates liées
+aux programmes sur chaque cible, la bibliothèque standard de Rust, les paquets npm de la vue et ses polices. Ne modifiez
+jamais ce fichier à la main. Pour le lire, avec la chaîne d'outils Rust et Node 24 :
+
+```bash
+(cd crates/spillway/ui && npm ci --omit=dev --ignore-scripts)
+node scripts/release/licences.ts THIRD-PARTY-LICENSES.txt
+```
+
+La CI échoue quand une dépendance n'a pas de texte, ou quand un paquet npm de la vue est sous une licence que le script
+n'accepte pas (`.github/deny.toml` est la liste pour les crates). Un paquet sans texte à lui prend celui d'un paquet du
+même dépôt. S'il n'y en a pas, copiez le texte de ses auteurs, depuis leur dépôt ou une version antérieure du paquet,
+dans `scripts/release/licences/<paquet>.txt`.
 
 ## Une fois
 
@@ -170,4 +191,4 @@ Il y a une seule clé, et aucune rotation automatique.
 
 Une clé **perdue** ne change rien aux releases déjà publiées. Une clé **exposée** : faites d'abord l'étape 2,
 partout, puis vérifiez les releases publiées et leurs fichiers, et retirez ceux que vous n'avez pas signés.
-<!-- translates: f301329f330a04eff3b5e615f4411720c28e56ae -->
+<!-- translates: fa4e6c5624a2bee37925584db19c6ef0a1f8a1bb -->
