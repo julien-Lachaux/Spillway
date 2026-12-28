@@ -24,8 +24,9 @@ agents without editing the managed files.
   from basic ones; colours, texts, spacings and halos come from the tokens; every state (hover, focus,
   not available, error) is drawn; it works with the keyboard and passes axe. A new shared
   component goes with its entry in `components.json`, its version, its line in the changelog and its story.
-  Storybook is the only reference of the interface: a new or changed screen is drawn with the real
-  components, and goes with its story (`crates/spillway/ui/stories/screens/`) and its picture.
+  A new or changed screen is first drawn in the operator's mockup, with the real components, and
+  developed once they have approved it there. Storybook is the reference of what is developed: the
+  screen goes with its story (`crates/spillway/ui/stories/screens/`) and its picture.
 - `docs/`: documentation of the software (how to use and run it), whole in English (`docs/en/`) and
   in French (`docs/fr/`), with the same file names. English is the reference. A change of an English
   page goes with its French page, in the same pull request: translate it, then run

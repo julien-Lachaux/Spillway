@@ -43,7 +43,8 @@ the window: a grid short of room takes fewer columns (`repeat(auto-fit, minmax(m
 and `@container content` queries), and no text leaves its block. Window media queries are for the
 shell only (sidebar, height of the page).
 
-Storybook is the reference of the interface, and the design system that of colours and sizes. Its tokens (colours,
+Storybook is the reference of the interface as developed (a new screen is approved in a mockup first), and the
+design system that of colours and sizes. Its tokens (colours,
 fonts, text styles, spacings, sizes, radii, halos) are written in one place,
 `design-system/spillway.tokens.json`, in the Design Tokens format 2025.10 (DTCG); Style Dictionary, a
 development dependency, generates `src/tokens.css` from it. The rules of the elements are in
