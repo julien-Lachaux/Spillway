@@ -9,6 +9,7 @@ import { computed, ref } from "vue";
 import ActionButton from "../components/ActionButton.vue";
 import { useSshAgent } from "../approvals";
 import AddressLink from "../components/AddressLink.vue";
+import BranchLink from "../components/BranchLink.vue";
 import CopyButton from "../components/CopyButton.vue";
 import IsolationWait from "../components/IsolationWait.vue";
 import LevelApproval from "../components/LevelApproval.vue";
@@ -22,6 +23,7 @@ import { dateTime } from "../format";
 import { topByDefault, topOf, useMatrix } from "../matrix";
 import { cardUrl, executionEnvironment, phaseOf, repositoryOf, taskWorkspace } from "../model";
 import { pullRequestUrl, taskBadge } from "../publication";
+import { useGithub } from "../github";
 import { href } from "../route";
 import {
   levelName,
@@ -48,6 +50,7 @@ const task = computed(() => props.tracked.task);
 const reachable = computed(
   () => props.environments.find((e) => e.name === props.tracked.orchestrator)?.status === "ok",
 );
+const github = useGithub();
 const runsOn = computed(() => executionEnvironment(props.tracked));
 const work = computed(() => taskWorkspace(props.tracked, props.environments));
 /** A retry needs the task's workspace up, when it has one that is known to be down. */
@@ -291,7 +294,10 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
             <span v-else>{{ text.automatic }}</span>
           </dd>
           <dt>{{ text.branch }}</dt>
-          <dd class="mono">{{ task.branch ?? "—" }}</dd>
+          <dd>
+            <BranchLink v-if="task.branch" :branch="task.branch" v-bind="github.taskBranch(runsOn, task)" />
+            <template v-else>—</template>
+          </dd>
           <dt>{{ text.workspace }}</dt>
           <dd>
             <template v-if="task.workspace && runsOn">

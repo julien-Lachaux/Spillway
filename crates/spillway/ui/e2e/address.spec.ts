@@ -25,7 +25,7 @@ test("a deployment ends with a large button that opens the workspace", async ({ 
 test("the address of a workspace opens, and its row keeps the copy in its menu", async ({ page }) => {
   await open(page, "#/workspaces");
   const row = page.getByRole("row", { name: /fix\/login/ }).first();
-  const link = row.getByRole("link", { name: /ouvre dans le navigateur/ });
+  const link = row.getByRole("link", { name: /^demo-site-fix-login.*ouvre dans le navigateur/ });
   await expect(link).toHaveAttribute("href", "https://demo-site-fix-login.dev.example.com");
   await expect(link).toHaveAttribute("title", "https://demo-site-fix-login.dev.example.com");
   await row.locator("summary").press("Enter");

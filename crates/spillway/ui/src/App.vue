@@ -77,7 +77,8 @@ import { sshAgentKey, waitingKey, waitingOf } from "./approvals";
 import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
 import { approvalText, briefText, deployText, emptyText, groupText, projectFormText, text, wizardText } from "./strings";
 import { explain } from "./failure";
-import { reread } from "./load";
+import { githubKey } from "./github";
+import { reread, useLoad } from "./load";
 import { newsOf } from "./news";
 import { useRefresh } from "./refresh";
 import SidebarBar from "./components/SidebarBar.vue";
@@ -491,6 +492,11 @@ provide(
 provide(
   waitingKey,
   computed(() => waitingOf(environments.value ?? [])),
+);
+const onGithub = useLoad(() => props.client.workspacesOnGithub());
+provide(
+  githubKey,
+  computed(() => ({ environments: environments.value ?? [], workspaces: onGithub.value ?? null })),
 );
 provide(performKey, async (action, done) => {
   const from = location.hash;
