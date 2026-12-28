@@ -64,12 +64,12 @@ describe("the actions of a workspace", () => {
     expect(within(stale).queryByRole("button", { name: /Ouvrir|Supprimer|Redémarrer/ })).toBeNull();
   });
 
-  it("starts a stopped workspace again from its row menu", async () => {
+  it("starts a workspace again from its row menu", async () => {
     const client = fakeClient();
     const started = vi.spyOn(client, "startWorkspace");
     const user = userEvent.setup();
     const screen = await open("#/environments/local", client);
-    expect(screen.queryByRole("button", { name: "Redémarrer demo-site-fix-login" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Redémarrer demo-site-fix-login" })).toBeTruthy();
     await user.click(screen.getByLabelText("Autres actions sur demo-lib-docs-readme"));
     await user.click(screen.getByRole("button", { name: "Redémarrer demo-lib-docs-readme" }));
     expect(started).toHaveBeenCalledWith({

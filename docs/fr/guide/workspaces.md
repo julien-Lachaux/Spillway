@@ -40,6 +40,12 @@ Sur un environnement distant, l'application demande la phrase secrète de votre 
 lot : [la clé opérateur](../desktop.md#approuver-des-commandes). Sur ce poste, aucune clé n'est demandée : un accord
 n'arrête donc pas un agent qui tourne sous votre compte.
 
+## Le redémarrer
+
+**Redémarrer**, sur la fiche de l'atelier, relance sa commande de démarrage : par exemple après une
+modification à la main, quand l'application ne lit ses fichiers qu'à son démarrage. L'adresse peut cesser de
+répondre pendant ce temps. Vos fichiers ne changent pas.
+
 ## Quand le démarrage échoue
 
 La fiche de l'atelier s'ouvre sur **Journaux**. Corrigez la cause, puis choisissez **Relancer le
@@ -60,4 +66,4 @@ fusionné, est gardé, et la page dit pourquoi. Le bouton n'est là que si GitHu
 
 **Restes sans application**, sur la page de l'environnement, liste ce qui n'a plus d'atelier :
 un dossier de travail, une adresse.
-<!-- translates: dfb131c3e0c3bcefbcdef38763adb0ecb129e7a2 -->
+<!-- translates: 784cea11f6e111982d69fc20824732453c04394e -->
