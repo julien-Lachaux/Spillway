@@ -1327,6 +1327,68 @@ body:has(.guided) :is(.topbar > :not(.logotype, .window-controls), .sidebar-bar 
   box-shadow: var(--shadow-float);
 }
 
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+/* Each one in its own colour, that `data-accent` gives it. */
+.colour-swatch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.colour-swatch .dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--color-brand);
+  forced-color-adjust: none;
+}
+
+.colour-swatch:hover,
+.colour-swatch:has(:checked) {
+  border-color: var(--color-brand);
+}
+
+.colour-swatch:hover .dot,
+.colour-swatch:has(:checked) .dot {
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--color-brand) 85%, transparent),
+    0 0 18px color-mix(in srgb, var(--color-brand) 45%, transparent);
+}
+
+.colour-swatch:has(:checked) {
+  background: color-mix(in srgb, var(--color-brand) 16%, transparent);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+/* Chosen is a shape too: the dot is pierced. */
+.colour-swatch:has(:checked) .dot::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-bg);
+}
+
+.colour-swatch:has(:focus-visible) {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
 /* Above everything, a dialog included; the pointer goes through it. */
 .zoom-note {
   position: fixed;

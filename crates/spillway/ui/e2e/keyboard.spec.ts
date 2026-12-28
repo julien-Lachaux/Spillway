@@ -9,6 +9,8 @@ async function controls(page: Page): Promise<number> {
     const found = [...document.querySelectorAll<HTMLElement>("a[href], button, summary, select, input, textarea, [tabindex='0']")]
       // A tab list is one stop, on its selected tab: the arrows move inside it.
       .filter((c) => c.getAttribute("role") !== "tab" && !c.closest("[hidden], details:not([open]) > :not(summary)"))
+      // So is a choice of radio buttons, on the one that is chosen.
+      .filter((c) => !c.matches("[role=radiogroup] input:not(:checked)") || !c.closest("[role=radiogroup]")!.querySelector(":checked"))
       .map((c) =>
         c.getAttribute("role") === "tablist" ? c.querySelector<HTMLElement>("[aria-selected='true']")! : c,
       );

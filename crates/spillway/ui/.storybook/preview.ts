@@ -17,6 +17,10 @@ document.documentElement.lang = "fr";
 
 const preview: Preview = {
   tags: ["autodocs"],
+  // A screen of another colour leaves it on the root.
+  beforeEach: () => {
+    delete document.documentElement.dataset.accent;
+  },
   decorators: [() => ({ template: `<div lang="fr" style="display: contents"><story /></div>` })],
   parameters: {
     layout: "padded",

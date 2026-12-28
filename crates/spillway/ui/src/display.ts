@@ -1,17 +1,22 @@
 /**
- * How large everything is drawn: the zoom of the window. A preference of this workstation, kept by
- * the view itself, as the width of the sidebar is.
+ * How the window looks: its zoom, and its main colour. Preferences of this workstation, kept by the
+ * view itself, as the width of the sidebar is.
  */
 import { onMounted, onUnmounted, readonly, ref, type InjectionKey, type Ref } from "vue";
 
 import type { AppWindow } from "./data/window";
 
 const ZOOM = "spillway.display.zoom";
+const ACCENT = "spillway.display.accent";
 
 /** In percent. Up to 200 (WCAG 1.4.4). */
 export const zooms = [80, 90, 100, 110, 125, 150, 175, 200] as const;
 export type Zoom = (typeof zooms)[number];
 export const DEFAULT: Zoom = 100;
+
+/** The main colours, whose values are in the tokens; the first one is the default. */
+export const accents = ["pink", "violet", "blue", "cyan", "green", "yellow", "orange"] as const;
+export type Accent = (typeof accents)[number];
 
 /** The scroll of one step, in pixels: a notch of a wheel gives more, a touchpad gives crumbs of it. */
 const NOTCH = 60;
@@ -22,22 +27,32 @@ const REST_MS = 60;
 /** How long the new zoom stays written over the screen. */
 export const SAID_MS = 1400;
 
-/** What was left the last time; anything else than a step is the default. */
-export function keptZoom(): Zoom {
+function read(key: string): string | null {
   try {
-    const kept = localStorage.getItem(ZOOM);
-    return zooms.find((step) => String(step) === kept) ?? DEFAULT;
+    return localStorage.getItem(key);
   } catch {
-    return DEFAULT;
+    return null;
   }
 }
 
-function keep(zoom: Zoom): void {
+function keep(key: string, value: string): void {
   try {
-    localStorage.setItem(ZOOM, String(zoom));
+    localStorage.setItem(key, value);
   } catch {
     // Kept until the window closes.
   }
+}
+
+/** What was left the last time; anything else than a step is the default. */
+export function keptZoom(): Zoom {
+  const kept = read(ZOOM);
+  return zooms.find((step) => String(step) === kept) ?? DEFAULT;
+}
+
+/** What was left the last time; anything else than one of the colours is the default. */
+export function keptAccent(): Accent {
+  const kept = read(ACCENT);
+  return accents.find((one) => one === kept) ?? accents[0];
 }
 
 /** Draws the window at this zoom. One that refuses stays as it is: nothing depends on it. */
@@ -60,6 +75,8 @@ export interface Display {
   said: Readonly<Ref<boolean>>;
   /** From the settings, which show it already. */
   setZoom: (zoom: Zoom) => void;
+  accent: Readonly<Ref<Accent>>;
+  setAccent: (accent: Accent) => void;
 }
 export const displayKey: InjectionKey<Display> = Symbol("display");
 
@@ -69,8 +86,18 @@ export function useDisplay(frame: AppWindow): Display {
   function setZoom(next: Zoom): void {
     if (next === zoom.value) return;
     zoom.value = next;
-    keep(next);
+    keep(ZOOM, String(next));
     void draw(frame, next);
+  }
+
+  const accent = ref(keptAccent());
+  /** By an attribute of the root, which src/tokens.css reads: the content policy refuses a style. */
+  const paint = () => (document.documentElement.dataset.accent = accent.value);
+  paint();
+  function setAccent(next: Accent): void {
+    accent.value = next;
+    keep(ACCENT, next);
+    paint();
   }
 
   let quiet: ReturnType<typeof setTimeout> | undefined;
@@ -120,5 +147,5 @@ export function useDisplay(frame: AppWindow): Display {
     window.removeEventListener("keydown", onKey, true);
     clearTimeout(quiet);
   });
-  return { zoom: readonly(zoom), said: readonly(said), setZoom };
+  return { zoom: readonly(zoom), said: readonly(said), setZoom, accent: readonly(accent), setAccent };
 }

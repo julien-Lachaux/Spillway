@@ -1,7 +1,7 @@
 {
   "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
   "$description": "The tokens of the Spillway design system, in the Design Tokens format 2025.10 (DTCG). One dark theme. The source of src/tokens.css.",
-  "$extensions": { "spillway": { "version": "1.10.0" } },
+  "$extensions": { "spillway": { "version": "1.11.0" } },
   "color": {
     "$type": "color",
     "well": {
@@ -281,6 +281,385 @@
         "spillway": {
           "fr": "Blanc cassé de la marque : jamais de blanc pur. Teinte la ligne sous le pointeur.",
           "css": "--color-paper"
+        }
+      }
+    }
+  },
+  "main": {
+    "$type": "color",
+    "$description": "The other main colours that can be chosen: what each changes among the colours, pink being the default.",
+    "violet": {
+      "brand": {
+        "$value": { "colorSpace": "srgb", "components": [0.6039, 0.302, 1], "hex": "#9a4dff" },
+        "$description": "Violet, for what is drawn.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Violet, pour ce qui se dessine.",
+            "css": "--color-brand",
+            "main": "violet"
+          }
+        }
+      },
+      "accent": {
+        "$value": { "colorSpace": "srgb", "components": [0.7333, 0.5608, 1], "hex": "#bb8fff" },
+        "$description": "Violet, for what is read.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Violet, pour ce qui se lit.",
+            "css": "--color-accent",
+            "main": "violet"
+          }
+        }
+      },
+      "brand-hot": {
+        "$value": { "colorSpace": "srgb", "components": [0.9098, 0.8549, 1], "hex": "#e8daff" },
+        "$description": "Violet, lit core of the neon.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Violet, cœur lumineux du néon.",
+            "css": "--color-neon",
+            "main": "violet"
+          }
+        }
+      }
+    },
+    "blue": {
+      "brand": {
+        "$value": { "colorSpace": "srgb", "components": [0.2902, 0.3725, 1], "hex": "#4a5fff" },
+        "$description": "Blue, for what is drawn.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Bleu, pour ce qui se dessine.",
+            "css": "--color-brand",
+            "main": "blue"
+          }
+        }
+      },
+      "accent": {
+        "$value": { "colorSpace": "srgb", "components": [0.5765, 0.6431, 1], "hex": "#93a4ff" },
+        "$description": "Blue, for what is read.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Bleu, pour ce qui se lit.",
+            "css": "--color-accent",
+            "main": "blue"
+          }
+        }
+      },
+      "brand-hot": {
+        "$value": { "colorSpace": "srgb", "components": [0.851, 0.8784, 1], "hex": "#d9e0ff" },
+        "$description": "Blue, lit core of the neon.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Bleu, cœur lumineux du néon.",
+            "css": "--color-neon",
+            "main": "blue"
+          }
+        }
+      },
+      "info": {
+        "$value": { "colorSpace": "srgb", "components": [0.1412, 0.8157, 0.9412], "hex": "#24d0f0" },
+        "$description": "Information: cyan, not to be taken for the blue.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Information : cyan, pour ne pas la confondre avec le bleu.",
+            "css": "--color-info",
+            "main": "blue"
+          }
+        }
+      },
+      "info-bg": {
+        "$value": { "colorSpace": "srgb", "components": [0.0706, 0.1922, 0.2314], "hex": "#12313b" },
+        "$description": "Ground of an information.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Fond d’une information.",
+            "css": "--color-info-bg",
+            "main": "blue"
+          }
+        }
+      }
+    },
+    "cyan": {
+      "brand": {
+        "$value": { "colorSpace": "srgb", "components": [0, 0.7608, 0.8627], "hex": "#00c2dc" },
+        "$description": "Cyan, for what is drawn.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Cyan, pour ce qui se dessine.",
+            "css": "--color-brand",
+            "main": "cyan"
+          }
+        }
+      },
+      "accent": {
+        "$value": { "colorSpace": "srgb", "components": [0.1843, 0.8784, 0.9608], "hex": "#2fe0f5" },
+        "$description": "Cyan, for what is read.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Cyan, pour ce qui se lit.",
+            "css": "--color-accent",
+            "main": "cyan"
+          }
+        }
+      },
+      "brand-hot": {
+        "$value": { "colorSpace": "srgb", "components": [0.8039, 0.9765, 1], "hex": "#cdf9ff" },
+        "$description": "Cyan, lit core of the neon.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Cyan, cœur lumineux du néon.",
+            "css": "--color-neon",
+            "main": "cyan"
+          }
+        }
+      }
+    },
+    "green": {
+      "brand": {
+        "$value": { "colorSpace": "srgb", "components": [0.1843, 0.8157, 0.0627], "hex": "#2fd010" },
+        "$description": "Green, for what is drawn.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Vert, pour ce qui se dessine.",
+            "css": "--color-brand",
+            "main": "green"
+          }
+        }
+      },
+      "accent": {
+        "$value": { "colorSpace": "srgb", "components": [0.3843, 0.9333, 0.2431], "hex": "#62ee3e" },
+        "$description": "Green, for what is read.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Vert, pour ce qui se lit.",
+            "css": "--color-accent",
+            "main": "green"
+          }
+        }
+      },
+      "brand-hot": {
+        "$value": { "colorSpace": "srgb", "components": [0.8627, 1, 0.8235], "hex": "#dcffd2" },
+        "$description": "Green, lit core of the neon.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Vert, cœur lumineux du néon.",
+            "css": "--color-neon",
+            "main": "green"
+          }
+        }
+      },
+      "ok": {
+        "$value": { "colorSpace": "srgb", "components": [0.0784, 0.8627, 0.7059], "hex": "#14dcb4" },
+        "$description": "Success: turquoise, not to be taken for the green.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Succès : turquoise, pour ne pas le confondre avec le vert.",
+            "css": "--color-ok",
+            "main": "green"
+          }
+        }
+      },
+      "ok-bg": {
+        "$value": { "colorSpace": "srgb", "components": [0.0627, 0.2, 0.1961], "hex": "#103332" },
+        "$description": "Ground of a success.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Fond d’un succès.",
+            "css": "--color-ok-bg",
+            "main": "green"
+          }
+        }
+      }
+    },
+    "yellow": {
+      "brand": {
+        "$value": { "colorSpace": "srgb", "components": [0.902, 0.8392, 0], "hex": "#e6d600" },
+        "$description": "Yellow, for what is drawn.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Jaune, pour ce qui se dessine.",
+            "css": "--color-brand",
+            "main": "yellow"
+          }
+        }
+      },
+      "accent": {
+        "$value": { "colorSpace": "srgb", "components": [0.9647, 0.9176, 0.2275], "hex": "#f6ea3a" },
+        "$description": "Yellow, for what is read.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Jaune, pour ce qui se lit.",
+            "css": "--color-accent",
+            "main": "yellow"
+          }
+        }
+      },
+      "brand-hot": {
+        "$value": { "colorSpace": "srgb", "components": [1, 0.9843, 0.7843], "hex": "#fffbc8" },
+        "$description": "Yellow, lit core of the neon.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Jaune, cœur lumineux du néon.",
+            "css": "--color-neon",
+            "main": "yellow"
+          }
+        }
+      },
+      "accent-bg": {
+        "$value": { "colorSpace": "srgb", "components": [0.902, 0.8392, 0], "alpha": 0.14, "hex": "#e6d600" },
+        "$description": "What is selected: a lighter tint, or a secondary text on it would be under 4.5:1.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Ce qui est sélectionné : une teinte plus légère, sinon un texte secondaire y serait sous 4,5:1.",
+            "css": "--color-accent-bg",
+            "main": "yellow"
+          }
+        }
+      },
+      "warn": {
+        "$value": { "colorSpace": "srgb", "components": [0.9608, 0.5373, 0.1137], "hex": "#f5891d" },
+        "$description": "Warning: orange, not to be taken for the yellow.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Avertissement : orange, pour ne pas le confondre avec le jaune.",
+            "css": "--color-warning",
+            "main": "yellow"
+          }
+        }
+      },
+      "warn-bg": {
+        "$value": { "colorSpace": "srgb", "components": [0.2039, 0.149, 0.102], "hex": "#34261a" },
+        "$description": "Ground of a warning.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Fond d’un avertissement.",
+            "css": "--color-warning-bg",
+            "main": "yellow"
+          }
+        }
+      },
+      "crit": {
+        "$value": { "colorSpace": "srgb", "components": [0.9725, 0.2824, 0.3529], "hex": "#f8485a" },
+        "$description": "Error: a pinker red, not to be taken for the yellow.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Erreur : un rouge plus rosé, pour ne pas la confondre avec le jaune.",
+            "css": "--color-danger",
+            "main": "yellow"
+          }
+        }
+      },
+      "crit-bg": {
+        "$value": { "colorSpace": "srgb", "components": [0.2039, 0.1059, 0.1373], "hex": "#341b23" },
+        "$description": "Ground of an error.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Fond d’une erreur.",
+            "css": "--color-danger-bg",
+            "main": "yellow"
+          }
+        }
+      },
+      "crit-hover": {
+        "$value": { "colorSpace": "srgb", "components": [0.1882, 0.102, 0.1333], "hex": "#301a22" },
+        "$description": "Under the red label of a hovered button.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Sous le libellé rouge d’un bouton survolé.",
+            "css": "--color-danger-hover",
+            "main": "yellow"
+          }
+        }
+      }
+    },
+    "orange": {
+      "brand": {
+        "$value": { "colorSpace": "srgb", "components": [1, 0.4784, 0], "hex": "#ff7a00" },
+        "$description": "Orange, for what is drawn.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Orange, pour ce qui se dessine.",
+            "css": "--color-brand",
+            "main": "orange"
+          }
+        }
+      },
+      "accent": {
+        "$value": { "colorSpace": "srgb", "components": [1, 0.6039, 0.2392], "hex": "#ff9a3d" },
+        "$description": "Orange, for what is read.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Orange, pour ce qui se lit.",
+            "css": "--color-accent",
+            "main": "orange"
+          }
+        }
+      },
+      "brand-hot": {
+        "$value": { "colorSpace": "srgb", "components": [1, 0.8863, 0.7843], "hex": "#ffe2c8" },
+        "$description": "Orange, lit core of the neon.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Orange, cœur lumineux du néon.",
+            "css": "--color-neon",
+            "main": "orange"
+          }
+        }
+      },
+      "warn": {
+        "$value": { "colorSpace": "srgb", "components": [0.9412, 0.8157, 0.1255], "hex": "#f0d020" },
+        "$description": "Warning: yellow, not to be taken for the orange.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Avertissement : jaune, pour ne pas le confondre avec l’orange.",
+            "css": "--color-warning",
+            "main": "orange"
+          }
+        }
+      },
+      "warn-bg": {
+        "$value": { "colorSpace": "srgb", "components": [0.2, 0.1922, 0.102], "hex": "#33311a" },
+        "$description": "Ground of a warning.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Fond d’un avertissement.",
+            "css": "--color-warning-bg",
+            "main": "orange"
+          }
+        }
+      },
+      "crit": {
+        "$value": { "colorSpace": "srgb", "components": [0.9843, 0.2745, 0.4078], "hex": "#fb4668" },
+        "$description": "Error: a pinker red, not to be taken for the orange.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Erreur : un rouge plus rosé, pour ne pas la confondre avec l’orange.",
+            "css": "--color-danger",
+            "main": "orange"
+          }
+        }
+      },
+      "crit-bg": {
+        "$value": { "colorSpace": "srgb", "components": [0.2078, 0.1059, 0.149], "hex": "#351b26" },
+        "$description": "Ground of an error.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Fond d’une erreur.",
+            "css": "--color-danger-bg",
+            "main": "orange"
+          }
+        }
+      },
+      "crit-hover": {
+        "$value": { "colorSpace": "srgb", "components": [0.1882, 0.102, 0.1412], "hex": "#301a24" },
+        "$description": "Under the red label of a hovered button.",
+        "$extensions": {
+          "spillway": {
+            "fr": "Sous le libellé rouge d’un bouton survolé.",
+            "css": "--color-danger-hover",
+            "main": "orange"
+          }
         }
       }
     }

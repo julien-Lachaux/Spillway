@@ -33,6 +33,7 @@ class Writer {
   private colourName(colour: Colour, user: TransformedToken): string {
     const found = this.tokens.find((token) => {
       const value = token.$value as Colour;
+      if (extension(token)?.main !== extension(user)?.main) return false;
       return token.$type === "color" && value.alpha === undefined && sameColour(value, colour);
     });
     const name = found && extension(found)?.css;
@@ -101,8 +102,8 @@ class Writer {
 }
 
 /** What lights up does so in its own colour. */
-const GLOWS = `/* What lights up does so in its own colour: pink, unless told otherwise here. \`--glow\` is the halo,
-   \`--glow-core\` the picture inside it. */
+const GLOWS = `/* What lights up does so in its own colour: the main one, unless told otherwise here. \`--glow\` is the
+   halo, \`--glow-core\` the picture inside it. */
 :root {
   --glow: var(--color-brand);
   --glow-core: var(--color-neon);
@@ -128,6 +129,9 @@ const GLOWS = `/* What lights up does so in its own colour: pink, unless told ot
   --glow-core: var(--color-danger);
 }`;
 
+const MAINS =
+  "/* The main colour, chosen on the root. A state too close to it gives way. The logo stays pink. */";
+
 /** The style sheet of a source of tokens (src/tokens.css), built by Style Dictionary. */
 export async function tokensCss(source: Record<string, unknown>): Promise<string> {
   const version = versionOf(source);
@@ -138,10 +142,13 @@ export async function tokensCss(source: Record<string, unknown>): Promise<string
     log: { verbosity: "verbose", warnings: "error" },
     hooks: {
       transforms: {
-        // The name in CSS: two tokens under the same one are refused.
+        // The name in CSS: two tokens under the same one, for the same main colour, are refused.
         "spillway/name": {
           type: "name",
-          transform: (token) => extension(token)?.css ?? token.path.join("."),
+          transform: (token) => {
+            const { css, main } = extension(token) ?? {};
+            return css ? [css, main].filter(Boolean).join(" ") : token.path.join(".");
+          },
         },
       },
       formats: {
@@ -153,23 +160,34 @@ export async function tokensCss(source: Record<string, unknown>): Promise<string
             .sort((a, b) => place(a) - place(b));
           const block = (tokens: TransformedToken[]) =>
             tokens.map((token) => writer.declaration(token)).join("\n");
-          const glowing = written.filter((token) => extension(token)?.glow);
+          const mainOf = (token: TransformedToken) => extension(token)?.main;
+          const plain = written.filter((token) => !mainOf(token));
+          const glowing = plain.filter((token) => extension(token)?.glow);
+          const others = written.filter(mainOf);
+          const replaced = new Set(others.map((token) => extension(token)!.css));
+          const chosen = (main: string, tokens: TransformedToken[]) =>
+            `[data-accent="${main}"] {\n${block(tokens)}\n}`;
+          const mains = [...new Set(others.map((token) => mainOf(token)!))].map((main) =>
+            chosen(main, others.filter((token) => mainOf(token) === main)),
+          );
+          // The default too: it can be shown in a window of another colour.
+          mains.unshift(chosen("pink", plain.filter((token) => replaced.has(extension(token)!.css))));
           return `/* Generated from design-system/spillway.tokens.json, version ${version} of the design system: do not
    edit, run \`npm run tokens\`. The only place where a colour is written. */
 :root {
-${block(written.filter((token) => !glowing.includes(token)))}
+${block(plain.filter((token) => !glowing.includes(token)))}
 }
 
 ${GLOWS}
 
 /* Written once, for each place that sets \`--glow\`: a custom property is computed where it is
-   declared, so a halo inherited from the root would stay pink. */
+   declared, so a halo inherited from the root would keep the main colour. */
 :root,
 .danger,
 .toast {
 ${block(glowing)}
 }
-`;
+${others.length === 0 ? "" : `\n${MAINS}\n${mains.join("\n\n")}\n`}`;
         },
       },
     },

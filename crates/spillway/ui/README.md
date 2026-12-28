@@ -68,6 +68,8 @@ It has its own version, independent of Spillway's, in `$extensions.spillway.vers
 1. Edit `design-system/spillway.tokens.json`. A colour is written twice, as components and as `hex`; a
    test compares them. A tint or a halo takes the components of an opaque token: its CSS then follows
    that token. `$extensions.spillway.css` is the name in CSS, `null` for a token that no rule reads.
+   The group `main` holds the main colours that can be chosen: each token there replaces, once its colour
+   is chosen, the one of the same name in CSS. A new one goes in `accents` (`src/display.ts`) too.
 2. Raise the version: major for a token removed or renamed, minor for one added, patch for one adjusted.
    Add its entry to `design-system/CHANGELOG.md`.
 3. `npm run tokens` writes `src/tokens.css`: never edit that file.

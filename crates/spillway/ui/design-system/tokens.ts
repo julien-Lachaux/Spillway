@@ -34,7 +34,9 @@ export interface TokenExtension {
   fr: string;
   /** Its custom property in tokens.css, or null when no rule of the application reads it. */
   css: string | null;
-  /** A shadow drawn in the colour of the element that lights up, `--glow`: pink by default. */
+  /** The main colour that has to be chosen for this value to replace that of the same name in CSS. */
+  main?: string;
+  /** A shadow drawn in the colour of the element that lights up, `--glow`: the main one by default. */
   glow?: boolean;
   /** A shadow that follows the outline of a picture: a `filter`, not a `box-shadow`. */
   filter?: boolean;
@@ -90,3 +92,8 @@ export function versionOf(source: Json): string {
   if (typeof version !== "string") throw new Error("the tokens declare no version");
   return version;
 }
+
+/** The main colours that can be chosen, the default first. */
+export const mainColours = (tokens: FlatToken[]): string[] => [
+  ...new Set(["pink", ...tokens.flatMap(({ extension }) => extension.main ?? [])]),
+];

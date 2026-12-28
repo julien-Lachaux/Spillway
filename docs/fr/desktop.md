@@ -81,7 +81,8 @@ sa version.
   [plus bas](#approuver-des-commandes).
 - « Configuration » a une page par rubrique. « Limites » fixe les ateliers et les runs qu'un environnement
   prend à la fois ; « Seuils d'alerte » peut donner à un environnement ses propres seuils. « Affichage »
-  règle le zoom de toute la fenêtre, de 80 à 200 % ; il est gardé au prochain démarrage.
+  règle le zoom de toute la fenêtre, de 80 à 200 %, et sa couleur principale parmi sept ; les deux sont gardés
+  au prochain démarrage. Un état que l'on confondrait avec la couleur choisie change la sienne ; le logo reste rose.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
   une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
 - « Documentation » contient le guide et le glossaire, en anglais et en français : ils font partie de
@@ -353,4 +354,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 266ffe21534a0d90fe1d42836ba002cd46dc3069 -->
+<!-- translates: d0bbc609c39df717ec76b59d202088b5b7176fda -->

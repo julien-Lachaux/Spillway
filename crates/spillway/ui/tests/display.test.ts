@@ -5,11 +5,12 @@ import { createApp, h } from "vue";
 
 import { fakeClient } from "../src/data/client";
 import { fakeWindow } from "../src/data/window";
-import { draw, keptZoom, SAID_MS, stepped, useDisplay, zooms, type Display, type Zoom } from "../src/display";
+import { accents, draw, keptAccent, keptZoom, SAID_MS, stepped, useDisplay, zooms, type Display, type Zoom } from "../src/display";
 import { axeViolations } from "./axe";
 import { mount, unmountAll } from "./mount";
 
 const KEY = "spillway.display.zoom";
+const COLOUR = "spillway.display.accent";
 const leaving: (() => void)[] = [];
 
 /** The zoom alone, over a window that notes what it is asked. */
@@ -72,6 +73,33 @@ describe("the zoom kept", () => {
     const display = use();
     display.setZoom(150);
     expect(display.zoom.value).toBe(150);
+  });
+});
+
+describe("the main colour", () => {
+  const painted = () => document.documentElement.dataset.accent;
+
+  it("is pink the first time, then the one that was chosen, on the root at once", () => {
+    const { accent, setAccent } = use();
+    expect([accent.value, painted()]).toEqual(["pink", "pink"]);
+    setAccent("cyan");
+    expect([accent.value, painted(), localStorage.getItem(COLOUR)]).toEqual(["cyan", "cyan", "cyan"]);
+    delete document.documentElement.dataset.accent;
+    expect(use().accent.value).toBe("cyan");
+    expect(painted()).toBe("cyan");
+  });
+
+  it.each(["", "red", "Cyan", "toString", '"><b>'])("is pink when %j was kept", (value) => {
+    localStorage.setItem(COLOUR, value);
+    expect(keptAccent()).toBe("pink");
+  });
+
+  it("still changes when nothing can be kept", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("refused", "QuotaExceededError");
+    });
+    use().setAccent("green");
+    expect(painted()).toBe("green");
   });
 });
 
@@ -220,5 +248,19 @@ describe("Configuration, Affichage", () => {
     expect(document.querySelector(".zoom-note")!.closest("[aria-hidden=true]")).toBeNull();
     location.hash = "#/configuration/display";
     expect((await screen.findByRole("group", { name: "Zoom" })).textContent).toContain("110");
+  });
+
+  it("changes the main colour, and says which state gives way to it", async () => {
+    const user = userEvent.setup();
+    const screen = mount(fakeClient(), "#/configuration/display");
+    const colours = await screen.findByRole("radiogroup", { name: "Couleur principale" });
+    expect(colours.querySelectorAll("input")).toHaveLength(accents.length);
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Rose" }).checked).toBe(true);
+    expect(screen.getByText(/ne changent pas/)).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: "Jaune" }));
+    expect(document.documentElement.dataset.accent).toBe("yellow");
+    expect(localStorage.getItem(COLOUR)).toBe("yellow");
+    expect(screen.getByText(/l'avertissement passe à l'orange/).id).toBe(colours.getAttribute("aria-describedby"));
+    expect(await axeViolations()).toEqual([]);
   });
 });

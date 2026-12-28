@@ -26,4 +26,15 @@ La couleur dit ce qui est demandé, d’après le type de l’élément et la gr
 
 <Canvas of={Specimens.ColoursFr} sourceState="none" withToolbar={false} />
 
+## La couleur principale
+
+Le rose est la couleur par défaut, et celle de la marque. L’utilisateur peut en choisir une autre dans la configuration : violet, bleu, cyan, vert, jaune ou orange. Elle prend la place du rose dans l’application, et nulle part ailleurs.
+
+- **Le logo reste rose**, dans l’application aussi.
+- Chaque couleur a les trois valeurs du rose : `brand` pour ce qui se dessine, `accent` pour ce qui se lit, `brand-hot` pour le cœur du néon.
+- **Un état se décale** quand on le confondrait avec la couleur principale. Il garde son signe et son mot.
+- Une règle ne nomme jamais une couleur : elle lit les jetons, et suit le choix.
+
+<Canvas of={Specimens.MainColoursFr} sourceState="none" withToolbar={false} />
+
 </div>

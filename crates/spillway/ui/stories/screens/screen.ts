@@ -5,6 +5,7 @@ import { userEvent, waitFor, within } from "storybook/test";
 
 import App from "../../src/App.vue";
 import { fakeClient, type FakeData } from "../../src/data/client";
+import type { Accent } from "../../src/display";
 import { scenario, type Scenario } from "./scenarios";
 
 /** What the operator does: presses a button or a link of that name, or fills a field. */
@@ -21,6 +22,8 @@ export const parameters = {
 interface Options {
   scenario?: Scenario;
   data?: Partial<FakeData>;
+  /** The main colour chosen in the settings. */
+  accent?: Accent;
   /** What is done once the screen is shown, to reach the step to look at. */
   then?: Gesture[];
   /** The title of the section to look at, when it is under what the window shows. */
@@ -39,6 +42,7 @@ export function screen(name: string, hash: string, options: Options = {}): Story
       setup() {
         // The application reads its address when it starts.
         history.replaceState(null, "", hash);
+        localStorage.setItem("spillway.display.accent", options.accent ?? "pink");
         return { client: fakeClient({ ...scenario(options.scenario ?? "normal"), ...options.data }, 60) };
       },
       template: `<div id="app"><App :client="client" /></div>`,

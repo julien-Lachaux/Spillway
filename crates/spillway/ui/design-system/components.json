@@ -305,6 +305,39 @@
       ]
     }
   },
+  "Swatch": {
+    "kind": "basic",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [],
+    "files": [
+      "src/components/ColourSwatches.vue"
+    ],
+    "selectors": [
+      ".swatches",
+      ".colour-swatch"
+    ],
+    "summary": {
+      "fr": "Le choix d’une couleur principale, chacune montrée dans sa propre lumière.",
+      "en": "The choice of a main colour, each one shown in its own light."
+    },
+    "rules": {
+      "fr": [
+        "Chaque couleur a son nom écrit : la pastille ne suffit pas.",
+        "La couleur choisie se voit aussi à la forme : sa pastille est percée.",
+        "Le choix s’applique tout de suite, sans bouton Enregistrer.",
+        "Il se fait au clavier avec les flèches, comme tout groupe de boutons radio.",
+        "Les valeurs viennent des jetons du groupe `main`, par l’attribut `data-accent`."
+      ],
+      "en": [
+        "Each colour has its name written: the dot is not enough.",
+        "The one chosen is told by its shape too: its dot is pierced.",
+        "The choice applies at once, without a Save button.",
+        "The arrows of the keyboard change it, as in any group of radio buttons.",
+        "The values come from the tokens of the group `main`, through the attribute `data-accent`."
+      ]
+    }
+  },
   "ZoomNote": {
     "kind": "basic",
     "version": "1.0.0",

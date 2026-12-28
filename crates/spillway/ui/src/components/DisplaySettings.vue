@@ -1,14 +1,19 @@
 <script setup lang="ts">
-// How the window looks. It applies at once, and stays on this workstation.
-import { inject, useId } from "vue";
+// How the window looks: its zoom and its main colour. Both apply at once, and stay on this workstation.
+import { computed, inject, useId } from "vue";
 
-import { DEFAULT, displayKey, stepped, zooms } from "../display";
+import { accents, DEFAULT, displayKey, stepped, zooms } from "../display";
 import { displayText } from "../strings";
 import BaseButton from "./BaseButton.vue";
 import BaseCard from "./BaseCard.vue";
+import ColourSwatches from "./ColourSwatches.vue";
+import GaugeBar from "./GaugeBar.vue";
+import StatePill from "./StatePill.vue";
 
-const { zoom, said, setZoom } = inject(displayKey)!;
+const { zoom, said, setZoom, accent, setAccent } = inject(displayKey)!;
 const id = useId();
+const colours = accents.map((value) => ({ value, label: displayText.colours[value] }));
+const chosen = computed({ get: () => accent.value, set: setAccent });
 </script>
 
 <template>
@@ -28,11 +33,28 @@ const id = useId();
       {{ displayText.anywhere }} <kbd>Ctrl 0</kbd> {{ displayText.back }}
     </p>
   </BaseCard>
+
+  <BaseCard :aria-labelledby="`${id}-colour`">
+    <h3 :id="`${id}-colour`">{{ displayText.colour }}</h3>
+    <ColourSwatches v-model="chosen" :options="colours" :aria-labelledby="`${id}-colour`" :aria-describedby="`${id}-states`" />
+    <div class="preview" role="group" :aria-label="displayText.preview">
+      <GaugeBar :used="62" :limit="100" :description="displayText.gauge" />
+      <StatePill severity="ok">{{ displayText.states.ok }}</StatePill>
+      <StatePill severity="warning">{{ displayText.states.warning }}</StatePill>
+      <StatePill severity="danger">{{ displayText.states.danger }}</StatePill>
+      <StatePill state="starting">{{ displayText.states.info }}</StatePill>
+    </div>
+    <p :id="`${id}-states`" class="detail" aria-live="polite">{{ displayText.shifts[accent] ?? displayText.unchanged }}</p>
+  </BaseCard>
 </template>
 
 <style scoped>
 .card {
   max-width: 640px;
+}
+
+.card + .card {
+  margin-top: 12px;
 }
 
 /* Over the space that the screen gives a heading. */
@@ -65,5 +87,17 @@ section.card h3 {
   text-align: center;
   font: var(--type-strong);
   font-variant-numeric: tabular-nums;
+}
+
+.preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 14px;
+}
+
+.preview .gauge {
+  width: 120px;
 }
 </style>
