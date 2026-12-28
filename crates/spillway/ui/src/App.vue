@@ -568,6 +568,7 @@ function arrive(): void {
   // A form's dialog takes the focus itself.
   if (creating.value) return;
   const { screen, item, part } = route.value;
+  if (screen === "configuration" && part !== null) return;
   if (screen === "docs" && item !== null) {
     focusTopic("doc", topic.value);
     return;
@@ -937,6 +938,7 @@ watch(route, async () => {
         :save="save"
         :test="testProviders"
         :item="route.item"
+        :part="route.part"
       />
       <template v-else-if="route.screen === 'tasks'">
         <TasksScreen v-if="route.item === null || newTask" :tasks="tasks" :environments="environments" />

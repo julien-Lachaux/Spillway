@@ -51,6 +51,7 @@ export const screens: [string, string, string, string][] = [
   ["project-agent", "#/projects/demo-api/agent-review-release", "demo-api", "Relecteur de version"],
   ["configuration", "#/configuration", "Configuration", "Fournisseurs de modèles"],
   ["configuration-providers", "#/configuration/providers", "Configuration", "Fournisseurs de modèles"],
+  ["configuration-provider-new", "#/configuration/providers/new", "Ajouter un fournisseur de modèles", "Commande de l'agent"],
   ["configuration-orchestrator", "#/configuration/orchestrator", "Configuration", "Valeurs par défaut de l'orchestrateur"],
   ["configuration-approvals", "#/configuration/approvals", "Configuration", "Utiliser ssh-agent"],
   ["configuration-versions", "#/configuration/versions", "Configuration", "spillway (ce poste)"],
@@ -65,4 +66,4 @@ export const screens: [string, string, string, string][] = [
 ];
 
 /** The screens which are a dialog over their list: it holds the focus and the pointer. */
-export const dialogs = ["new-workspace", "new-task", "add-environment", "new-project", "new-group", "edit-group", "edit-group-differs"];
+export const dialogs = ["new-workspace", "new-task", "add-environment", "new-project", "new-group", "edit-group", "edit-group-differs", "configuration-provider-new"];

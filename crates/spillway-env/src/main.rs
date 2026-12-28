@@ -28,6 +28,7 @@ mod machine;
 mod metrics;
 mod process;
 mod projects;
+mod providers;
 mod repo;
 mod requests;
 mod runs;

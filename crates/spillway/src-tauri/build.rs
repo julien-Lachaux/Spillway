@@ -104,6 +104,10 @@ const COMMANDS: &[&str] = &[
     "groups",
     "group_save",
     "group_sync",
+    "provider_settings",
+    "provider_save",
+    "provider_key",
+    "provider_remove",
     "desktop",
     "notification_test",
 ];

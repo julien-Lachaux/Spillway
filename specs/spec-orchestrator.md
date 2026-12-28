@@ -58,6 +58,10 @@ contract number does not move):
 | `agent.logs` | R | `slug`, `tail?`: raw lines, untrusted. |
 | `workspace.changes` | R | `slug`, `base`: commit, clean or not, number of commits after `base`, files with added and removed lines. |
 | `provider.check` | R | per provider: `configured`, `responds` (tested only with `test: true`, and only that of `provider` when given), `quota` and `note` as `providers.toml` writes them. |
+| `provider.show` | R | `look_for?` (programs to find, never run): the file and whether the caller may have it changed (`editable`), the agent account, `domains`, the folder of the keys, the providers as written, `found`. No key, ever. |
+| `provider.set` | W | `provider`, `command`, `test?`, `models?`, `quota?`, `note?`, `container?`, `domains?`, `dry_run?`: the exact `section`, and the new `egress` text when it changes. Written by the operator on a local environment only; `dry_run` is open on a remote one, where root writes. |
+| `provider.set-key` | W | `provider`, `key`: written to a file of the account alone (local environment, operator). The key is not in the call journal. |
+| `provider.remove` | W | `provider`: with the key `provider.set-key` wrote (local environment, operator). |
 
 The command that runs a provider's agent is read from the dev environment's own configuration
 (an argv per provider, never a shell). `agent.start` takes **no argv and no environment

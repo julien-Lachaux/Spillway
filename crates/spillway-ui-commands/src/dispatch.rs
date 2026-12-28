@@ -12,12 +12,13 @@ use spillway_ui_data::{Notifications, Overrides, Thresholds};
 use crate::actions::NewTask;
 use crate::approvals::Chosen;
 use crate::github_repository::RepositoryPage;
+use crate::providers::Wanted as WantedProvider;
 use crate::settings::{Defaults, Welcome};
 use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 103] = [
+pub const COMMANDS: [&str; 107] = [
     "list_environments",
     "attention",
     "notices",
@@ -121,6 +122,10 @@ pub const COMMANDS: [&str; 103] = [
     "groups",
     "group_save",
     "group_sync",
+    "provider_settings",
+    "provider_save",
+    "provider_key",
+    "provider_remove",
 ];
 
 /// The commands the shell answers itself: they are about the desktop it runs on.
@@ -286,6 +291,37 @@ struct Addresses {
     environment: String,
     github: String,
     gitlab: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReadProviders {
+    environment: String,
+    look_for: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveProvider {
+    environment: String,
+    wanted: WantedProvider,
+    /// `false`: only says what would be written.
+    write: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProviderKey {
+    environment: String,
+    provider: String,
+    key: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfProvider {
+    environment: String,
+    provider: String,
 }
 
 #[derive(Deserialize)]
@@ -732,6 +768,26 @@ impl<F: Fleet> App<F> {
             "provider_test" => {
                 let a: Tested = arguments(args)?;
                 result(self.provider_test(a.provider.as_deref()))
+            }
+            "provider_settings" => {
+                let a: ReadProviders = arguments(args)?;
+                result(self.provider_settings(&a.environment, &a.look_for))
+            }
+            // What does not parse may hold a key at the wrong place: it is not repeated.
+            "provider_save" => {
+                let a: SaveProvider = arguments(args).map_err(|_| {
+                    CommandError::new("invalid_request", "not the description of a provider")
+                })?;
+                result(self.provider_save(&a.environment, &a.wanted, a.write))
+            }
+            "provider_key" => {
+                let a: ProviderKey = arguments(args)
+                    .map_err(|_| CommandError::new("invalid_request", "give the key as a text"))?;
+                result(self.provider_key(&a.environment, &a.provider, a.key))
+            }
+            "provider_remove" => {
+                let a: OfProvider = arguments(args)?;
+                result(self.provider_remove(&a.environment, &a.provider))
             }
             "environment_update" => {
                 let a: Update = arguments(args)?;

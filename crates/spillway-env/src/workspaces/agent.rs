@@ -457,13 +457,8 @@ fn asked(args: &Map<String, Value>) -> Result<Asked<'_>, ContractError> {
     };
     let role = text("role")?;
     fields::one_of("`role`", role, &fields::AGENTS).map_err(ContractError::invalid)?;
-    // It may end up on a command line: no space, no leading dash.
     let model = text("model")?;
-    let plain = |c: char| c.is_ascii_alphanumeric() || "._:/-@".contains(c);
-    if model.len() > 128
-        || !model.starts_with(|c: char| c.is_ascii_alphanumeric())
-        || !model.chars().all(plain)
-    {
+    if !provider::is_model(model) {
         return Err(wrong("model", "is not a model identifier".into()));
     }
     let brief = text("brief")?;
@@ -919,13 +914,13 @@ async fn run(
 ) -> Result<Option<i32>, String> {
     let providers =
         provider::load(context.machine, context.settings.kind).map_err(|e| e.message.clone())?;
-    let command = &providers
+    let provider = providers
         .get(&session.provider)
-        .ok_or("the provider is no longer configured")?
-        .command;
+        .ok_or("the provider is no longer configured")?;
+    let command = &provider.command;
     let program = provider::program(context.machine, &command[0])
         .ok_or("the program of the provider is not there")?;
-    let args = provider::arguments(&command[1..], &session.model, &session.role);
+    let args = provider::arguments(&command[1..], provider.model(&session.model), &session.role);
     let args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
     let attempt = session.attempt.to_string();
     let report = files.report().display().to_string();

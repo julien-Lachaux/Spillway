@@ -8,8 +8,8 @@ import { fakeClient, type FakeData } from "../../src/data/client";
 import type { Accent } from "../../src/display";
 import { scenario, type Scenario } from "./scenarios";
 
-/** What the operator does: presses a button or a link of that name, or fills a field. */
-export type Gesture = string | RegExp | { field: string; value: string };
+/** What the operator does: presses a button or a link of that name, ticks a box, or fills a field. */
+export type Gesture = string | RegExp | { box: string } | { field: string; value: string };
 
 export const parameters = {
   layout: "fullscreen",
@@ -59,6 +59,8 @@ export function screen(name: string, hash: string, options: Options = {}): Story
             return found;
           }, WAIT);
           await userEvent.click(target);
+        } else if ("box" in gesture) {
+          await userEvent.click(await window.findByLabelText(gesture.box, {}, WAIT));
         } else {
           const field = await window.findByLabelText(gesture.field, {}, WAIT);
           await userEvent.clear(field);

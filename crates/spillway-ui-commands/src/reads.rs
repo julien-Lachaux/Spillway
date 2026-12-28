@@ -1,7 +1,5 @@
 //! The reading commands.
 
-use std::collections::BTreeSet;
-
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -17,6 +15,7 @@ use spillway_ui_data::{
 };
 
 use crate::app::{lock, now, App};
+use crate::providers::ProviderState;
 use crate::snapshots::ask;
 use crate::{settings, CommandError, Fleet};
 
@@ -76,21 +75,6 @@ pub(crate) enum ActivityKind {
     Unreachable,
 }
 
-/// An entry of `provider.list`.
-#[derive(Debug, Serialize, Deserialize)]
-struct Provider {
-    provider: String,
-    environment: String,
-    configured: bool,
-    /// `null`: not tested.
-    responds: Option<bool>,
-    /// What the operator wrote of it; absent from an older environment or orchestrator.
-    #[serde(default)]
-    quota: Option<String>,
-    #[serde(default)]
-    note: Option<String>,
-}
-
 /// The matrix of `routing.toml` on this workstation, read only.
 #[derive(Debug, Serialize)]
 pub(crate) struct ModelMatrix {
@@ -128,9 +112,9 @@ pub(crate) struct Configuration {
     environment_thresholds: spillway_ui_data::Overrides,
     shortcuts_enabled: bool,
     shortcuts: std::collections::BTreeMap<String, String>,
-    providers: Vec<Provider>,
-    /// The environments an orchestrator asked and got no providers from: a silent one, or one
-    /// whose `spillway-env` refuses its `providers.toml`.
+    providers: Vec<ProviderState>,
+    /// The environments that gave no providers: a silent one, or one whose `spillway-env` refuses
+    /// its `providers.toml`.
     unanswered: Vec<String>,
     welcome: settings::Welcome,
     defaults: settings::Defaults,
@@ -485,41 +469,14 @@ impl<F: Fleet> App<F> {
     fn configured(&self, test: Option<Option<&str>>) -> Result<Configuration, CommandError> {
         let settings = settings::load(&self.config)?;
         let environments = self.environments()?;
-        let mut unanswered = BTreeSet::new();
-        let providers: Vec<Provider> = hosts(&environments)
-            .filter(|(_, s)| s.status == Status::Ok)
-            .filter_map(|(name, _)| {
-                self.fleet.version(name, Program::Orchestrator).ok()?;
-                let mut args = Map::new();
-                if let Some(only) = test {
-                    args.insert("test".into(), Value::Bool(true));
-                    if let Some(only) = only {
-                        args.insert("provider".into(), only.into());
-                    }
-                }
-                let data = self
-                    .fleet
-                    .call(name, Program::Orchestrator, "provider.list", args)
-                    .ok()?;
-                let missing = list(data.clone(), "unreachable").unwrap_or_default();
-                unanswered.extend(missing.iter().filter_map(Value::as_str).map(plain));
-                list(data, "providers")
-            })
-            .flatten()
-            .filter_map(|p| serde_json::from_value(p).ok())
-            .map(|mut p: Provider| {
-                p.quota = p.quota.map(|q| plain(&q));
-                p.note = p.note.map(|n| plain(&n));
-                p
-            })
-            .collect();
+        let (providers, unanswered) = self.providers(&environments, test);
         Ok(Configuration {
             thresholds: settings.thresholds,
             environment_thresholds: settings.environment_thresholds,
             shortcuts_enabled: settings.shortcuts_enabled,
             shortcuts: settings.shortcuts,
             providers,
-            unanswered: unanswered.into_iter().collect(),
+            unanswered,
             welcome: settings.welcome,
             defaults: settings.defaults,
             notifications: settings.notifications,
