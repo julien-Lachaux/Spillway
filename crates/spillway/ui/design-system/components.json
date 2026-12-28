@@ -338,6 +338,43 @@
       ]
     }
   },
+  "Address": {
+    "kind": "complex",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [
+      "Button",
+      "Banner"
+    ],
+    "files": [
+      "src/components/AddressLink.vue",
+      "src/components/ReadyAddress.vue"
+    ],
+    "selectors": [
+      ".address",
+      ".ready-address"
+    ],
+    "summary": {
+      "fr": "Une adresse web, qui s’ouvre dans le navigateur.",
+      "en": "A web address, which opens in the browser."
+    },
+    "rules": {
+      "fr": [
+        "L’action d’une adresse est de l’ouvrir ; la copier vient en second, discrètement.",
+        "La flèche ↗ dit qu’elle quitte l’application, et le nom accessible le dit en mots.",
+        "Seule une adresse http ou https s’ouvre : elle peut venir d’un dépôt.",
+        "Elle se lit avant le clic ; abrégée dans un tableau, l’infobulle la donne entière.",
+        "Ce qui vient d’être démarré se montre en grand, avec son bouton « Ouvrir »."
+      ],
+      "en": [
+        "What an address does is open; copying it comes second, discreetly.",
+        "The arrow ↗ says that it leaves the application, and the accessible name says so in words.",
+        "Only an http or https address opens: it may come from a repository.",
+        "It is read before the click; shortened in a table, its tooltip has it whole.",
+        "What was just started is shown in large, with its button « Ouvrir »."
+      ]
+    }
+  },
   "ZoomNote": {
     "kind": "basic",
     "version": "1.0.0",

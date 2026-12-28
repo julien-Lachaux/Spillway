@@ -79,7 +79,7 @@ describe("the workspaces screen", () => {
     const user = userEvent.setup();
     const screen = await open();
     const url = "https://demo-site-fix-login.dev.example.com";
-    await user.click(screen.getByRole("button", { name: `Copier ${url}` }));
+    await user.click(screen.getByRole("button", { name: `Copier l'adresse ${url}`, hidden: true }));
     expect(await navigator.clipboard.readText()).toBe(url);
     expect(await screen.findByText(`Copié : ${url}`)).toBeTruthy();
   });

@@ -49,3 +49,7 @@ export const NoWorkspace = screen("4. Atelier à décider", start, {
     "Continuer",
   ],
 });
+export const Deployed = screen("4. Premier atelier prêt", start, {
+  then: [...described, "Passer, je le ferai plus tard", "Copier la clé et ouvrir GitHub", "Continuer"],
+  at: /^Déploiement de/,
+});

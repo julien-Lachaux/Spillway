@@ -8,9 +8,9 @@ import ActionButton from "../components/ActionButton.vue";
 import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
 import BaseCard from "../components/BaseCard.vue";
-import CopyButton from "../components/CopyButton.vue";
 import DeployKeyGuide from "../components/DeployKeyGuide.vue";
 import FormDialog from "../components/FormDialog.vue";
+import ReadyAddress from "../components/ReadyAddress.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
 import WorkstationKey from "../components/WorkstationKey.vue";
 import type { GuidedState } from "../components/GuidedStep.vue";
@@ -234,8 +234,12 @@ onMounted(async () => {
     <p><strong v-if="known">{{ deployText.failedAt(deployText.step[STEPS[count]!].name) }}</strong> {{ failure.text }}</p>
     <p v-if="failure.detail"><TechnicalDetail :words="failure.detail" /></p>
   </BaseBanner>
-  <BaseBanner v-if="done" split severity="info">
-    <p><strong>{{ deployText.doneTitle }}</strong> {{ deployText.doneDetail(repository, environment, url !== null) }}<template v-if="assigned">{{ " " }}{{ deployText.assigned(assigned) }}</template></p>
+  <ReadyAddress v-if="done && url" :title="deployText.doneTitle" :url="url">
+    {{ deployText.doneDetail(repository, environment, true) }}<template v-if="assigned">{{ " " }}{{ deployText.assigned(assigned) }}</template>
+    <template #more><a class="btn ghost" :href="href('projects')">{{ deployText.seeProjects }}</a></template>
+  </ReadyAddress>
+  <BaseBanner v-else-if="done" split severity="info">
+    <p><strong>{{ deployText.doneTitle }}</strong> {{ deployText.doneDetail(repository, environment, false) }}<template v-if="assigned">{{ " " }}{{ deployText.assigned(assigned) }}</template></p>
     <a class="btn primary" :href="href('projects')">{{ deployText.seeProjects }}</a>
   </BaseBanner>
 
@@ -271,7 +275,6 @@ onMounted(async () => {
         <span class="state" :class="{ reason: stateOf(step) === 'failed' }">{{ deployText.state[stateOf(step)] }}</span>
       </li>
     </ol>
-    <p v-if="url"><code>{{ url }}</code> <CopyButton :value="url" /></p>
     <details v-if="notes.length">
       <summary>{{ deployText.notes }}</summary>
       <ul><li v-for="(note, index) in notes" :key="index">{{ note }}</li></ul>

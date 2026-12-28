@@ -9,6 +9,7 @@ import type { ContextKey } from "../data/types";
 import { explain, type Explained } from "../failure";
 import { groupText, text } from "../strings";
 import BaseButton from "./BaseButton.vue";
+import AddressLink from "./AddressLink.vue";
 import CopyButton from "./CopyButton.vue";
 import FailureNote from "./FailureNote.vue";
 
@@ -49,7 +50,7 @@ async function sync(): Promise<void> {
     <p>{{ groupText.addKey }}</p>
     <dl>
       <dt>{{ groupText.keyPage }}</dt>
-      <dd><code>{{ key.page }}</code> <CopyButton :value="key.page" :label="text.copyValue(key.page)" /></dd>
+      <dd><AddressLink :url="key.page" /></dd>
       <dt>{{ groupText.keyTitle }}</dt>
       <dd>{{ key.title }}</dd>
       <dt>{{ groupText.publicKey }}</dt>

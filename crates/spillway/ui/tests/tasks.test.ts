@@ -64,7 +64,7 @@ describe("one task", () => {
     const tasks = await changed("t-3", { environment: "local", workspace: "demo-site-fix-login" });
     const screen = mount(fakeClient({ tasks }), "#/tasks/local%2Ft-3");
     const url = "https://demo-site-fix-login.dev.example.com";
-    expect((await screen.findByRole("link", { name: url })).getAttribute("href")).toBe(url);
+    expect((await screen.findByRole("link", { name: `${url} (s'ouvre dans le navigateur)` })).getAttribute("href")).toBe(url);
     expect(screen.getByText("Réussis")).toBeTruthy();
     expect(screen.getByText("En attente", { selector: "dd .badge" })).toBeTruthy();
   });

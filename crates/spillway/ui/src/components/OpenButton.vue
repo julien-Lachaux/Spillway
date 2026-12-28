@@ -17,6 +17,8 @@ const props = defineProps<{
   compact?: boolean;
   /** Where the button has room to say what it opens, with its accessible name. */
   wording?: { label: string; name: string };
+  /** The main button of its screen. */
+  main?: boolean;
 }>();
 
 const blocked = computed(() => {
@@ -47,13 +49,14 @@ async function open(): Promise<void> {
 <template>
   <span class="action">
     <BaseButton
+      :look="main ? 'primary' : undefined"
       :name="wording?.name ?? text.openName(workspace.slug)"
       :unavailable="blocked !== null"
       :aria-describedby="blocked ? reasonId : undefined"
       :title="compact ? (blocked ?? undefined) : undefined"
       @click.capture="sayWhy"
       @click="open"
-    >{{ wording?.label ?? text.open }}</BaseButton>
+    >{{ wording?.label ?? text.open }}<span aria-hidden="true"> ↗</span></BaseButton>
     <span v-if="blocked" :id="reasonId" :class="compact ? 'visually-hidden' : 'detail'">{{ blocked }}</span>
     <span role="status" class="detail">{{ status }}</span>
     <FailureNote v-if="failure" :failure="failure" />

@@ -19,6 +19,7 @@ import { CommandFailure, explain, type Explained } from "../failure";
 import { href } from "../route";
 import { agentModeText as words, text } from "../strings";
 import BaseBanner from "./BaseBanner.vue";
+import AddressLink from "./AddressLink.vue";
 import BaseButton from "./BaseButton.vue";
 import ChoiceCard from "./ChoiceCard.vue";
 import FailureNote from "./FailureNote.vue";
@@ -171,7 +172,7 @@ async function openRequest(): Promise<void> {
       <p>
         <strong>{{ words.pending(pending.number) }}</strong>
         {{ pending.title }}<br />
-        <code>{{ pending.url }}</code>
+        <AddressLink :url="pending.url" no-copy />
       </p>
       <p><BaseButton :name="words.openName(pending.number)" @click="openRequest">{{ words.open }}</BaseButton></p>
       <p v-if="openFailure"><FailureNote :failure="openFailure" /></p>

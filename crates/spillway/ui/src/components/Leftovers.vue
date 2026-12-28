@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AddressLink from "./AddressLink.vue";
 // What outlived its application: worktrees and URLs without a workspace.
 import type { DataClient } from "../data/client";
 import type { Route, Worktree } from "../data/types";
@@ -65,7 +66,7 @@ const columns = () =>
         <tr v-for="{ name, route } in routes" :key="`${name}/${route.host}`">
           <th scope="row">{{ text.leftoverRoute }}</th>
           <td v-if="showEnvironment"><a :href="href('environments', name)">{{ name }}</a></td>
-          <td><code>{{ route.url ?? route.host ?? "—" }}</code></td>
+          <td><AddressLink v-if="route.url" :url="route.url" no-copy /><code v-else>{{ route.host ?? "—" }}</code></td>
           <td><span class="detail">{{ text.leftoverOrphan }}</span></td>
           <td>
             <span v-if="!answering(name)" class="detail">{{ text.noActionStale }}</span>

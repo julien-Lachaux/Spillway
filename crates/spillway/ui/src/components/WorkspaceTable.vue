@@ -7,9 +7,9 @@ import type { Workspace, Worktree } from "../data/types";
 import { workspaceReason } from "../failure";
 import { dateTime, shortTime } from "../format";
 import { href } from "../route";
-import { overviewText, text, workspaceState } from "../strings";
-import { webLink } from "../url";
+import { addressText, overviewText, text, workspaceState } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import AddressLink from "./AddressLink.vue";
 import CopyButton from "./CopyButton.vue";
 import DataTable, { type Column } from "./DataTable.vue";
 import OpenButton from "./OpenButton.vue";
@@ -50,7 +50,6 @@ const columns = computed<Column[]>(() => [
   { name: text.actionsColumn, hidden: true, class: "row-actions" },
 ]);
 const creator = (by: string) => (by === "operator" ? text.byOperator : text.byAgent(by));
-const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 </script>
 
 <template>
@@ -72,11 +71,7 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
       </td>
       <td class="url">
         <span v-if="workspace.url === null" class="detail">{{ text.noUrl }}</span>
-        <span v-else class="url-line">
-          <a v-if="webLink(workspace.url)" class="mono short" :href="workspace.url" :title="workspace.url" target="_blank" rel="noreferrer">{{ short(workspace.url) }}</a>
-          <span v-else class="mono short" :title="workspace.url">{{ workspace.url }}</span>
-          <CopyButton :value="workspace.url" />
-        </span>
+        <AddressLink v-else :url="workspace.url" short no-copy />
       </td>
       <td v-if="showWorktree" class="worktree">
         <WorkStatus v-if="worktree" :worktree="worktree" />
@@ -96,6 +91,7 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
               :aria-label="text.workspaceLogName(workspace.slug)"
               >{{ text.workspaceLog }}</a
             >
+            <CopyButton v-if="workspace.url" :value="workspace.url" :words="addressText.copy" />
             <RestartButton :client="client" :environment="environment" :workspace="workspace" />
             <ActionButton
               :label="text.removeLeftover"
