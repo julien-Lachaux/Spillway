@@ -458,6 +458,21 @@ export interface PublicationRecap {
   release_key: boolean;
 }
 
+/** What GitHub has of the branch of a workspace. */
+export interface OnGithub {
+  branch: boolean;
+  /** Of those opened from this branch, the open one, else the last one. */
+  pull_request: BranchPullRequest | null;
+}
+
+export interface BranchPullRequest {
+  number: number;
+  title: string;
+  state: "draft" | "open" | "merged" | "closed";
+  /** Its last commit. */
+  commit: string;
+}
+
 export interface TrackedTask {
   orchestrator: string;
   task: Task;

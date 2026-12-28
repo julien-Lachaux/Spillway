@@ -71,9 +71,10 @@ describe("the workspaces of a project and of an environment", () => {
     expect(first.textContent).toContain("Opérateur");
     await expect.poll(() => row("demo-site-fix-login").textContent).toContain("2 fichiers non commités");
     expect(first.textContent).toContain("1 commit non poussé");
-    expect(first.querySelector('a[target="_blank"]')?.getAttribute("href")).toBe(
+    expect([...first.querySelectorAll('a[target="_blank"]')].map((a) => a.getAttribute("href"))).toEqual([
+      "https://github.com/acme/demo-site/tree/fix/login",
       "https://demo-site-fix-login.dev.example.com",
-    );
+    ]);
     expect(row("demo-lib-docs-readme").textContent).toContain("Pas d'URL");
   });
 

@@ -3,13 +3,16 @@
 import type { DataClient } from "../data/client";
 import type { Route, Worktree } from "../data/types";
 import { dateTime } from "../format";
+import { useGithub } from "../github";
 import { detailText, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
 import AddressLink from "./AddressLink.vue";
+import BranchLink from "./BranchLink.vue";
 import DataTable from "./DataTable.vue";
 import RouteProbe from "./RouteProbe.vue";
 import WorkStatus from "./WorkStatus.vue";
 
+const github = useGithub();
 defineProps<{
   client: DataClient;
   worktrees: { name: string; worktree: Worktree; readAt: string | null }[];
@@ -33,7 +36,14 @@ defineProps<{
       <tr v-for="{ name, worktree, readAt } in worktrees" :key="`${name}/${worktree.path}`">
         <th scope="row">{{ text.leftoverWorktree }}</th>
         <td>
-          {{ worktree.project }} · {{ worktree.branch ?? "—" }}
+          {{ worktree.project }} ·
+          <BranchLink
+            v-if="worktree.branch"
+            :branch="worktree.branch"
+            :repository="github.repository(name, worktree.project)"
+            :there="worktree.ahead !== null"
+          />
+          <template v-else>—</template>
           <code class="detail">{{ worktree.path }}</code>
         </td>
         <td>
