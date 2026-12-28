@@ -6,5 +6,6 @@ defineProps<{ zoom: number; shown: boolean }>();
 </script>
 
 <template>
-  <div class="zoom-note" role="status"><span v-if="shown">{{ displayText.said(zoom) }}</span></div>
+  <!-- `aria-live` is written too: a dialog hides all the rest of the page but what bears it. -->
+  <div class="zoom-note" role="status" aria-live="polite"><span v-if="shown">{{ displayText.said(zoom) }}</span></div>
 </template>

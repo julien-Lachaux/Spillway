@@ -215,6 +215,9 @@ describe("Configuration, Affichage", () => {
     await page.findByRole("dialog");
     await user.keyboard("{Control>}+{/Control}");
     await waitFor(() => expect(document.querySelector(".zoom-note")!.textContent).toMatch(/Zoom 110/));
+    // Still said: the dialog hides the rest of the page from a screen reader.
+    expect(document.querySelector("#content")!.closest("[aria-hidden=true]")).not.toBeNull();
+    expect(document.querySelector(".zoom-note")!.closest("[aria-hidden=true]")).toBeNull();
     location.hash = "#/configuration/display";
     expect((await screen.findByRole("group", { name: "Zoom" })).textContent).toContain("110");
   });
