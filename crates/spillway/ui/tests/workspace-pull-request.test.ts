@@ -54,6 +54,32 @@ describe("the pull request of a workspace", () => {
     expect(page.queryByRole("button", CREATE)).toBeNull();
   }, 30_000);
 
+  it.each<[string, boolean | null, RegExp | null]>([
+    ["warns that the branch changes a workflow", true, /modifie les workflows GitHub/],
+    ["says that the workflows were not checked", null, /n'a pas pu vérifier/],
+    ["says nothing of workflows left alone", false, null],
+  ])("%s, before it is sent", async (_, workflows, words) => {
+    const shown = await card(branch({ workflows }));
+    await userEvent.setup().click(within(shown).getByRole("button", CREATE));
+    const dialog = await page.findByRole("dialog");
+    await within(dialog).findByText(COMMIT.slice(0, 7));
+    if (words) expect(dialog.textContent).toMatch(words);
+    else expect(dialog.textContent).not.toContain("workflows");
+  });
+
+  it.each([null, "closed", "merged"] as const)("is left to a task at work, its last one being %s", async (state) => {
+    const key = "dev-server-1/demo-site-feat-search";
+    const client = fakeClient(state ? { on_github: { [key]: pull(state, "a".repeat(40)) } } : {});
+    client.workspacePublication = async () => ({
+      step: "verify",
+      failure: { code: "publication_moved", subject: null, output: [] },
+    });
+    mount(client, "#/workspaces/dev-server-1%2Fdemo-site-feat-search");
+    expect(await page.findByText(/c'est elle qui publiera ce travail/)).toBeTruthy();
+    expect(page.queryByRole("button", CREATE)).toBeNull();
+    expect(page.queryByRole("button", { name: "Relire le récapitulatif" })).toBeNull();
+  });
+
   it("leaves by GitHub when the permission is missing, the branch being sent", async () => {
     const user = userEvent.setup();
     const shown = await card();

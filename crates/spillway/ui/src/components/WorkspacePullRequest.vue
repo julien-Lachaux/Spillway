@@ -43,10 +43,10 @@ const stop = computed(() => {
     ? { ...found, text: found.output ? words.checkFailed : words.moved, next: "recap" as const }
     : found;
 });
-/** What stopped the last try no longer matters once a pull request is open. */
+/** What stopped the last try no longer matters once a pull request is open, or a task at work. */
 const shown = computed(() => {
   const open = request.value?.state === "open" || request.value?.state === "draft";
-  return stop.value && open ? null : publication.value;
+  return stop.value && (open || byTask.value) ? null : publication.value;
 });
 const forbidden = computed(() => publication.value?.failure?.code === "github_forbidden");
 const compare = computed(() => {
@@ -56,7 +56,7 @@ const compare = computed(() => {
   return found && there ? comparePage(found.repository, found.base, found.branch) : null;
 });
 /** Work of a task still at it: the task reviews and publishes it. */
-const byTask = computed(() => props.task !== null && props.task.task.state !== "done" && request.value === null);
+const byTask = computed(() => props.task !== null && props.task.task.state !== "done");
 /** The branch went on after its merge. */
 const wentOn = computed(
   () => request.value?.state === "merged" && !!branch.value && branch.value.commit !== request.value.commit,
@@ -185,10 +185,10 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
       <h2 id="workspace-pull-request" ref="heading" tabindex="-1">{{ words.title }}</h2>
       <template v-if="request">
         <p class="request"><PullRequestLink :repository="repository" :request="request" /> <span>{{ request.title }}</span></p>
-        <p class="detail">{{ wentOn ? words.wentOn : words.detail[request.state] }}</p>
+        <p v-if="!byTask || request.state !== 'closed'" class="detail">{{ wentOn ? words.wentOn : words.detail[request.state] }}</p>
         <p v-if="request.state === 'merged' && branch?.uncommitted" class="reason">{{ words.keeps(branch.uncommitted) }}</p>
       </template>
-      <p v-else-if="byTask">{{ words.byTask }} <a class="inline" :href="href('tasks', `${task!.orchestrator}/${task!.task.id}`)">{{ words.seeTask }}</a></p>
+      <p v-if="byTask && canCreate">{{ words.byTask }} <a class="inline" :href="href('tasks', `${task!.orchestrator}/${task!.task.id}`)">{{ words.seeTask }}</a></p>
       <template v-if="canCreate && !byTask">
         <p v-if="branch === undefined" role="status" class="detail">{{ words.loading }}</p>
         <p v-else-if="branch === null" class="detail">{{ words.unknown }}</p>

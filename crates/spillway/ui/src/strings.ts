@@ -2831,6 +2831,10 @@ export const branchText = {
       : files === 1
         ? "1 fichier non commité ne partira pas."
         : `${files} fichiers non commités ne partiront pas.`,
+  workflows: (changed: boolean | null) =>
+    changed
+      ? "Cette branche modifie les workflows GitHub (.github/workflows). Ils peuvent se lancer dès l'envoi, avec les secrets du dépôt : relisez-les avant."
+      : "Spillway n'a pas pu vérifier si cette branche modifie les workflows GitHub (.github/workflows). Ils peuvent se lancer dès l'envoi, avec les secrets du dépôt.",
   create: "Créer une pull request…",
   nothing: (base: string) => `Rien à proposer : aucun commit de plus que ${base}.`,
   commitFirst: "Commitez d'abord votre travail dans l'atelier.",

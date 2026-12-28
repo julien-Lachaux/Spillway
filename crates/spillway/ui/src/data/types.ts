@@ -464,6 +464,8 @@ export interface WorkspaceBranch extends PublicationRecap {
   subject: string;
   /** Files that no commit holds: they are not sent. `null`: some, their number is not known. */
   uncommitted: number | null;
+  /** The commits change a GitHub workflow; `null`: not known. */
+  workflows: boolean | null;
   /** GitHub has this commit already; `null`: it cannot be asked. */
   pushed: boolean | null;
 }

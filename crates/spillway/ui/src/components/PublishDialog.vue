@@ -91,6 +91,7 @@ const counted = ({ commits, files, added, removed }: PublicationRecap) =>
           <p v-if="failure"><FailureNote :failure="failure" /></p>
           <p role="status" class="detail loading">{{ recap || failure ? "" : words.loading }}</p>
           <BaseBanner v-if="branch && branch.uncommitted !== 0" as="p" severity="warning">{{ branchText.uncommitted(branch.uncommitted) }}</BaseBanner>
+          <BaseBanner v-if="branch && branch.workflows !== false" as="p" severity="warning">{{ branchText.workflows(branch.workflows) }}</BaseBanner>
           <template v-if="recap">
             <p class="detail">{{ words.from }}</p>
             <p v-if="recap.public !== false">
