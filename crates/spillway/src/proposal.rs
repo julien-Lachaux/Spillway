@@ -211,6 +211,16 @@ pub fn found(token: &Token, full: &str) -> Result<Option<String>, Failure> {
     found_at(token, full, "")
 }
 
+/// The definition of this branch; `None` when the branch or the file is not there. A name that
+/// does not go as it is in an address is taken for a branch that is not there.
+pub fn on_branch(token: &Token, full: &str, branch: &str) -> Result<Option<String>, Failure> {
+    let safe = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'/');
+    if branch.is_empty() || !branch.bytes().all(safe) {
+        return Ok(None);
+    }
+    found_at(token, full, &format!("?ref=refs/heads/{branch}"))
+}
+
 /// The definition a pull request would bring.
 pub fn proposed(token: &Token, full: &str, number: u64) -> Result<Option<String>, Failure> {
     found_at(token, full, &format!("?ref=refs/pull/{number}/head"))

@@ -40,3 +40,12 @@ export const Points = screen("2. Points à décider", start, {
 export const DeployKey = screen("3. Clé de déploiement", start, {
   then: [...described, "Passer, je le ferai plus tard"],
 });
+export const NoWorkspace = screen("4. Atelier à décider", start, {
+  then: [
+    ...named("demo-undecided"),
+    "Décrire le projet",
+    "Passer, je le ferai plus tard",
+    "Copier la clé et ouvrir GitHub",
+    "Continuer",
+  ],
+});

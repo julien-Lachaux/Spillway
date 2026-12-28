@@ -945,3 +945,37 @@ fn a_mode_that_cannot_be_asked_for_leaves_no_clone() {
     );
     fails(&home.run(&shared), "has no .spillway/project.toml");
 }
+
+/// "Decide later" is an answer the application offers: it must not end in a failure.
+#[test]
+fn a_start_command_to_be_decided_does_not_fail_the_deployment() {
+    let undecided = format!("{DEFINITION}[workspace]\nup = \"to-be-decided\"\n");
+    let home = with_definition(&undecided, &base64(&undecided));
+    home.api(
+        "GET api.github.com/repos/acme/demo",
+        200,
+        json!({"default_branch": "trunk", "permissions": {"admin": true}}),
+    );
+    let o = home.run(&DEPLOY);
+    let said = ok(&o);
+    assert!(said.contains("without a first workspace"), "{said}");
+    assert!(said.contains("Decide workspace.up"), "{said}");
+    assert!(text(&o.stderr).contains("no workspace is started"));
+    assert!(home.read("requests").contains("repo.clone"));
+    assert!(!home.read("requests").contains("workspace.up"));
+    assert!(ok(&home.run(&["project", "ls"])).contains("deployed"));
+    let json = [&DEPLOY[..], &["--json"]].concat();
+    let value: Value = serde_json::from_str(ok(&home.run(&json))).unwrap();
+    assert!(value
+        .to_string()
+        .contains("\"undecided\":[\"workspace.up\"]"));
+
+    // Once it is decided, the same command starts it.
+    let decided = format!("{DEFINITION}[workspace]\nup = [\"true\"]\n");
+    home.api(
+        "GET api.github.com/repos/acme/demo/contents/.spillway/project.toml",
+        200,
+        json!({"type": "file", "encoding": "base64", "content": base64(&decided)}),
+    );
+    assert!(ok(&home.run(&DEPLOY)).contains("http://demo.localhost"));
+}

@@ -352,6 +352,19 @@ fn run_deploy(line: &Line, environment: &Environment, full: &str) -> Result<Stri
     )?;
     let workspace = match outcome {
         Outcome::Done(workspace) => workspace,
+        Outcome::Undecided(fields) => {
+            let value = json!({"repository": full, "env": environment.name, "workspace": null,
+                               "undecided": fields});
+            return Ok(printed(line, &value, || {
+                format!(
+                    "deployed {full} on {}, without a first workspace\n\
+                     Decide {} in .spillway/project.toml, or in the application (the page of the \
+                     project), and merge it. The same command then starts the workspace.\n",
+                    environment.name,
+                    fields.join(", ")
+                )
+            }));
+        }
         Outcome::Key(_) => {
             return Err(failed(
                 "GitHub does not accept the key yet: add it, then run the same command again",

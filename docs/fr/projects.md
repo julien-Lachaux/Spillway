@@ -101,7 +101,9 @@ sans). Il passe par ces étapes :
 2. **key** : l'environnement fabrique la clé de déploiement ; vous l'ajoutez, avec le droit d'écriture, sur
    la page affichée. Appuyez sur Entrée, ou relancez la commande plus tard.
 3. **clone** sur l'environnement.
-4. **workspace** : le premier, sur la branche `first-workspace` (`--branch`).
+4. **workspace** : le premier, sur la branche `first-workspace` (`--branch`). Tant que la définition laisse
+   un champ de `workspace` à décider, comme `up`, le déploiement se termine sans lui et nomme le champ.
+   Décidez-le, fusionnez-le, puis relancez la commande.
 
 Relancer la commande reprend le déploiement : le dépôt, l'adoption et la clé ne sont pas refaits ; le clone
 est mis à jour et la commande `up` du projet est relancée. Un déploiement interrompu apparaît incomplet
@@ -151,4 +153,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: 65695826f0a80ddbcb558035ef7e84a53b22dcfc -->
+<!-- translates: 8ad9397bff55b1a22a4869290baf387f6143d353 -->

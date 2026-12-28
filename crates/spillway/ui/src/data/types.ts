@@ -783,6 +783,8 @@ export interface DeploymentStep extends Deployment {
   key: { title: string; public_key: string; fingerprint: string; old_fingerprint: string | null } | null;
   /** The URL of the first workspace, once the last step is done. */
   url: string | null;
+  /** The fields to decide before a workspace can start: the last step was passed for them. */
+  undecided: string[];
   notes: string[];
 }
 

@@ -18,7 +18,7 @@ import type { DataClient } from "../data/client";
 import type { Assigned, Deployment, DeploymentStep } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { href } from "../route";
-import { checksText, deployText, ownKeyText, text } from "../strings";
+import { briefText, checksText, deployText, ownKeyText, text } from "../strings";
 import StateSign from "../components/StateSign.vue";
 
 const props = defineProps<{ client: DataClient; environment: string; repository: string }>();
@@ -38,6 +38,8 @@ const failure = ref<(Explained & { code: string; subject: string | null }) | nul
 const opening = ref(false);
 const notes = ref<string[]>([]);
 const url = ref<string | null>(null);
+/** What is to be decided before a workspace can start: the last step waits for it. */
+const undecided = ref<string[]>([]);
 /** Where the project went once deployed, or why nowhere: the deployment is done either way. */
 const assigned = ref<Assigned | null>(null);
 const unassigned = ref<Explained | null>(null);
@@ -57,7 +59,7 @@ onUnmounted(() => {
 
 const waitsForKey = computed(() => key.value !== null && guided.value !== "checked");
 const done = computed(() => next.value === "done");
-const count = computed(() => (done.value ? STEPS.length : STEPS.indexOf(next.value as Step)));
+const count = computed(() => (done.value ? STEPS.length - (undecided.value.length ? 1 : 0) : STEPS.indexOf(next.value as Step)));
 
 function stateOf(step: Step): keyof typeof deployText.state {
   const at = STEPS.indexOf(step);
@@ -89,6 +91,7 @@ async function one(): Promise<DeploymentStep> {
   next.value = step.next;
   notes.value.push(...step.notes);
   url.value = step.url;
+  undecided.value = step.undecided;
   return step;
 }
 
@@ -232,10 +235,14 @@ onMounted(async () => {
     <p v-if="failure.detail"><TechnicalDetail :words="failure.detail" /></p>
   </BaseBanner>
   <BaseBanner v-if="done" split severity="info">
-    <p><strong>{{ deployText.doneTitle }}</strong> {{ deployText.doneDetail(repository, environment) }}<template v-if="assigned">{{ " " }}{{ deployText.assigned(assigned) }}</template></p>
+    <p><strong>{{ deployText.doneTitle }}</strong> {{ deployText.doneDetail(repository, environment, url !== null) }}<template v-if="assigned">{{ " " }}{{ deployText.assigned(assigned) }}</template></p>
     <a class="btn primary" :href="href('projects')">{{ deployText.seeProjects }}</a>
   </BaseBanner>
 
+  <BaseBanner v-if="done && undecided.length" split severity="warning">
+    <p><strong>{{ deployText.noWorkspace }}</strong> {{ deployText.undecided(undecided) }}</p>
+    <a class="btn primary" :href="href('brief', repository)">{{ briefText.complete }}</a>
+  </BaseBanner>
   <BaseBanner v-if="done && unassigned" split severity="warning" role="alert">
     <div>
       <p><strong>{{ deployText.notAssigned }}</strong> {{ unassigned.text }}</p>
@@ -251,7 +258,7 @@ onMounted(async () => {
     </p>
     <progress :max="STEPS.length" :value="count" :aria-label="deployText.progress"></progress>
     <ol class="stepper" :aria-label="text.steps">
-      <li v-for="(step, index) in STEPS" :key="step" :data-state="stateOf(step)" :aria-current="index === count ? 'step' : undefined">
+      <li v-for="(step, index) in STEPS" :key="step" :data-state="stateOf(step)" :aria-current="!done && index === count ? 'step' : undefined">
         <span class="number" aria-hidden="true">
           <span v-if="stateOf(step) === 'running'" class="spinner"></span>
           <StateSign v-else-if="stateOf(step) === 'failed'" level="danger" />
