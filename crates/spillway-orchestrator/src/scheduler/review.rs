@@ -271,7 +271,7 @@ fn relaunch(scheduler: &Scheduler<'_>, task: &Task) -> Result<(), Failure> {
     };
     let args = json!({"repo": project, "branch": task.branch});
     let message = match scheduler.call(&task.environment, "workspace.up", args) {
-        Ok(_) => "the workspace is up on the accepted work".into(),
+        Ok(_) => "workspace.up ran again on the accepted work".into(),
         Err(CallError::Refused(e)) if e.code != ErrorCode::Busy => format!(
             "the work is accepted, but its workspace did not start again: {}: {}",
             e.code, e.message

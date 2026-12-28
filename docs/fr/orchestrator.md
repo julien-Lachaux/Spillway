@@ -182,7 +182,8 @@ Toutes les 5 secondes, la tâche la plus ancienne d'abord :
   verdict, ou une branche qui a changé entre-temps, n'est pas un échec : elle est refaite, et après trois de suite
   seulement toutes les 5 minutes.
 - **Un travail accepté est relancé** avec `workspace.up`, pour que le workspace le montre même si l'application ne
-  lit ses fichiers qu'à son démarrage. Jusque-là, son URL peut montrer un état antérieur. Si le démarrage est refusé
+  lit ses fichiers qu'à son démarrage. La commande du projet doit
+  [remplacer ce qui tourne déjà](spillway-env.md#workspaces). Jusque-là, son URL peut montrer un état antérieur. Si le démarrage est refusé
   ou échoue (par exemple, l'agent a modifié la commande `workspace.up`, qui demande alors votre approbation), le
   journal de la tâche et le workspace disent pourquoi, et la tâche attend quand même sa publication : réglez la
   cause, puis relancez le workspace.
@@ -356,4 +357,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 034b2ce687912a70902d300c49130406be767950 -->
+<!-- translates: 2d0216ad311a138f1d73e3da4b09b692e39b601b -->

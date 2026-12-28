@@ -184,7 +184,8 @@ Every 5 seconds, oldest task first:
   without a verdict, or a branch that changed meanwhile, is not a failure: it is done again, and
   after three in a row only every 5 minutes.
 - **An accepted work is started again** with `workspace.up`, so that the workspace shows it even if
-  the application only reads its files when it starts. Until then, its URL may show an earlier
+  the application only reads its files when it starts. The project's command must
+  [replace what already runs](spillway-env.md#workspaces). Until then, its URL may show an earlier
   state. If the start is refused or fails (for example, the agent changed the `workspace.up`
   command, which then needs your approval), the task's log and the workspace say why, and the task
   still waits for publication: solve the cause, then start the workspace again.

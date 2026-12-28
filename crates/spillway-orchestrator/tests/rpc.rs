@@ -498,7 +498,7 @@ fn the_workspace_starts_again_on_the_finished_work_and_a_refusal_keeps_it() {
         let said = task["log"].as_array().unwrap().last().unwrap()["message"].to_string();
         match refusal {
             Some(code) => assert!(said.contains(code), "{said}"),
-            None => assert!(said.contains("up on the accepted work"), "{said}"),
+            None => assert!(said.contains("workspace.up ran again"), "{said}"),
         }
     }
 }
