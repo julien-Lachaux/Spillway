@@ -27,6 +27,9 @@ of the [first install](#first-install).
 On a remote environment, `install` does not create the settings file (`bootstrap.sh` does). Without
 one, it says that the roles are still to be declared.
 
+Do not mount its disks with the `discard` option in `/etc/fstab`: deleting containers and volumes then
+waits for the disk. Use the weekly trim instead: `systemctl enable --now fstrim.timer`, as root.
+
 ## First install
 
 No binary is there yet: download `spillway-env` alone, check it, and let it do the rest. On a
