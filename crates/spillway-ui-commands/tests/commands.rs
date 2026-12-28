@@ -2759,3 +2759,18 @@ fn a_workstation_without_an_orchestrator_is_not_asked_for_tasks() {
     assert_eq!(now["orchestrator"], Value::Null);
     assert!(setup.fleet.sent("task.list").is_empty());
 }
+
+#[test]
+fn a_task_that_waits_for_something_else_is_read_again() {
+    let setup = setup();
+    let review = |reason: &str| json!({"tasks": [a_task("review", json!(reason))]});
+    setup.fleet.answer("local", "task.list", review("reviewer"));
+    setup.run("tasks", json!({}));
+    // The same state: only what it waits for differs.
+    setup
+        .fleet
+        .answer("local", "task.list", review("publication"));
+    setup.run("local_now", json!({}));
+    let tasks = setup.run("tasks", json!({}));
+    assert_eq!(tasks["items"][0]["task"]["waiting_reason"], "publication");
+}

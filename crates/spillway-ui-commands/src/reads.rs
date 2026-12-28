@@ -403,7 +403,9 @@ impl<F: Fleet> App<F> {
 
         let states = |tasks: &[TrackedTask]| -> Vec<_> {
             let local = tasks.iter().filter(|t| t.orchestrator == LOCAL);
-            local.map(|t| (t.task.id.clone(), t.task.state)).collect()
+            local
+                .map(|t| (t.task.id.clone(), t.task.state, t.task.waiting_reason))
+                .collect()
         };
         // Not the warnings nor the containers: they may differ at each reading.
         let starts = |all: &[Workspace]| -> Vec<_> {
