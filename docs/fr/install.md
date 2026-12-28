@@ -27,6 +27,10 @@ la [première installation](#première-installation).
 Sur un environnement distant, `install` ne crée pas le fichier de réglages (`bootstrap.sh` s'en
 charge). Sans ce fichier, il dit que les rôles restent à déclarer.
 
+N'y montez pas les disques avec l'option `discard` dans `/etc/fstab` : la suppression des conteneurs
+et des volumes attend alors le disque. Préférez le nettoyage hebdomadaire :
+`systemctl enable --now fstrim.timer`, en root.
+
 ## Première installation
 
 Aucun binaire n'est encore là : téléchargez `spillway-env` seul, vérifiez-le, et laissez-le faire le
@@ -121,4 +125,4 @@ si un binaire ne répond pas. Il n'installe rien tant que la clé publique des r
 [les demandes et le service de mise à jour](spillway-env.md#demandes-et-service-de-mise-à-jour).
 
 Pour la CI d'un projet, voir [spillway-project](spillway-project.md#ci).
-<!-- translates: 370cd116f9d2782ecb910d05dca72a22e3ef2078 -->
+<!-- translates: 1578279d96455dad59139f041c957cc82e8d5c81 -->

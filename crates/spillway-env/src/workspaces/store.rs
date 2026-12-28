@@ -4,6 +4,7 @@
 //! not of this format was written by the Bash `spillway-env`: it is not taken over, but its
 //! slug stays reserved, it counts toward the limit and nothing it owns is touched.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -46,6 +47,9 @@ pub struct Record {
     /// Applicable to the containers of the last `up`.
     #[serde(default)]
     pub limits: Option<ApplicableLimits>,
+    /// Kept for the environment file of the project, by label, until the workspace is removed.
+    #[serde(default)]
+    pub ports: BTreeMap<String, u16>,
     /// Last lines of the last project command that failed.
     #[serde(default)]
     pub hook_output: Vec<String>,
@@ -67,6 +71,7 @@ impl Record {
             error: None,
             warnings: Vec::new(),
             limits: None,
+            ports: BTreeMap::new(),
             hook_output: Vec::new(),
             created_at: String::new(),
             created_by: String::new(),

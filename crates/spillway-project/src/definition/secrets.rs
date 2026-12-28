@@ -29,6 +29,9 @@ fn walk(value: &Value, path: &mut Vec<String>, report: &mut Report<'_>) {
     };
     let key = match path.as_slice() {
         [runs, env, key] if runs == "runs" && env == "env" => Some(key.as_str()),
+        [workspace, file, _, key] if workspace == "workspace" && file == "env_file" => {
+            Some(key.as_str())
+        }
         _ => None,
     };
     // The digest that pins an image is long and random, and public.

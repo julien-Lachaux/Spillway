@@ -2131,6 +2131,40 @@ fn what_waits_needs_attention_until_it_is_approved() {
     assert_eq!(waiting["workspaces"], json!(["demo-feat"]));
 }
 
+#[test]
+fn a_command_to_approve_is_told_once_without_saying_which() {
+    let mut setup = setup();
+    waits(&setup, "local", &[]);
+    waits(&setup, "dev-1", &[]);
+    setup.app.watch(false).unwrap();
+    let tells = |setup: &mut Setup, commands: &[Reviewed]| {
+        waits(setup, "dev-1", commands);
+        setup.restart();
+        setup.app.watch(false).unwrap().alerts
+    };
+    let other = Reviewed {
+        command: "workspace.down".into(),
+        ..to_approve("b")
+    };
+    let said = tells(&mut setup, &[to_approve("a"), other.clone()]);
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].title, "Des commandes attendent votre accord");
+    assert_eq!(said[0].body, "Environnement dev-1");
+    // One of the two is approved, then the script of the other changes.
+    assert_eq!(tells(&mut setup, std::slice::from_ref(&other)), []);
+    let changed = Reviewed {
+        command: other.command,
+        ..to_approve("c")
+    };
+    let said = tells(&mut setup, std::slice::from_ref(&changed));
+    assert_eq!(said[0].title, "Une commande attend votre accord");
+    // Turned off.
+    let mut on = setup.run("configuration", json!({}))["notifications"].clone();
+    on["commands"] = json!(false);
+    setup.run("save_configuration", json!({ "notifications": on }));
+    assert_eq!(tells(&mut setup, &[to_approve("d")]), []);
+}
+
 /// What `trust.*` answers.
 fn trusted(repositories: &[&str]) -> Value {
     json!({"repositories": repositories, "source": "operator", "shared": true, "problem": null})
