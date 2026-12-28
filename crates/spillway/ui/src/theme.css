@@ -4544,3 +4544,46 @@ p.trust-actions {
   gap: 8px;
   margin-top: 8px;
 }
+
+/* The agents of a project: which ones, and what the project adds to one. */
+.agent-dialog {
+  --dialog-w: min(860px, calc(100vw - 32px));
+}
+
+.agent-choices {
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  align-items: start;
+  margin-bottom: 14px;
+}
+
+.agent-choices legend {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.agent-choices .origin {
+  display: block;
+}
+
+.agent-texts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 16px;
+}
+
+.agent-texts > div {
+  min-width: 0;
+}
+
+.agent-texts h3 {
+  margin: 0 0 4px;
+  font-size: inherit;
+  font-weight: 500;
+}
+
+.agent-texts :is(textarea, .log) {
+  box-sizing: border-box;
+  width: 100%;
+  height: 18rem;
+  resize: vertical;
+}

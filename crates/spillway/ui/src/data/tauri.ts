@@ -1,6 +1,6 @@
 import type { DataClient } from "./client";
 import { CommandFailure } from "../failure";
-import type { KeyState, ModeChange, Passed } from "./types";
+import type { KeyState, ModeChange, Passed, PullRequest } from "./types";
 
 /** `invoke` of Tauri, or anything that runs a command of the core by its name. */
 export type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -109,6 +109,12 @@ export function tauriClient(invoke: Invoke): DataClient {
     changeAgentMode: async (repository, isolation, image) =>
       ((await call("agent_mode_change", { repository, isolation, image })) as { pull_request: ModeChange | null })
         .pull_request,
+    agentSettings: (repository) => call("agent_choices", { repository }),
+    changeAgents: async (repository, active) =>
+      ((await call("agent_choices_change", { repository, active })) as { pull_request: PullRequest | null }).pull_request,
+    agentTexts: (repository, agent) => call("agent_text", { repository, agent }),
+    changeAgentText: async (repository, agent, content) =>
+      ((await call("agent_text_change", { repository, agent, content })) as { pull_request: PullRequest | null }).pull_request,
     lowerTaskLevel: (orchestrator, task, level) =>
       call("task_lower_level", { orchestrator, task, level }),
     trustedRepositories: (environment) => call("trusted_repositories", { environment }),

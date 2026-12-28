@@ -90,7 +90,9 @@ rules are in [spec-agent-catalogue.md](../../specs/spec-agent-catalogue.md).
 - `agents.<key>.enabled` and `conventions.<key>.enabled` override the rules.
 
 To add project rules to an agent or a convention, write `.spillway/overlays/<key>.md` (or the
-path in `overlay`): UTF-8, at most 32 KiB, a regular file. It is yours: Spillway never writes it.
+path in `overlay`): UTF-8, at most 32 KiB, a regular file. It is yours: `spillway-project`
+never writes it, and the desktop application [proposes a change of it](projects.md#agents-of-a-project)
+only when you ask.
 `check` also reports unknown keys, and warns about an overlay of an inactive agent
 (`overlay_unused`) or a disabled agent that others need (`agent_dependency`).
 

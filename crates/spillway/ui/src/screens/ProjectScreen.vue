@@ -213,7 +213,7 @@ const rows = computed(() =>
     <WorkspaceTable v-else :client="client" :caption="text.caption(project.id)" :rows="rows" show-environment />
   </section>
 
-  <AgentTable :project="project" :read="agents" :reachable="clone !== null" :rules="rules ?? []" :part="part" />
+  <AgentTable :client="client" :repository="repository" :project="project" :read="agents" :reachable="clone !== null" :rules="rules ?? []" :part="part" />
 
   <section aria-labelledby="project-rules">
     <div class="section-head">

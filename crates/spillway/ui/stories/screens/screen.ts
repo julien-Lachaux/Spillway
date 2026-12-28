@@ -54,7 +54,7 @@ export function screen(name: string, hash: string, options: Options = {}): Story
       for (const gesture of then) {
         if (typeof gesture === "string" || gesture instanceof RegExp) {
           const target = await waitFor(() => {
-            const [found] = ["button", "link"].flatMap((role) => window.queryAllByRole(role, { name: gesture }));
+            const [found] = ["button", "link", "checkbox"].flatMap((role) => window.queryAllByRole(role, { name: gesture }));
             if (!found || found.getAttribute("aria-disabled") === "true") throw new Error(`no ${gesture}`);
             return found;
           }, WAIT);

@@ -2,6 +2,7 @@
 //! the list of environments, the calls to them, the link to GitHub and the deployments. The
 //! command lines themselves stay in the binary.
 
+pub mod agents;
 mod askpass;
 pub mod brief;
 pub mod checks;

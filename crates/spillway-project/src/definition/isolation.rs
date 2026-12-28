@@ -12,7 +12,7 @@ pub const ISOLATIONS: [&str; 3] = [
     Isolation::Container.name(),
 ];
 
-fn problem(code: &str, message: &str, hint: &str) -> Vec<Problem> {
+pub(super) fn problem(code: &str, message: &str, hint: &str) -> Vec<Problem> {
     vec![Problem {
         severity: Severity::Error,
         code: code.into(),

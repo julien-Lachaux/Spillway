@@ -9,6 +9,8 @@ import { fakeBriefs, type FakeDefinition } from "./fake-brief";
 import type {
   Activity,
   AgentMode,
+  AgentSettings,
+  AgentTexts,
   Assigned,
   Isolation,
   ModeChange,
@@ -112,6 +114,12 @@ export interface DataClient {
   /** The agents of the catalogue for the definition on a clone's base branch. */
   projectAgents(environment: string, project: string): Promise<ProjectAgents>;
   agentMode(repository: string): Promise<AgentMode>;
+  agentSettings(repository: string): Promise<AgentSettings>;
+  /** Opens a pull request that writes only what changes; `null`: the default branch already says so. */
+  changeAgents(repository: string, active: Record<string, boolean>): Promise<PullRequest | null>;
+  agentTexts(repository: string, agent: string): Promise<AgentTexts>;
+  /** Opens a pull request on what the project adds to the agent; without `content`, it is deleted. */
+  changeAgentText(repository: string, agent: string, content: string | null): Promise<PullRequest | null>;
   /** Opens a pull request; `null`: the default branch already says so. */
   changeAgentMode(repository: string, isolation: Isolation, image: string | null): Promise<ModeChange | null>;
   /** What is not given is kept. */
@@ -360,6 +368,8 @@ export interface FakeData {
   settings: Record<string, RepositorySettings>;
   /** By `owner/repo`: what differs from what the project's clones and agents say. */
   modes: Record<string, Partial<AgentMode>>;
+  /** By agent: what differs from the usual text. */
+  agentTexts: Record<string, Partial<AgentTexts>>;
   /** By `owner/repo`; without one, the CI has no job. */
   reviews: Record<string, Omit<RequiredReviews, "defaults" | "asked">>;
   /** The checks before a deployment that fail: the code of each, and its subject. */
@@ -381,6 +391,7 @@ const defaults = {
   ...fake,
   ...derived,
   modes: {},
+  agentTexts: {},
   githubApp: { client_id: "Iv1.example", from_variable: false },
   keychain: null,
   latestRelease: "0.2.0",
@@ -621,6 +632,37 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       pending: requested.get(repository) ?? null,
       modes: ["standard", "sandbox", "container"],
       ...all.modes[repository],
+    };
+  }
+
+  const agentRequests = new Map<string, Pick<AgentSettings, "pending" | "pending_texts">>();
+  const waitingOn = (repository: string) => {
+    if (!agentRequests.has(repository)) agentRequests.set(repository, { pending: null, pending_texts: {} });
+    return agentRequests.get(repository)!;
+  };
+  const overlays: Record<string, string> = {
+    "acme/demo-site dev-front": "- Look for a component in `src/ui/` before writing a new one.\n- Every text goes in `src/i18n/fr.json`, never in a component.\n- Dates are shown in the time zone of the visitor.",
+  };
+  let lastRequest = 50;
+  const askFor = (repository: string, title: string): PullRequest => {
+    pushTo(repository);
+    const number = ++lastRequest;
+    return { number, title, url: `https://github.com/${repository}/pull/${number}` };
+  };
+  function agentsOf(repository: string): AgentSettings {
+    if (!account) throw new CommandFailure("github_not_linked");
+    const project = all.projects.find((p) => p.clones.some((c) => c.repository.remote === `github/${repository}`));
+    const found = project && all.agents[project.id];
+    if (!found?.defined) throw new CommandFailure("definition_missing");
+    return {
+      agents: found.agents.map(({ key, active, reason }) => ({
+        key,
+        active,
+        automatic: reason.startsWith("override") ? !active : active,
+        why: reason.startsWith("override") ? "project.remote is declared" : reason,
+        customised: `${repository} ${key}` in overlays,
+      })),
+      ...structuredClone(waitingOn(repository)),
     };
   }
 
@@ -966,6 +1008,20 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         correct(onGithub(repository), page);
       }),
     agentMode: (repository) => answer(() => modeOf(repository)),
+    agentSettings: (repository) => answer(() => agentsOf(repository)),
+    changeAgents: (repository) =>
+      answer(() => (waitingOn(repository).pending = askFor(repository, "chore: choose the active agents"))),
+    agentTexts: (repository, agent) =>
+      answer(() => ({
+        provided: `---\nname: spillway-${agent}\ntools: Read, Grep, Glob\n---\n\nFollow \`.spillway/agent-instructions.md\`, then this definition.\n\n## Limits\n\n- Stay within the brief. Report what else you noticed instead of changing it.\n`,
+        provided_path: `.claude/agents/spillway-${agent}.md`,
+        project: overlays[`${repository} ${agent}`] ?? null,
+        project_path: `.spillway/overlays/${agent}.md`,
+        elsewhere: false,
+        ...all.agentTexts[agent],
+      })),
+    changeAgentText: (repository, agent) =>
+      answer(() => (waitingOn(repository).pending_texts[agent] = askFor(repository, `chore: instructions of ${agent}`))),
     changeAgentMode: (repository, isolation, image) =>
       answer(() => {
         const current = modeOf(repository);
