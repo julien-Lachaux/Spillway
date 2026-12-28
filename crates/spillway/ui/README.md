@@ -187,13 +187,13 @@ to anywhere but the view. They run without network, after `npm ci` and the build
 
 ```bash
 work=/repo/crates/spillway/ui
-e2e=mcr.microsoft.com/playwright@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+e2e=mcr.microsoft.com/playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
 podman run --rm --network=none --userns=keep-id --cap-drop=all --security-opt=no-new-privileges \
   -v "$PWD:$work" -v "$PWD/../../../docs:/repo/docs:ro" -w "$work" -e HOME=/tmp -e E2E_SHOTS=e2e-shots "$e2e" npm run e2e
 ```
 
 `E2E_SHOTS` is optional: a folder for a screenshot of every screen. The image's tag
-(`v1.66.0-noble`) must match the version of `@playwright/test`: change both together, here and in
+(`v1.66.1-noble`) must match the version of `@playwright/test`: change both together, here and in
 the CI. Neither browser is the webview of the application, and the Tauri commands are not reached.
 
 `e2e-storybook/` opens every story of `storybook-static/` in Chromium: it refuses an accessibility

@@ -9,7 +9,7 @@ rust-version = "1.89"
 
 [dependencies]
 # Random part of the identifiers: two machines must never draw the same one.
-getrandom = "0.3"
+getrandom = "0.4"
 # UTC timestamps and durations.
 jiff = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
