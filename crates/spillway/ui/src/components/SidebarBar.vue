@@ -24,7 +24,8 @@ defineExpose({ focus: () => pin.value?.focus() });
 </script>
 
 <template>
-  <div class="sidebar-bar" role="group" :aria-label="text.sidebarBar">
+  <!-- It carries the bar of the window over the menu: its empty room drags the window too. -->
+  <div class="sidebar-bar" role="group" :aria-label="text.sidebarBar" data-tauri-drag-region="deep">
     <BaseButton
       ref="pin"
       look="picture"

@@ -538,25 +538,6 @@ tbody th .wrap {
   height: 100vh;
 }
 
-/* The bar of the brand, above everything: the logotype and nothing beside it. */
-.titlebar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  box-sizing: border-box;
-  height: var(--titlebar-h);
-  padding: 0 12px;
-  border-bottom: 1px solid var(--color-divider);
-  background: var(--color-chrome);
-}
-
-/* The file has its own margin above and below the letters. */
-.titlebar img {
-  display: block;
-  width: auto;
-  height: 38px;
-}
-
 .shell {
   position: relative;
   display: flex;
@@ -1035,9 +1016,68 @@ kbd {
   align-items: center;
   gap: 10px;
   box-sizing: border-box;
-  height: 40px;
-  padding: 0 16px;
+  height: var(--titlebar-h);
+  padding: 0 6px 0 12px;
   border-bottom: 1px solid var(--color-divider);
+  background: var(--color-chrome);
+  user-select: none;
+}
+
+/* The logotype, which has its own margin above and below the letters. */
+.logotype {
+  flex: none;
+  width: auto;
+  height: 38px;
+}
+
+/* Over a veil (35), under the buttons of the window: the only part of the bar that still answers. */
+.window-grip {
+  display: none;
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  height: var(--titlebar-h);
+  pointer-events: auto;
+  user-select: none;
+}
+
+body:has(.overlay, .guided) .window-grip {
+  display: block;
+}
+
+/* Nothing of the application answers during the guided steps: it is not offered. */
+body:has(.guided) :is(.topbar > :not(.logotype, .window-controls), .sidebar-bar > *) {
+  visibility: hidden;
+}
+
+/* The first launch has no bar of the application: this one only moves and closes the window. */
+.window-bar {
+  order: -1;
+  justify-content: flex-end;
+}
+
+/* Set apart from the actions of the application. Over a dialog and the guided steps (35), which
+   leave the window to be reduced or closed: their veil takes the pointer of everything else. */
+.window-controls {
+  position: relative;
+  z-index: 45;
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--color-divider);
+  pointer-events: auto;
+}
+
+.window-controls button {
+  width: 32px;
+  height: 30px;
+}
+
+.window-controls .window-close {
+  --glow: var(--color-danger);
+  --glow-core: var(--color-danger);
 }
 
 .topbar > button {
@@ -1062,6 +1102,13 @@ kbd {
 }
 
 @media (max-width: 40rem) {
+  /* Zoomed this far, the bar takes the lines it needs rather than scroll the page sideways. */
+  .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: var(--titlebar-h);
+  }
+
   .refresh > .detail {
     display: none;
   }
@@ -1866,7 +1913,8 @@ td .badge.work {
   transform: translate(-50%, -50%);
   width: min(32rem, calc(100vw - 2rem));
   box-sizing: border-box;
-  max-height: calc(100vh - 2rem);
+  /* Centred, it never reaches the bar of the window. */
+  max-height: calc(100vh - 2 * var(--titlebar-h));
   overflow-y: auto;
   padding: 14px 18px;
   background: var(--color-surface);
@@ -3199,7 +3247,7 @@ progress::-webkit-progress-value {
 /* Guided steps: something done by hand elsewhere, over the whole window. */
 .guided {
   position: fixed;
-  inset: 0;
+  inset: var(--titlebar-h) 0 0;
   /* Over the help, under a dialog. */
   z-index: 32;
   display: flex;
@@ -4185,9 +4233,9 @@ main > .actions {
   box-shadow: -14px 0 40px color-mix(in srgb, var(--color-chrome) 60%, transparent);
 }
 
-/* The first launch has neither bar. */
+/* The first launch has only the bar that moves and closes the window. */
 .wizard ~ .help-panel {
-  top: 0;
+  top: var(--titlebar-h);
   bottom: 0;
 }
 
@@ -4216,7 +4264,9 @@ main > .actions {
 }
 
 @media (min-width: 1001px) {
-  :is(.shell, .wizard):has(~ .help-panel) {
+  /* The bar of the window keeps its width: its buttons do not move. */
+  .shell:has(~ .help-panel) .column > main,
+  .wizard:has(~ .help-panel) {
     margin-right: 420px;
   }
 }

@@ -1,6 +1,6 @@
 {
   "identifier": "main",
-  "description": "The commands of the interface, for the one window, and nothing else.",
+  "description": "The commands of the interface and what its own title bar asks of the window, for the one window, and nothing else.",
   "windows": [
     "main"
   ],
@@ -109,6 +109,12 @@
     "allow-group-save",
     "allow-group-sync",
     "allow-desktop",
-    "allow-notification-test"
+    "allow-notification-test",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-is-maximized",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize"
   ]
 }

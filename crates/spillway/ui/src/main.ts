@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createApp } from "vue";
 
 import App from "./App.vue";
@@ -15,4 +16,4 @@ import "./tokens.css";
 import "./theme.css";
 
 // In the application, the Rust core; in a browser, the fake data.
-createApp(App, { client: isTauri() ? tauriClient(invoke) : fakeClient() }).mount("#app");
+createApp(App, isTauri() ? { client: tauriClient(invoke), frame: getCurrentWindow() } : { client: fakeClient() }).mount("#app");

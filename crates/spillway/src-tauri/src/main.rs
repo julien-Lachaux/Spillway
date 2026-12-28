@@ -219,6 +219,8 @@ fn main() -> ExitCode {
                 .title("Spillway")
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(800.0, 600.0)
+                // The view draws the bar of the window and its three buttons.
+                .decorations(false)
                 .on_navigation(own_page)
                 .on_new_window(|_, _| NewWindowResponse::Deny)
                 .build()?;

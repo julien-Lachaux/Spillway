@@ -40,8 +40,8 @@ test("the help panel opens beside the screen, which stays usable, and gives the 
   const [side, main] = [(await panel(page).boundingBox())!, (await page.getByRole("main").boundingBox())!];
   expect(side.width).toBe(420);
   expect(main.x + main.width).toBeLessThanOrEqual(side.x + 1);
-  // Under the bar of the logotype, which it leaves in view.
-  const bar = (await page.getByRole("region", { name: "Spillway", exact: true }).boundingBox())!;
+  // Under the bar of the window, which it leaves whole.
+  const bar = (await page.locator("header.topbar").boundingBox())!;
   expect(side.y).toBeCloseTo(bar.y + bar.height, 0);
   expect(await axeViolations(page)).toEqual([]);
   if (shots) await page.screenshot({ path: `${shots}/${info.project.name}/help-panel.png` });
@@ -129,7 +129,9 @@ for (const width of [1280, 620]) {
     await expect(side.getByRole("heading", { name: "Lier votre compte" })).toBeFocused();
     const box = (await side.boundingBox())!;
     expect(box.x + box.width).toBeCloseTo(width, 0);
-    expect(box.height).toBeCloseTo(800, 0);
+    // Under the bar of the window, which stays to move and close it.
+    expect(box.y + box.height).toBeCloseTo(800, 0);
+    expect(box.y).toBeGreaterThan(0);
     const steps = page.locator(".guided-scroll");
     expect(await steps.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
     // Beside the step with the room for both.

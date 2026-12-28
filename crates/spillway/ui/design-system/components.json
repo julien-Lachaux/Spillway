@@ -364,7 +364,7 @@
   },
   "SidebarBar": {
     "kind": "complex",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "status": "stable",
     "parts": [
       "Button"
@@ -389,6 +389,36 @@
         "A named group; each button says its shortcut.",
         "Back and forward stay in place, unavailable and focusable, when there is nothing that way.",
         "The refresh picture turns at least once; nothing moves when reduced motion is asked."
+      ]
+    }
+  },
+  "WindowControls": {
+    "kind": "complex",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [
+      "Button"
+    ],
+    "files": [
+      "src/components/WindowControls.vue"
+    ],
+    "selectors": [
+      ".window-controls"
+    ],
+    "summary": {
+      "fr": "Les trois boutons de la fenêtre, que l’application dessine elle-même.",
+      "en": "The three buttons of the window, which the application draws itself."
+    },
+    "rules": {
+      "fr": [
+        "Toujours au bout de la barre du haut, à part des actions de l’application.",
+        "« Fermer » s’allume en rouge. « Agrandir » devient « Restaurer » sur une fenêtre agrandie.",
+        "Ils restent utilisables sous un dialogue et les étapes guidées."
+      ],
+      "en": [
+        "Always at the end of the top bar, set apart from the actions of the application.",
+        "Close lights up in red. Maximize becomes Restore on a maximized window.",
+        "They stay usable under a dialog and the guided steps."
       ]
     }
   },
@@ -470,7 +500,7 @@
   },
   "Steps": {
     "kind": "complex",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "status": "stable",
     "parts": [
       "Button",
@@ -550,7 +580,7 @@
   },
   "Dialog": {
     "kind": "complex",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "status": "stable",
     "parts": [
       "Button",
@@ -621,7 +651,7 @@
   },
   "HelpPanel": {
     "kind": "complex",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "status": "stable",
     "parts": [
       "Button"
