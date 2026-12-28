@@ -156,15 +156,19 @@ describe("the form of a new project", () => {
       expect(document.activeElement).toBe(await page.findByRole("heading", { name: "Créer la clé SSH de ce poste" }));
       expect(await axeViolations()).toEqual([]);
 
+      // Enter does the same in a browser (e2e/main-button.spec.ts): jsdom only looks inside the form.
+      const send = () => press(user, "Créer la clé");
       const first = page.getByLabelText<HTMLInputElement>("Phrase secrète");
-      await user.type(first, "short{Enter}");
+      await user.type(first, "short");
+      await send();
       const why = await page.findByText("Il faut 12 caractères au moins.");
       expect(first.getAttribute("aria-describedby")?.split(" ")).toContain(why.id);
       expect(document.activeElement).toBe(first);
       await user.clear(first);
       await user.type(first, SECRET);
       const second = page.getByLabelText<HTMLInputElement>("Répétez la phrase secrète");
-      await user.type(second, "another{Enter}");
+      await user.type(second, "another");
+      await send();
       expect(await page.findByText("Les deux phrases sont différentes.")).toBeTruthy();
       expect(document.activeElement).toBe(second);
       expect(create).not.toHaveBeenCalled();
@@ -173,7 +177,8 @@ describe("the form of a new project", () => {
       await user.click(show);
       expect([first.type, second.type, show.getAttribute("aria-pressed")]).toEqual(["text", "text", "true"]);
       await user.clear(second);
-      await user.type(second, `${SECRET}{Enter}`);
+      await user.type(second, `${SECRET}`);
+      await send();
 
       expect(document.activeElement).toBe(await page.findByRole("heading", { name: "Ajoutez la clé à votre compte GitHub" }));
       expect(create.mock.calls).toEqual([[SECRET]]);

@@ -104,7 +104,7 @@ describe("the form of a group", () => {
     expect(context.value).toBe("");
     const submit = form.getByRole("button", { name: "Enregistrer" });
     expect(submit.getAttribute("aria-disabled")).toBe("true");
-    submit.closest("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    document.querySelector(".dialog form")!.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(await form.findByText(/Choisissez d'abord une version/)).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
     await user.click(form.getByRole("radio", { name: /site-context/ }));

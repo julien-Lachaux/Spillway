@@ -565,7 +565,7 @@
   },
   "Steps": {
     "kind": "complex",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "status": "stable",
     "parts": [
       "Button",
@@ -588,7 +588,8 @@
       ".guided-copy",
       ".guided-todo",
       ".guided-status",
-      ".guided-foot"
+      ".guided-frame",
+      ".step-bar"
     ],
     "summary": {
       "fr": "L’avancement d’une opération en plusieurs temps.",
@@ -598,6 +599,7 @@
       "fr": [
         "Une liste ordonnée ; l’étape en cours porte `aria-current=\"step\"`.",
         "L’état de chaque étape est aussi écrit : le rond et sa couleur ne suffisent pas.",
+        "Le bouton principal d’une étape guidée est toujours en bas à droite, dans la barre ; l’étape précédente est à gauche.",
         "Une étape en échec dit pourquoi, et propose son action.",
         "Un secret créé pendant une étape n’est jamais affiché.",
         "L’aide de l’étape s’ouvre à côté d’elle ; Échap ferme l’aide avant les étapes."
@@ -605,6 +607,7 @@
       "en": [
         "An ordered list; the current step has `aria-current=\"step\"`.",
         "The state of each step is also written: the disc and its colour are not enough.",
+        "The main button of a guided step is always at the bottom right, in the bar; the step before is at the left.",
         "A step that failed says why, and offers its action.",
         "A secret created during a step is never shown.",
         "The help of the step opens beside it; Escape closes the help before the steps."
@@ -645,7 +648,7 @@
   },
   "Dialog": {
     "kind": "complex",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "status": "stable",
     "parts": [
       "Button",
@@ -669,13 +672,13 @@
     "rules": {
       "fr": [
         "Le titre est une question ou un verbe, et le bouton d’action reprend ce verbe.",
-        "L’action est à droite, « Annuler » juste avant.",
+        "L’action est en bas à droite, « Annuler » juste avant, « Retour » à gauche ; ce pied reste visible quand le contenu défile.",
         "Avant une action sans retour, dire ce qui sera perdu.",
         "Le focus y reste enfermé, revient à son origine à la fermeture, et Échap ferme sans rien faire."
       ],
       "en": [
         "The title is a question or a verb, and the action button uses the same verb.",
-        "The action is on the right, « Annuler » just before.",
+        "The action is at the bottom right, « Annuler » just before, « Retour » at the left; this footer stays in sight when the content scrolls.",
         "Before an action without return, say what will be lost.",
         "The focus stays in it, goes back to where it was on closing, and Escape closes without doing anything."
       ]

@@ -7,7 +7,7 @@ export const MIN_PASSPHRASE = 12;
 <script setup lang="ts">
 // The SSH key Git shows to GitHub: created, opened or completed here, then added to GitHub by
 // hand. A passphrase is given once to the core, and leaves this form whatever the answer.
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef } from "vue";
 
 import type { DataClient } from "../data/client";
 import { CommandFailure, explain, type Explained } from "../failure";
@@ -16,6 +16,7 @@ import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
 import CheckBox from "./CheckBox.vue";
 import CopyButton from "./CopyButton.vue";
+import DialogAction from "./DialogAction.vue";
 import FailureNote from "./FailureNote.vue";
 import FormField from "./FormField.vue";
 import GuidedPicture from "./GuidedPicture.vue";
@@ -124,10 +125,12 @@ async function openGithub(): Promise<void> {
 }
 
 const parts = (line: string) => line.split("**").map((words, index) => ({ words, strong: index % 2 === 1 }));
+
+const id = useId();
 </script>
 
 <template>
-  <form v-if="publicKey === null" class="form" novalidate @submit.prevent="submit">
+  <form v-if="publicKey === null" :id="`${id}-form`" class="form" novalidate @submit.prevent="submit">
     <h2 v-if="!titled" ref="heading" tabindex="-1">{{ say.title[task] }}</h2>
     <p v-if="task === 'create'" class="detail">{{ say.createLead }}</p>
     <p v-else class="detail">
@@ -184,10 +187,11 @@ const parts = (line: string) => line.split("**").map((words, index) => ({ words,
     </template>
     <p v-if="failure"><FailureNote :failure="failure" /></p>
     <p role="status" class="detail">{{ busy ? say.working : "" }}</p>
-    <p class="actions">
-      <BaseButton :unavailable="busy" @click="busy || emit('back')">{{ say.back }}</BaseButton>
-      <BaseButton type="submit" look="primary" :unavailable="busy">{{ say.submit[task] }}</BaseButton>
-    </p>
+    <DialogAction>
+      <!-- In a dialog of its own, "Annuler" already goes back. -->
+      <template v-if="!titled" #back><BaseButton :unavailable="busy" @click="busy || emit('back')">{{ say.back }}</BaseButton></template>
+      <BaseButton type="submit" :form="`${id}-form`" look="primary" :unavailable="busy">{{ say.submit[task] }}</BaseButton>
+    </DialogAction>
   </form>
 
   <div v-else class="form">
@@ -214,14 +218,14 @@ const parts = (line: string) => line.split("**").map((words, index) => ({ words,
     </div>
     <p v-if="failure"><FailureNote :failure="failure" /></p>
     <p role="status" class="detail">{{ status }}</p>
-    <p class="actions">
-      <BaseButton @click="emit('back')">{{ say.back }}</BaseButton>
+    <DialogAction>
+      <template #back><BaseButton @click="emit('back')">{{ say.back }}</BaseButton></template>
       <!-- The main button is the same one before and after: it keeps the focus. -->
       <BaseButton v-if="opened" @click="openGithub">{{ say.openAgain }}<span aria-hidden="true"> ↗</span></BaseButton>
       <BaseButton key="main" look="primary" @click="opened ? emit('done') : openGithub()">
         <template v-if="opened">{{ say.verify }}</template>
         <template v-else>{{ say.copyAndOpen }}<span aria-hidden="true"> ↗</span></template>
       </BaseButton>
-    </p>
+    </DialogAction>
   </div>
 </template>

@@ -118,12 +118,9 @@ const counted = ({ commits, files, added, removed }: PublicationRecap) =>
   overflow-wrap: anywhere;
 }
 
-.form p {
+/* Its footer has its own. */
+.form p:not(.dialog-actions) {
   margin: 6px 0 0;
-}
-
-.form .dialog-actions {
-  margin-top: 12px;
 }
 
 .loading:empty {

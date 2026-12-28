@@ -65,7 +65,7 @@ describe("the passphrase of the workstation key, at a push", () => {
     mount(client, "#/projects/demo-lib");
     const dialog = await chooseSandbox(user);
     await user.click(await ask());
-    await user.click(await page.findByRole("button", { name: "Retour" }));
+    await user.click(await within(await page.findByRole("dialog", { name: /clé SSH/ })).findByRole("button", { name: "Annuler" }));
     await expect.poll(() => document.activeElement?.textContent).toBe("Saisir la phrase secrète");
     expect(within(dialog).getByRole<HTMLInputElement>("radio", { name: /Sandbox/ }).checked).toBe(true);
     expect(sent).toHaveBeenCalledOnce();

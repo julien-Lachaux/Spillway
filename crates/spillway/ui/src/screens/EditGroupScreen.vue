@@ -5,6 +5,7 @@ import { computed, reactive, ref, useId } from "vue";
 import { usePerform } from "../actions";
 import BaseButton from "../components/BaseButton.vue";
 import ChoiceCard from "../components/ChoiceCard.vue";
+import DialogAction from "../components/DialogAction.vue";
 import FormField from "../components/FormField.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
 import TextInput from "../components/TextInput.vue";
@@ -95,7 +96,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <form class="form" @submit.prevent="submit">
+  <form :id="`${id}-form`" class="form" @submit.prevent="submit">
     <p class="detail">{{ groupText.lead }}</p>
     <p v-if="made !== null" class="detail">{{ groupText.nameFixed(made) }}</p>
     <template v-else>
@@ -160,7 +161,7 @@ async function submit(): Promise<void> {
       />
     </FormField>
 
-    <p><BaseButton type="submit" look="primary" :unavailable="busy || taken || wrongContext || undecided">{{ made === null ? groupText.submitNew : groupText.submit }}</BaseButton></p>
+    <DialogAction><BaseButton type="submit" :form="`${id}-form`" look="primary" :unavailable="busy || taken || wrongContext || undecided">{{ made === null ? groupText.submitNew : groupText.submit }}</BaseButton></DialogAction>
     <p role="status" class="detail">{{ busy ? groupText.saving : "" }}</p>
     <div v-if="failure" role="alert" class="reason">
       <p>{{ failure.text }} <TechnicalDetail v-if="failure.detail" :words="failure.detail" /></p>

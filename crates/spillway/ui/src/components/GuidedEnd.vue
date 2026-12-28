@@ -5,6 +5,7 @@ import { onMounted, useTemplateRef } from "vue";
 import { guidedText } from "../strings";
 import BaseButton from "./BaseButton.vue";
 import BaseCard from "./BaseCard.vue";
+import DialogAction from "./DialogAction.vue";
 
 defineProps<{ title: string; /** Instead of « everything was checked ». */ say?: string; checked: { label: string; text: string }[] }>();
 const emit = defineEmits<{ finish: [] }>();
@@ -26,6 +27,6 @@ onMounted(() => heading.value?.focus());
         </div>
       </li>
     </BaseCard>
-    <p class="actions"><BaseButton large look="primary" @click="emit('finish')">{{ guidedText.finish }}</BaseButton></p>
+    <DialogAction><BaseButton large look="primary" @click="emit('finish')">{{ guidedText.finish }}</BaseButton></DialogAction>
   </div>
 </template>
