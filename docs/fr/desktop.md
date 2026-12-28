@@ -123,6 +123,9 @@ l'essayer. L'application lit pour cela les environnements toutes les 2 minutes, 
 - Fermer la fenêtre laisse l'application en arrière-plan tant que l'icône est affichée. Sans l'icône, fermer
   quitte. **GNOME n'affiche pas d'icône sans une extension** (comme AppIndicator) ; sous Linux, l'icône demande
   aussi `libayatana-appindicator3`.
+- Quitter pendant qu'un agent travaille sur ce poste pose d'abord la question : le laisser finir (l'application
+  reste ouverte), ou l'arrêter et quitter. De même depuis le menu de l'icône. S'il ne peut pas être arrêté, la
+  fenêtre dit pourquoi et vous laisse quand même quitter. Rien n'est demandé quand la session de l'ordinateur se ferme.
 - Relancer l'application ramène la fenêtre de celle qui tourne.
 - Sous Windows, l'application écrit son nom d'affichage dans le registre du compte courant, sans quoi le
   système ignore ses alertes. Il n'y a pas de désinstalleur : après avoir supprimé l'application, retirez la clé
@@ -360,4 +363,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 0ce050a307b3ece8c896c8707ddf645a2439f7c4 -->
+<!-- translates: 80ff955c8ca3bd3057badb506b1ee224c199279f -->

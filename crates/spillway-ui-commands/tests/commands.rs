@@ -2756,6 +2756,72 @@ fn the_orchestrator_of_the_workstation_runs_as_long_as_the_application() {
     assert_eq!(own(&setup), false);
 }
 
+/// A task of the workstation's orchestrator, whose agent works in `slug` on `environment`.
+fn at_work(environment: &str, slug: &str, state: &str) -> Value {
+    let mut task = a_task(state, Value::Null);
+    task["id"] = json!(slug);
+    task["title"] = json!(format!("Title of {slug}"));
+    task["environment"] = json!(environment);
+    task["workspace"] = json!(slug);
+    task["review"] = Value::Null;
+    task
+}
+
+#[test]
+fn quitting_names_the_agents_that_would_go_on_alone_and_stops_them() {
+    let setup = setup();
+    workstation(&setup, "stopped", json!(["sensei", "dev", "orchestrator"]));
+    let mut reviewed = at_work("local", "reviewed", "review");
+    reviewed["review"] =
+        json!({"reviewer": "m", "state": "running", "remarks": [], "workspace": "reviewed"});
+    let tasks = json!({"tasks": [
+        at_work("local", "author", "running"),
+        reviewed,
+        // Its environment looks after it, and this one has no agent.
+        at_work("dev-1", "elsewhere", "running"),
+        at_work("local", "waits", "waiting"),
+    ]});
+    setup.fleet.answer("local", "task.list", tasks);
+    let session = |state: &str| {
+        let session = json!({"slug": "author", "state": state});
+        setup.fleet.answer("local", "agent.show", session);
+    };
+    // The state of a task may be older than the end of its session.
+    session("exited");
+    assert!(setup.app.left_alone().is_empty());
+    session("running");
+    assert_eq!(
+        setup.app.left_alone(),
+        ["Title of author", "Title of reviewed"]
+    );
+
+    setup.fleet.answer("local", "agent.stop", json!({}));
+    setup.app.stop_agents().unwrap();
+    let stopped = ["author", "reviewed"].map(|slug| ("local".to_string(), json!({ "slug": slug })));
+    assert_eq!(setup.fleet.sent("agent.stop"), stopped);
+
+    let refused = ErrorCode::RuntimeError;
+    setup
+        .fleet
+        .world()
+        .refused
+        .insert("agent.stop".into(), refused);
+    assert_eq!(setup.app.stop_agents().unwrap_err().code, refused.as_str());
+
+    // One that runs in a terminal goes on without the application, and looks after them.
+    workstation(&setup, "running", json!(["sensei", "dev", "orchestrator"]));
+    assert!(setup.app.left_alone().is_empty());
+}
+
+#[test]
+fn what_cannot_be_read_holds_the_stop_of_the_agents_but_not_quitting() {
+    let setup = setup();
+    workstation(&setup, "stopped", json!(["sensei", "dev", "orchestrator"]));
+    setup.fleet.world().no_orchestrator.insert("local".into());
+    assert!(setup.app.left_alone().is_empty());
+    assert!(setup.app.stop_agents().is_err());
+}
+
 /// The command line has it so too: the operator who starts it in a terminal sees it here.
 #[test]
 fn the_orchestrator_of_the_workstation_needs_no_role() {

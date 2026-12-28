@@ -18,6 +18,10 @@ export const Elsewhere = screen("Orchestrateur démarré hors de Spillway", "#/o
 export const Stopping = screen("Arrêter l'orchestrateur du poste", "#/orchestrator", {
   then: ["Arrêter l'orchestrateur de ce poste"],
 });
+export const Quitting = screen("Quitter pendant qu'un agent travaille", "#/orchestrator", {
+  working: ["Handle empty cart totals"],
+  then: ["Fermer la fenêtre"],
+});
 export const Projects = screen("Projets", "#/orchestrator/projects");
 export const Processes = screen("Processus", "#/orchestrator/processes");
 export const Running = screen("Tâche en cours", "#/tasks/local%2Ft-1");

@@ -1269,6 +1269,22 @@ export const ownOrchestratorText = {
   atWork: "Tâches en cours",
 };
 
+/** Quitting while agents work on this workstation. */
+export const quitText = {
+  title: (tasks: number) => (tasks > 1 ? "Des agents travaillent encore sur ce poste" : "Un agent travaille encore sur ce poste"),
+  detail: (tasks: number) =>
+    tasks > 1
+      ? "Si vous quittez Spillway maintenant, personne ne les surveille plus. Laissez-les finir, ou arrêtez-les avant de quitter."
+      : "Si vous quittez Spillway maintenant, personne ne le surveille plus. Laissez-le finir, ou arrêtez-le avant de quitter.",
+  heading: (tasks: number) => (tasks > 1 ? "Tâches en cours" : "Tâche en cours"),
+  finish: "Laisser finir",
+  finishDetail: "« Laisser finir » garde Spillway ouvert : quittez-le une fois le travail fini.",
+  stop: "Arrêter et quitter",
+  stopDetail: "Une tâche arrêtée reprend au prochain démarrage de l'orchestrateur, avec une nouvelle tentative.",
+  stopping: "Arrêt en cours…",
+  anyway: "Quitter quand même",
+};
+
 /** What a project needs before one of its tasks can start. */
 export const readyText = {
   title: "Avant de lancer une tâche",

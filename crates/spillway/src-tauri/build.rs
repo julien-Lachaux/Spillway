@@ -108,6 +108,7 @@ const COMMANDS: &[&str] = &[
     "orchestrator_stop",
     "desktop",
     "notification_test",
+    "quit",
 ];
 
 fn main() {

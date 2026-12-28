@@ -44,8 +44,9 @@ fn the_shell_declares_the_commands_of_the_core_and_no_other() {
     assert!(file("src/main.rs").contains(&own), "{own}");
 }
 
-/// The window has no frame of the system: what the view's own bar asks of it, its zoom, and no more.
-const WINDOW_PERMISSIONS: [&str; 7] = [
+/// The window has no frame of the system: what the view's own bar asks of it, its zoom, that it
+/// is asked to quit, and no more.
+const WINDOW_PERMISSIONS: [&str; 9] = [
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
@@ -53,6 +54,8 @@ const WINDOW_PERMISSIONS: [&str; 7] = [
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
     "core:webview:allow-set-webview-zoom",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
 ];
 
 #[test]
