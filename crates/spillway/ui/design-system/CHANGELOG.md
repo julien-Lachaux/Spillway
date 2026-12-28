@@ -7,11 +7,9 @@ Each component has its own version too (`components.json`), and a line here for 
 
 ## 1.12.2
 
-Trial of 2026-12-29 only. No token changes.
+No token changes.
 
 - Button 1.2.1: what an action says once done may depend on its result.
-- Field 1.1.1: places for the lists and the texts of the agents of a project.
-- Steps 1.0.7: an action in a step of a vertical list.
 
 ## 1.12.1
 

@@ -76,7 +76,6 @@ jamais : relisez-la et fusionnez-la sur GitHub.
 
 **Arrêter la tâche** met fin à la session de l'agent et garde l'atelier. **Relancer la tâche** fait une
 nouvelle tentative.
-<<<<<<< HEAD
 
 ## Fournisseurs de modèles
 
@@ -110,7 +109,4 @@ points de départ ne sont que dans la fenêtre : les programmes de Spillway ne n
   enregistre la clé, puis vérifie le résultat. Elle ne demande jamais la clé.
 
 Le test tourne hors de la sandbox : il ne prouve pas que l'outil y marche.
-<!-- translates: db56f4a6e40341eb680c775e1b286c4b6d137551 -->
-=======
-<!-- translates: 4b280cb964fe88cff13741ed352b36ea1e2dc0fe -->
->>>>>>> origin/claude/project-thread-ef14up
+<!-- translates: ae36ca66026e5cb8dc55bdeacba114cc056df441 -->
