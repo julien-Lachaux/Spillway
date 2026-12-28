@@ -15,7 +15,9 @@ Une tâche confie un travail à un agent, sur une branche et un atelier dédiés
 - un projet dont les agents peuvent y tourner : un projet neuf est en mode Standard, et sa première tâche vous
   attend tant que vous n'avez pas [déclaré son dépôt fiable ou changé le mode](repository.md#changer-le-mode-des-agents) ;
 - la [matrice des modèles](../model-routing.md), qui dit quels modèles chaque niveau peut utiliser ;
-- un runner, seulement si le projet déclare des tests : sans lui, ses tâches attendent avant la relecture.
+- de quoi lancer les tests, seulement si le projet en déclare : un runner ou, sur ce poste sans runner,
+  [un conteneur](../spillway-env.md#les-tests-sans-runner), avec une image que le projet déclare. Sans l'un ni
+  l'autre, ses tâches attendent avant la relecture.
 
 Une tâche du niveau le plus haut ne tourne jamais en mode Standard sur une machine partagée, ce qu'est ce
 poste, même pour un dépôt fiable : utilisez le mode Sandbox ou Conteneur.
@@ -72,4 +74,4 @@ jamais : relisez-la et fusionnez-la sur GitHub.
 
 **Arrêter la tâche** met fin à la session de l'agent et garde l'atelier. **Relancer la tâche** fait une
 nouvelle tentative.
-<!-- translates: b5a6277510b72a850d7568e8bee98926bdc08617 -->
+<!-- translates: 8ddf0b3e7c27d5dd9da2798cc219a91b0f3c9cf0 -->

@@ -173,7 +173,7 @@ Every 5 seconds, oldest task first:
   (`interrupted`). Past the time limit it is stopped.
 - **A session that says `done`** is followed by the project's tests (`workspace.tests-start`,
   `tests-show`), if its base branch declares any. They must pass: a red run is a failure, and the
-  `fixer` gets the end of the output. A runner that cannot be reached, a missing command or
+  `fixer` gets the end of the output. A runner that cannot be reached, a missing command, image or
   approval, or uncommitted files make the task wait (`runner`, `operator`); it is never passed on.
 - **An ended attempt** is journalled (`finish`). Passed work goes to `review`; anything else makes
   a new attempt, until `max_attempts` since the last `task.retry`. After a

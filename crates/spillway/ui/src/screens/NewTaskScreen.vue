@@ -22,7 +22,7 @@ import type { Configuration, Orchestrator } from "../data/types";
 import { useLoad } from "../load";
 import { topByDefault, topOf, useMatrix } from "../matrix";
 import { cardId, projectNamed, repositoryOf, type Project } from "../model";
-import { lacksRunner, levelReached, refusesTop } from "../readiness";
+import { lacksRunner, levelReached, refusesTop, testsHere } from "../readiness";
 import { href } from "../route";
 import { formText, levelName, levelText, projectFormText, readyText, taskType, text, trustText } from "../strings";
 import { placesOf } from "../trust";
@@ -328,7 +328,7 @@ function leave(): void {
       </div>
     </div>
 
-    <p v-if="lacksRunner(places)" class="detail">{{ readyText.runner.about }}</p>
+    <p v-if="lacksRunner(places)" class="detail">{{ testsHere(places) ? readyText.runner.here : readyText.runner.about }}</p>
 
     <div class="two">
       <div class="field">

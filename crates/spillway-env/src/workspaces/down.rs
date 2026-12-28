@@ -86,7 +86,7 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
                 git.prune_worktrees(&project.repo).await?;
             }
             agent::forget(context, slug)?;
-            tests_run::forget(context, slug)?;
+            tests_run::forget(context, slug).await?;
             context.store.delete(slug)?;
             Ok(Output::Down(Removal {
                 slug: slug.into(),

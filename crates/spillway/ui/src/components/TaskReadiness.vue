@@ -6,7 +6,7 @@ import type { DataClient } from "../data/client";
 import type { Configuration, Orchestrator } from "../data/types";
 import { useLoad } from "../load";
 import type { Project } from "../model";
-import { isMissing, readinessOf, type ReadyStep } from "../readiness";
+import { isMissing, readinessOf, testsHere, type ReadyStep } from "../readiness";
 import { repositoriesOf } from "../repository";
 import { href } from "../route";
 import { ownOrchestratorText, readyText as words, trustText } from "../strings";
@@ -50,6 +50,7 @@ function about(step: ReadyStep, state: string): string {
   if (step === "assigned") return stopped ? words.assigned.stopped : words.assigned.about;
   if (step === "matrix") return on === "local" ? words.matrix.about : words.matrix.remote;
   if (step === "provider") return state === "unknown" ? words.provider.unknown : words.provider.about;
+  if (step === "runner" && testsHere(placesOf(props.project))) return words.runner.here;
   return words[step].about;
 }
 
