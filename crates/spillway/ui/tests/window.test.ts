@@ -25,6 +25,7 @@ const spy = (maximized = false) => ({
   toggleMaximize: vi.fn(async () => {}),
   close: vi.fn(async () => {}),
   isMaximized: vi.fn(async () => maximized),
+  setZoom: vi.fn(async () => {}),
 });
 
 describe("the buttons of the window", () => {
