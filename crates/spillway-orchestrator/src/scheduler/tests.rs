@@ -729,11 +729,25 @@ fn a_review_waits_too_when_the_project_becomes_untrusted() {
 
 #[test]
 fn a_top_level_by_default_does_not_run_unattended_beside_the_orchestrator() {
+    let dev = || vec!["dev"];
+    let both = || vec!["dev", "orchestrator"];
+    let waits = (State::Waiting, Some(WaitingReason::Approval));
+    assert_eq!(top_level_by_default("one", both()), waits);
+    // The orchestrator is on the workstation whatever its roles say, on a server only by its role.
+    assert_eq!(top_level_by_default("local", dev()), waits);
+    assert_eq!(top_level_by_default("one", dev()).0, State::Running);
+}
+
+/// A task of a project whose tasks are all of the top level, on this only environment.
+fn top_level_by_default(name: &str, roles: Vec<&'static str>) -> (State, Option<WaitingReason>) {
     let w = World::new();
-    for name in ["one", "two"] {
-        w.fake
-            .change(name, |m| m.roles = vec!["dev", "orchestrator"]);
-    }
+    let mut machine = w.fake.machines.lock().unwrap().remove("one").unwrap();
+    machine.roles = roles;
+    w.fake.machines.lock().unwrap().clear();
+    w.fake.machines.lock().unwrap().insert(name.into(), machine);
+    let mut projects = w.store.projects().unwrap();
+    projects.get_mut("demo").unwrap().environments = vec![name.into()];
+    w.store.save_projects(&projects).unwrap();
     let id = w.add(1, 1);
     let matrix = format!("{MATRIX}\n[projects.demo]\ndefault_level_5 = true\n");
     let now = || w.clock.get();
@@ -748,10 +762,7 @@ fn a_top_level_by_default_does_not_run_unattended_beside_the_orchestrator() {
     }
     .tick()
     .unwrap();
-    assert_eq!(
-        state(&w.task(&id)),
-        (State::Waiting, Some(WaitingReason::Approval))
-    );
+    state(&w.task(&id))
 }
 
 #[test]
