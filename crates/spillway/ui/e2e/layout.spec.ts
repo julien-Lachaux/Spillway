@@ -86,6 +86,15 @@ test("grids follow the width of the content, not of the window", async ({ page }
   expect(await overflows(page)).toEqual([]);
 });
 
+test("a long review stays in a block as wide as its card", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, "#/tasks/local%2Ft-2");
+  const card = page.locator("section", { has: page.locator("#task-review") });
+  const [outer, inner] = [(await card.boundingBox())!, (await card.locator("pre").boundingBox())!];
+  expect(inner.width).toBeGreaterThan(outer.width * 0.9);
+  expect(outer.height).toBeLessThan(600);
+});
+
 test("the actions of an environment are in sight in a small window", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 600 });
   await open(page, "#/environments");

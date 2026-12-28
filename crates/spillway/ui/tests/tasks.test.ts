@@ -51,6 +51,27 @@ describe("the list of tasks", () => {
 });
 
 describe("one task", () => {
+  it("shows the lines of a review as one text, without the runs of empty lines", async () => {
+    const review = { reviewer: "a@1", state: "changes", workspace: null };
+    const remarks = ["", "First.", "", "  ", "", "  Indented.", "", "Last.", ""];
+    const tasks = await changed("t-2", { review: { ...review, remarks } });
+    const screen = mount(fakeClient({ tasks }), "#/tasks/local%2Ft-2");
+    const block = await screen.findByRole("group", { name: "Remarques" });
+    expect(block.textContent).toBe("First.\n\n  Indented.\n\nLast.");
+    expect(block.getAttribute("tabindex")).toBe("0");
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("says the steps and the tests of the orchestrator in French", async () => {
+    const progress = { percent: 60, done: ["prepare", "work", "tests"], current: "review" };
+    const tasks = await changed("t-2", { progress, result: { files: [], tests: "green" } });
+    const screen = mount(fakeClient({ tasks }), "#/tasks/local%2Ft-2");
+    const card = (await screen.findByRole("heading", { name: "Avancement" })).closest("section")!;
+    const steps = within(card).getAllByRole("listitem").map((item) => item.textContent);
+    ["Préparation", "Travail de l'agent", "Tests", "Revue"].forEach((name, i) => expect(steps[i]).toContain(name));
+    expect(screen.getByText("Réussis")).toBeTruthy();
+  });
+
   it("does not retry while its workspace is down, and says why", async () => {
     const tasks = await changed("t-2", { ...workspace });
     const screen = mount(fakeClient({ tasks }), "#/tasks/local%2Ft-2");
