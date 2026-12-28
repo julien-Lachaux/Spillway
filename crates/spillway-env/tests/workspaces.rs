@@ -3992,10 +3992,11 @@ impl Machine {
         m.write(&format!("{base}/.gitignore"), ignored);
         let body = format!(
             "cat .env > '{}'\ncase $SPILLWAY_WORKSPACE_SLUG in\n\
-             demo-feat) {}\n;; demo-feat-2) {}\n;; esac",
+             demo-feat) {}\n;; demo-feat-2) {}\n;; demo-feat-test) {}\n;; esac",
             m.text("found"),
             m.start("demo-feat", &WEB),
-            m.start("demo-feat-2", &WEB)
+            m.start("demo-feat-2", &WEB),
+            m.start("demo-feat-test", &WEB)
         );
         m.hooks("demo", &body);
         m.commit(&m.repo("demo"));
@@ -4055,7 +4056,8 @@ fn two_workspaces_of_a_project_share_no_name_and_no_port() {
 }
 
 impl Machine {
-    /// A container started by hand, after `up`, that publishes a port of the environment.
+    /// A container started by hand, after `up`, that publishes a port of the environment. It has the
+    /// name that the documentation advises.
     fn publish(&self, slug: &str, address: &str, port: &str) -> String {
         let database = Container { name: "db", ..WEB };
         let published = format!(
@@ -4063,7 +4065,8 @@ impl Machine {
         );
         let lines = self
             .start(slug, &database)
-            .replace(r#""PortBindings":{}"#, &published);
+            .replace(r#""PortBindings":{}"#, &published)
+            .replace(&format!("ws-{slug}-db"), &format!("ws-{slug}_test-db"));
         assert!(lines.contains(&published));
         let done = Command::new("/bin/sh").args(["-c", &lines]).status();
         assert!(done.unwrap().success());
@@ -4087,6 +4090,23 @@ fn a_container_publishes_a_reserved_port_and_leaves_with_its_workspace() {
     data(&m.rpc("workspace.down", json!({"slug": "demo-feat"})));
     let left = ids.map(|id| m.path(&format!("engine/containers/{id}")).exists());
     assert_eq!(left, [false, true]);
+}
+
+/// No slug holds a `_`: what follows it is never read as the end of a longer slug.
+#[test]
+fn a_test_container_is_not_taken_for_one_of_a_branch_named_test() {
+    let m = Machine::with_env_file(&format!("{DEFINITION}{ENV_FILE}"), ".env\n");
+    data(&m.up("feat"));
+    data(&m.up("feat-test"));
+    let port = m.variables("demo-feat")["TEST_DB_PORT"].clone();
+    let id = m.publish("demo-feat", "127.0.0.1", &port);
+    let container = m.path(&format!("engine/containers/{id}"));
+    data(&m.up("feat"));
+    data(&m.up("feat-test"));
+    data(&m.rpc("workspace.down", json!({"slug": "demo-feat-test"})));
+    assert!(container.is_file());
+    data(&m.rpc("workspace.down", json!({"slug": "demo-feat"})));
+    assert!(!container.exists());
 }
 
 #[test]
