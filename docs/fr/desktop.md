@@ -88,6 +88,9 @@ sa version.
   prend à la fois ; « Seuils d'alerte » peut donner à un environnement ses propres seuils. « Affichage »
   règle le zoom de toute la fenêtre, de 80 à 200 %, et sa couleur principale parmi sept ; les deux sont gardés
   au prochain démarrage. Un état que l'on confondrait avec la couleur choisie change la sienne ; le logo reste rose.
+- Le nom d'une branche ouvre sa page sur GitHub, sur la page d'un atelier, sur celle d'une tâche et dans
+  « Restes sans application ». Là où le nom ouvre l'atelier, « GitHub » est à côté. Une branche que GitHub
+  n'a pas le dit, et celle d'une autre forge reste un texte.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
   une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
 - « Documentation » contient le guide et le glossaire, en anglais et en français : ils font partie de
@@ -103,9 +106,11 @@ sa version.
 ## Fraîcheur des données
 
 La fenêtre relit tout chaque minute tant qu'elle est visible, et aussitôt quand vous y revenez après
-plus de 30 secondes. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture est en haut, et le menu a un bouton
-« Actualiser » pour relire tout de suite. Les réglages ne sont pas relus : un changement fait dans leurs fichiers
-hors de l'application apparaît après l'action suivante, ou au prochain démarrage.
+plus de 30 secondes. Les ateliers, l'orchestrateur et les tâches du poste, qui ne demandent aucune connexion,
+sont relus toutes les 5 secondes, et à chaque retour dans la fenêtre : ce qui y a changé apparaît sans attendre
+la minute. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture complète est en haut, et
+le menu a un bouton « Actualiser » pour relire tout de suite. Ce bouton relit aussi les réglages et les
+fournisseurs de modèles, qui sont relus chaque minute tant que « Configuration » est ouverte.
 
 ## Alertes, icône et arrière-plan
 
