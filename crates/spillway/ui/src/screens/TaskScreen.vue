@@ -30,6 +30,7 @@ import {
   levelText,
   pullRequestState,
   reviewState,
+  taskStep,
   taskText,
   taskType,
   testResult,
@@ -76,6 +77,10 @@ const isolation = computed(() => isolationPlace(props.tracked, props.environment
 const card = computed(() => (task.value.card ? cardUrl(task.value.card.id) : null));
 const phase = computed(() => phaseOf(task.value));
 const pullRequest = computed(() => pullRequestUrl(props.tracked, props.environments));
+/** The lines of one report, not separate remarks. A terminal leaves long runs of empty ones. */
+const remarks = computed(() =>
+  (task.value.review?.remarks ?? []).join("\n").replace(/\n(?:[^\S\n]*\n){2,}/g, "\n\n").trim(),
+);
 const files = computed(() => task.value.result?.files ?? []);
 const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total + f[key], 0);
 </script>
@@ -178,10 +183,10 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
         <progress max="100" :value="task.progress.percent" :data-task="task.state" :aria-label="text.progressBar"></progress>
         <ul v-if="task.progress.done.length || task.progress.current" class="checklist">
           <li v-for="(step, index) in task.progress.done" :key="index" data-done>
-            <span aria-hidden="true">✓</span> {{ step }} <span class="visually-hidden">{{ text.stepFinished }}</span>
+            <span aria-hidden="true">✓</span> {{ taskStep[step] ?? step }} <span class="visually-hidden">{{ text.stepFinished }}</span>
           </li>
           <li v-if="task.progress.current">
-            <span aria-hidden="true">○</span> {{ task.progress.current }} <span class="visually-hidden">{{ text.stepCurrent }}</span>
+            <span aria-hidden="true">○</span> {{ taskStep[task.progress.current] ?? task.progress.current }} <span class="visually-hidden">{{ text.stepCurrent }}</span>
           </li>
         </ul>
       </BaseCard>
@@ -269,9 +274,9 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
           <dd>
             <StatePill :severity="task.review.state === 'accepted' ? 'ok' : 'warning'">{{ reviewState(task.review.state) }}</StatePill>
           </dd>
-          <template v-if="task.review.remarks.length">
-            <dt>{{ text.remarks }}</dt>
-            <dd v-for="(remark, index) in task.review.remarks" :key="index">{{ remark }}</dd>
+          <template v-if="remarks">
+            <dt id="task-remarks" class="whole">{{ text.remarks }}</dt>
+            <dd class="whole"><pre class="prose" tabindex="0" role="group" aria-labelledby="task-remarks">{{ remarks }}</pre></dd>
           </template>
         </dl>
         <p v-else class="detail">{{ text.notInReview }}</p>
@@ -382,6 +387,11 @@ progress[data-task="failed"] {
 
 .checklist [data-done] > [aria-hidden] {
   color: var(--color-ok);
+}
+
+/* A long text under its label, not in the narrow column beside it. */
+.whole {
+  grid-column: 1 / -1;
 }
 
 /* A line of its own: what the button says about itself comes just before. */
