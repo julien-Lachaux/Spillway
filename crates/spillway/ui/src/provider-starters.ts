@@ -74,6 +74,10 @@ export const starters: Starter[] = [
   },
 ];
 
+/** The options of these tools that let the agent run commands without asking. */
+const unattended = ["--allowedTools", "--auto", "--dangerously-skip-permissions"];
+export const freedoms = (command: string[]) => command.filter((word) => unattended.includes(word));
+
 /** What an environment is asked to look for. */
 export const programs = [...new Set(starters.flatMap((s) => s.programs))];
 

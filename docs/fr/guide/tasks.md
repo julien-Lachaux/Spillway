@@ -76,6 +76,9 @@ fournisseur » part d'un outil connu (Claude Code, OpenCode avec NVIDIA ou avec 
 points de départ ne sont que dans la fenêtre : les programmes de Spillway ne nomment aucun outil.
 
 - **Avant toute écriture**, la commande, le test et les lignes exactes du fichier sont montrés.
+- **Ce que l'agent peut faire** : les commandes toutes prêtes le laissent lancer n'importe quelle commande sans demander
+  (`--allowedTools Bash` pour Claude Code, `--auto` pour OpenCode). En mode standard, rien ne l'isole : il a tous les
+  droits du compte. Mettez le projet en [sandbox ou en conteneur](../projects.md#mode-des-agents) pour le limiter.
 - **Le nom** du fournisseur est celui de [`routing.toml`](../model-routing.md#le-fichier). La page signale un modèle dont le
   fournisseur n'est déclaré nulle part, et un fournisseur sans modèle.
 - **La clé** ne sert qu'aux agents en sandbox ou en conteneur. Sur le poste, la fenêtre l'envoie à `spillway-env`, qui
@@ -85,4 +88,4 @@ points de départ ne sont que dans la fenêtre : les programmes de Spillway ne n
   enregistre la clé, puis vérifie le résultat. Elle ne demande jamais la clé.
 
 Le test tourne hors de la sandbox : il ne prouve pas que l'outil y marche.
-<!-- translates: 56b164f193cd4f2c10bbbeab071afb5119be430f -->
+<!-- translates: 3752eb72cbb86f36acce65f8516b8a53bdfd10d4 -->

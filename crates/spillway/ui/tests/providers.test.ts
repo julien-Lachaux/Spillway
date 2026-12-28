@@ -83,6 +83,7 @@ describe("the form of a provider", () => {
     expect(document.activeElement).toBe(await page.findByRole("heading", { name: "Relire avant d'enregistrer" }));
     expect(page.getByLabelText("Spillway lancera cette commande").textContent).toContain("/home/me/.local/bin/claude");
     expect(page.getByLabelText(/Ce qui sera écrit/).textContent).toContain("[providers.anthropic.container]");
+    expect(page.getByText("Avec --allowedTools, l'agent lance n'importe quelle commande sans demander", { exact: false })).toBeTruthy();
     expect(document.body.textContent).not.toContain("made up");
     expect(save.mock.calls.map(([, , write]) => write)).toEqual([false]);
     expect(await axeViolations()).toEqual([]);
@@ -164,6 +165,13 @@ describe("the form of a provider", () => {
     await press(user, "Relire");
     await page.findByText("C'est à root d'écrire ce fichier");
     expect(document.body.textContent).toContain(`$(id -gn 'a; it'\\''s b')`);
+  });
+
+  it("says that a provider removed since is not declared, without a form", async () => {
+    mount(fakeClient(nothing), `${LIST}/edit%2Flocal%2Fgone`);
+    expect(await page.findByText("gone n'est pas déclaré sur local", { exact: false })).toBeTruthy();
+    expect(page.queryByRole("button", { name: "Relire" })).toBeNull();
+    expect(await axeViolations()).toEqual([]);
   });
 
   it("changes one, and keeps its name", async () => {

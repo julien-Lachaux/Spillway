@@ -76,6 +76,9 @@ starts from a known tool (Claude Code, OpenCode with NVIDIA or with Gemini) or f
 starting points are only in the window: Spillway's programs name no tool.
 
 - **Before anything is written**, the command, the test and the exact lines of the file are shown.
+- **What the agent may do**: the ready-made commands let it run any command without asking (`--allowedTools Bash`
+  for Claude Code, `--auto` for OpenCode). In standard mode nothing isolates it: it has every right of the
+  account. Put the project in a [sandbox or a container](../projects.md#agent-mode) to limit it.
 - **The name** of the provider is the one of [`routing.toml`](../model-routing.md#the-file). The page warns
   about a model whose provider is declared nowhere, and about a provider without a model.
 - **The key** is only for agents in a sandbox or a container. On the workstation, the window sends it
