@@ -17,6 +17,7 @@
     "allow-save-configuration",
     "allow-workspace-up",
     "allow-workspace-down",
+    "allow-workspace-down-merged",
     "allow-workspace-open",
     "allow-worktree-remove",
     "allow-route-remove",

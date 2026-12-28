@@ -376,7 +376,9 @@ fn no_action_reaches_a_silent_or_incompatible_environment() {
             setup.fleet.silence("dev-1");
         }
         setup.fleet.world().sent.clear();
-        for (command, args) in actions().into_iter().chain(publications()) {
+        let args = json!({"environment": "dev-1", "slug": "a"});
+        let merged = [("workspace_down_merged", args)];
+        for (command, args) in actions().into_iter().chain(publications()).chain(merged) {
             assert_eq!(setup.code(command, args), code, "{command}");
         }
         assert!(setup.fleet.world().sent.is_empty(), "nothing was sent");

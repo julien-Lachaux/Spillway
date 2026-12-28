@@ -53,6 +53,11 @@ L'application, ses volumes et le dossier de travail sont supprimés. La branche 
 Spillway refuse s'il reste du travail non commité, ou si un agent est à l'œuvre. Commitez dans
 l'atelier, ou arrêtez la tâche de l'agent, puis recommencez.
 
+**Supprimer les ateliers fusionnés**, sur la page d'un projet et d'un environnement, supprime d'un coup ceux
+dont la pull request est fusionnée. La confirmation les liste. Spillway interroge ensuite de nouveau GitHub et
+l'environnement : un atelier qui a du travail non commité, ou dont le dernier commit n'est pas celui qui a été
+fusionné, est gardé, et la page dit pourquoi. Le bouton n'est là que si GitHub est lié et répond.
+
 **Restes sans application**, sur la page de l'environnement, liste ce qui n'a plus d'atelier :
 un dossier de travail, une adresse.
-<!-- translates: 2eaf5d3bd85ff06382e179004d1fb1376228afad -->
+<!-- translates: dfb131c3e0c3bcefbcdef38763adb0ecb129e7a2 -->

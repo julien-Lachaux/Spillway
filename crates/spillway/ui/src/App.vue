@@ -892,6 +892,7 @@ watch(route, async () => {
           :key="project.id"
           :client="client"
           :project="project"
+          :environments="environments ?? []"
           :orchestrators="orchestrators"
           :rules="rules"
           :part="route.part"

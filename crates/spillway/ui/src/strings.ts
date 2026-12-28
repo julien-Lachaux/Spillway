@@ -187,6 +187,7 @@ export const text = {
   noGroup: "Aucun",
   noPin: "Non définie",
   noUpCommand: "Sans commande de démarrage",
+  workspacesNotRead: (names: string) => `Ateliers inconnus, aucune donnée reçue : ${names}.`,
   repositoriesNotRead: (names: string) => `Répertoires inconnus, aucune donnée reçue : ${names}.`,
   unknownProject: "Ce projet n'est pas connu.",
   allProjectsBack: "Tous les projets",
@@ -231,6 +232,7 @@ export const text = {
   leftoverOrphan: "Sans atelier",
   leftoversTable: "Tableau des restes",
   leftoversUnchecked: (names: string) => `Non vérifiés, ils ne répondent pas : ${names}.`,
+  leftoversNotRead: "Restes sans application non vérifiés : l'environnement ne répond pas.",
   noUrl: "Pas d'URL",
   containers: (running: number, total: number) => `${running}/${total} conteneurs`,
   indicators: "Indicateurs",
@@ -2304,6 +2306,19 @@ export const agentModeText = {
   againName: "Vérifier à nouveau le mode des agents",
 };
 
+export const mergedText = {
+  remove: "Supprimer les ateliers fusionnés",
+  title: (count: number) => (count > 1 ? `Supprimer ${count} ateliers fusionnés ?` : "Supprimer l'atelier fusionné ?"),
+  detail:
+    "L'application, ses volumes et le worktree de chacun sont supprimés. Les branches sont conservées. Un atelier qui a du travail non commité ou non fusionné est gardé.",
+  heading: "Leur pull request est fusionnée :",
+  confirm: (count: number) => (count > 1 ? `Supprimer ${count} ateliers` : "Supprimer 1 atelier"),
+  item: (branch: string, environment: string, number: number) => `${branch} sur ${environment}, pull request n° ${number}`,
+  removed: (count: number) => (count > 1 ? `${count} ateliers supprimés.` : "1 atelier supprimé."),
+  kept: (count: number) => (count > 1 ? `${count} ateliers gardés` : "1 atelier gardé"),
+  why: (branch: string, environment: string, reason: string) => `${branch} sur ${environment} : ${reason}`,
+};
+
 /** By code of the core. A code that is not here is shown as it is. */
 export const failureText: Record<string, (subject: string | null) => string> = {
   invalid_request: () => "La demande est mal formée : vérifiez ce qui est saisi.",
@@ -2333,6 +2348,9 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   workspace_not_ready: () => "L'atelier n'est pas devenu prêt à temps. Ses journaux disent où il en est.",
   interrupted: () => "L'opération a été interrompue avant la fin.",
   worktree_dirty: () => "Le worktree contient des changements non enregistrés : validez-les ou écartez-les d'abord.",
+  not_merged: () => "Sa dernière pull request n'est pas fusionnée.",
+  not_all_merged: () => "Son dernier commit n'est pas celui qui a été fusionné.",
+  not_on_github: () => "Son dépôt n'est pas sur GitHub.",
   worktree_in_use: () => "Ce worktree sert encore à un atelier.",
   repo_in_use: () => "Ce projet sert encore à un atelier.",
   unsupported_url: () => "Cette adresse de dépôt n'est pas acceptée.",

@@ -90,3 +90,24 @@ test("removes an environment and goes back to the list", async ({ page }) => {
   await expect(title(page)).toHaveText("Environnements");
   await expect(page.getByRole("link", { name: "dev-server-2", exact: true })).toHaveCount(0);
 });
+
+test("removes the merged workspaces of a project after a question that lists them, by keyboard", async ({ page }) => {
+  await open(page, "#/projects/demo-site");
+  const remove = button(page, "Supprimer les ateliers fusionnés");
+  await remove.focus();
+  await page.keyboard.down("Enter");
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.up("Enter");
+  await expect(dialog(page).getByRole("listitem")).toHaveText(["feat/export sur dev-server-1, pull request n° 12"]);
+  expect(await axeViolations(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "feat/export", exact: true })).toBeVisible();
+
+  await remove.focus();
+  await holdAndConfirm(page);
+  await expect(page.getByText("1 atelier supprimé.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "feat/export", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "fix/login", exact: true })).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await expect(title(page)).toBeFocused();
+});

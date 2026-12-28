@@ -41,7 +41,8 @@ checks its list of commands, its permissions, its content security policy and it
   they belong to.
 - A new task and a new environment are dialogs over their list; "Annuler" or Escape goes back.
 - Workspaces have no section of their own: the page of a project lists its own, the page of an environment
-  those it holds. A task creates its workspace.
+  those it holds. A task creates its workspace. "Supprimer les ateliers fusionnés" removes those whose
+  pull request is merged and that hold nothing else.
 - A screen about an environment that does not answer, or speaks another contract, says so above
   its content, with what to do.
 - What waits for you has the colour of what it asks for, on the overview and in the notifications: red for a

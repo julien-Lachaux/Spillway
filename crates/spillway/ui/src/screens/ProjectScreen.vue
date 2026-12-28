@@ -14,6 +14,7 @@ import GithubRules from "../components/GithubRules.vue";
 import KeyCheck from "../components/KeyCheck.vue";
 import RegroupProject from "../components/RegroupProject.vue";
 import RequiredReviews from "../components/RequiredReviews.vue";
+import RemoveMerged from "../components/RemoveMerged.vue";
 import ProjectTrust from "../components/ProjectTrust.vue";
 import TrustButton from "../components/TrustButton.vue";
 import RepositorySetup from "../components/RepositorySetup.vue";
@@ -21,8 +22,8 @@ import StatePill from "../components/StatePill.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import { dateTime } from "../format";
 import type { DataClient } from "../data/client";
-import type { Collected, Orchestrator, ProjectRules } from "../data/types";
-import { agentHref, atLeast, commandText, managedName, rulesOf, type Project } from "../model";
+import type { Collected, EnvironmentSnapshot, Orchestrator, ProjectRules } from "../data/types";
+import { agentHref, atLeast, commandText, managedName, rulesOf, unread, type Project } from "../model";
 import { useLoad } from "../load";
 import { repositoriesOf, useRepository } from "../repository";
 import { href } from "../route";
@@ -32,6 +33,7 @@ import { identityOf, placesOf, refusedAt } from "../trust";
 const props = defineProps<{
   client: DataClient;
   project: Project;
+  environments: EnvironmentSnapshot[];
   /** `null`: they could not be read. */
   orchestrators: Orchestrator[] | null;
   rules: Collected<ProjectRules> | null;
@@ -88,6 +90,8 @@ const place = computed(() => {
 });
 /** `null`: not known. */
 const rules = computed(() => rulesOf(props.rules?.items ?? [], props.project.id)?.rules ?? null);
+/** Where a workspace of this project may be, unknown. */
+const notRead = computed(() => unread(props.environments, "workspaces"));
 const rows = computed(() =>
   props.project.workspaces.map(({ environment, workspace }) => ({
     environment: environment.name,
@@ -175,11 +179,15 @@ const rows = computed(() =>
   </BaseCard>
 
   <section aria-labelledby="project-workspaces">
-    <h2 id="project-workspaces">{{ text.sections.workspaces }}</h2>
-    <EmptyState v-if="rows.length === 0" :title="emptyText.workspaces.title" :level="3">
+    <div class="section-head">
+      <h2 id="project-workspaces">{{ text.sections.workspaces }}</h2>
+      <RemoveMerged :client="client" :rows="rows" />
+    </div>
+    <p v-if="notRead.length" class="detail">{{ text.workspacesNotRead(notRead.join(", ")) }}</p>
+    <WorkspaceTable v-if="rows.length" :client="client" :caption="text.caption(project.id)" :rows="rows" show-environment />
+    <EmptyState v-else-if="!notRead.length" :title="emptyText.workspaces.title" :level="3">
       {{ emptyText.workspaces.why }}
     </EmptyState>
-    <WorkspaceTable v-else :client="client" :caption="text.caption(project.id)" :rows="rows" show-environment />
   </section>
 
   <template v-if="repository">

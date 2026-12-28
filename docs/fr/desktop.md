@@ -45,7 +45,8 @@ sa version.
 - Une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
   « Annuler » ou Échap revient en arrière.
 - Les ateliers n'ont pas de section à eux : la page d'un projet liste les siens, celle d'un environnement ceux
-  qu'il porte. Une tâche crée son atelier.
+  qu'il porte. Une tâche crée son atelier. « Supprimer les ateliers fusionnés » supprime ceux dont la pull
+  request est fusionnée et qui ne contiennent rien d'autre.
 - Un écran sur un environnement qui ne répond pas, ou qui parle un autre contrat, le dit au-dessus de son
   contenu, avec ce qu'il faut faire.
 - Ce qui vous attend a la couleur de ce qui vous est demandé, sur l'aperçu et dans les notifications : rouge
@@ -361,4 +362,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 53d5c026c9b7e2a5cb78ee938fdb7cb8ee0d1273 -->
+<!-- translates: 67e912a97b741d00fd8c2f7483e1e533ef1ca465 -->

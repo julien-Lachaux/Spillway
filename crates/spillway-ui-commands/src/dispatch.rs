@@ -17,7 +17,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 104] = [
+pub const COMMANDS: [&str; 105] = [
     "list_environments",
     "attention",
     "notices",
@@ -30,6 +30,7 @@ pub const COMMANDS: [&str; 104] = [
     "save_configuration",
     "workspace_up",
     "workspace_down",
+    "workspace_down_merged",
     "workspace_open",
     "worktree_remove",
     "route_remove",
@@ -825,10 +826,17 @@ impl<F: Fleet> App<F> {
                     _ => result(self.list_routes(&environment)),
                 }
             }
-            "workspace_down" | "workspace_open" | "containers" | "logs" => {
+            "workspace_down"
+            | "workspace_down_merged"
+            | "workspace_open"
+            | "containers"
+            | "logs" => {
                 let a: Workspace = arguments(args)?;
                 match command {
                     "workspace_down" => result(self.workspace_down(&a.environment, &a.slug)),
+                    "workspace_down_merged" => {
+                        result(self.workspace_down_merged(&a.environment, &a.slug))
+                    }
                     "workspace_open" => result(self.workspace_open(&a.environment, &a.slug)),
                     "containers" => result(self.containers(&a.environment, &a.slug)),
                     _ => result(self.logs(&a.environment, &a.slug)),

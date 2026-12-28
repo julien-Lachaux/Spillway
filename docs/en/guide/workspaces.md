@@ -51,5 +51,10 @@ The app, its volumes and the working folder are removed. The branch stays.
 Spillway refuses while there is uncommitted work, or while an agent is at work. Commit in the
 workspace, or stop the agent's task, then try again.
 
+**Supprimer les ateliers fusionnés**, on the page of a project and of an environment, removes at once
+those whose pull request is merged. The question lists them. Spillway then asks GitHub and the environment
+again: a workspace that has uncommitted work, or whose last commit is not the one that was merged, stays,
+and the page says why. The button is there only when GitHub is linked and answers.
+
 **Restes sans application**, on the page of the environment, lists what no longer has a
 workspace: a working folder, an address.
