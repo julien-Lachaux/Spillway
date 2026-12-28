@@ -99,3 +99,23 @@ test("Enter sends a form whose button is in the footer", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByText("Il faut 12 caractères au moins.")).toBeVisible();
 });
+
+test("a press of the pointer just above the footer does not move what is under it", async ({ page }) => {
+  await linkGithub(page);
+  await page.setViewportSize({ width: 800, height: 450 });
+  await page.goto("/#/tasks/new");
+  const list = page.locator(".dialog .select-field").nth(2);
+  await expect(list).toBeVisible();
+  // Its bottom touches the footer: seen whole, but within the room that the keyboard keeps there.
+  await list.evaluate((one) => {
+    const footer = document.querySelector(".dialog .dialog-actions")!.getBoundingClientRect();
+    one.closest(".dialog")!.scrollTop += one.getBoundingClientRect().bottom - footer.top;
+  });
+  const before = (await list.boundingBox())!;
+  await page.mouse.move(before.x + 20, before.y + before.height - 4);
+  await page.mouse.down();
+  await page.waitForTimeout(150);
+  expect((await list.boundingBox())!.y).toBeCloseTo(before.y, 0);
+  await page.mouse.up();
+  await expect(page.locator(".select-popup")).toBeVisible();
+});

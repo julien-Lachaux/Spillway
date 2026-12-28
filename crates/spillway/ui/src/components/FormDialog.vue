@@ -11,7 +11,7 @@ import {
 import { provide, shallowRef } from "vue";
 
 import { text } from "../strings";
-import { dialogFooter, reveal } from "./dialog";
+import { dialogFooter, useReveal } from "./dialog";
 import BaseButton from "./BaseButton.vue";
 
 defineProps<{ title: string }>();
@@ -20,6 +20,7 @@ const emit = defineEmits<{ close: [] }>();
 /** Where the form puts its button: after "Annuler". */
 const footer = shallowRef<HTMLElement | null>(null);
 provide(dialogFooter, footer);
+const reveal = useReveal();
 </script>
 
 <template>

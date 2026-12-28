@@ -2108,7 +2108,7 @@ td .badge.work {
 
 /* The focus is never under the footer. */
 .dialog {
-  scroll-padding-bottom: 64px;
+  scroll-padding-bottom: 50px;
 }
 
 /* The same footer for steps over the whole window: it does not move from one to the next. */

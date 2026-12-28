@@ -17,7 +17,7 @@ import HelpPanel from "../documentation/HelpPanel.vue";
 import { language, place, translate, type Place } from "../documentation/pages";
 import { guidedText } from "../strings";
 import BaseButton from "./BaseButton.vue";
-import { dialogFooter, reveal } from "./dialog";
+import { dialogFooter, useReveal } from "./dialog";
 
 const props = defineProps<{
   name: string;
@@ -39,6 +39,7 @@ defineSlots<{
 /** Where every step puts its buttons: the same place from the first one to the last. */
 const footer = shallowRef<HTMLElement | null>(null);
 provide(dialogFooter, footer);
+const reveal = useReveal();
 
 /** The help of the step, inside this window: the panel of the screens is under it. */
 const helped = shallowRef<Place | null>(null);

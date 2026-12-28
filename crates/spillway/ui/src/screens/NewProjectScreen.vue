@@ -227,8 +227,8 @@ onMounted(async () => {
     <p v-if="busy" role="status">{{ creates ? briefText.keeping : say.starting }}</p>
     <DialogAction>
       <template #back>
-      <BaseButton v-if="step === 'where'" @click="go('what')">{{ say.back }}</BaseButton>
-      <BaseButton v-if="step === 'checks'" :unavailable="busy" @click="busy || go('where')">{{ say.back }}</BaseButton>
+        <BaseButton v-if="step === 'where'" @click="go('what')">{{ say.back }}</BaseButton>
+        <BaseButton v-if="step === 'checks'" :unavailable="busy" @click="busy || go('where')">{{ say.back }}</BaseButton>
       </template>
       <BaseButton v-if="step !== 'checks'" type="submit" :form="`${id}-form`" look="primary" :aria-describedby="gone && step === 'where' ? `${id}-gone` : undefined">{{ say.next }}</BaseButton>
       <template v-else>
