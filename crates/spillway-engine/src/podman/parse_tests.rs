@@ -189,7 +189,7 @@ fn identifiers() {
 #[test]
 fn a_container_created_through_the_trait_is_compliant() {
     let found = posture(INSPECT);
-    assert_eq!(audit(&found, &[]), []);
+    assert_eq!(audit(&found, &[], &Default::default()), []);
     assert_eq!(crate::posture::advisories(&found), []);
     assert_eq!(found.limits.cpus, Some(0.5));
     assert_eq!(found.limits.memory_bytes, Some(64 << 20));
@@ -205,7 +205,7 @@ fn a_project_container_shows_what_it_breaks() {
     assert!(!details.sources.is_empty());
     let volumes = BTreeMap::from([(names[0].to_string(), details)]);
     let posture = inspected.posture(&volumes, Some(Path::new(SOCKET)), &Storage::default());
-    let found = audit(&posture, &[]);
+    let found = audit(&posture, &[], &Default::default());
     for expected in [
         Violation::EngineSocketMounted,
         Violation::NewPrivilegesAllowed,
@@ -260,14 +260,61 @@ fn each_unsafe_setting_is_seen() {
     let device = json!([{"PathOnHost": "/dev/fuse", "PathInContainer": "/dev/fuse"}]);
     assert_eq!(host("Devices", device).devices, ["/dev/fuse"]);
     assert!(host("MemorySwap", json!(-1)).swap_beyond_memory);
-    assert_eq!(
-        host("PortBindings", json!({"80/tcp": [{"HostPort": "8080"}]})).published_ports,
-        ["80/tcp"]
-    );
     let socket = posture(&with(INSPECT, "/0/Mounts/1/Source", json!(SOCKET)));
     assert!(socket.engine_socket_mounted);
     let writable = posture(&with(INSPECT, "/0/Mounts/1/RW", json!(true)));
     assert_eq!(writable.writable_binds, ["/srv/project"]);
+}
+
+#[test]
+fn every_binding_of_a_port_is_read() {
+    let ports = |bindings: Value| {
+        let value = json!({ "80/tcp": bindings });
+        posture(&with(INSPECT, "/0/HostConfig/PortBindings", value)).published_ports
+    };
+    let port = |address: Option<&str>, port| PublishedPort {
+        container: "80/tcp".into(),
+        address: address.map(|a| a.parse().unwrap()),
+        port,
+    };
+    assert_eq!(
+        ports(json!([
+            {"HostIp": "127.0.0.1", "HostPort": "20000"},
+            {"HostIp": "0.0.0.0", "HostPort": "20000"},
+            {"HostIp": "::1", "HostPort": "20001"}
+        ])),
+        [
+            port(Some("127.0.0.1"), Some(20000)),
+            port(Some("0.0.0.0"), Some(20000)),
+            port(Some("::1"), Some(20001)),
+        ]
+    );
+    // What cannot be read is published all the same, and is no address or port.
+    for (binding, expected) in [
+        (json!([{"HostPort": "8080"}]), port(None, Some(8080))),
+        (
+            json!([{"HostIp": "", "HostPort": "8080"}]),
+            port(None, Some(8080)),
+        ),
+        (
+            json!([{"HostIp": "127.0.0.1", "HostPort": ""}]),
+            port(Some("127.0.0.1"), None),
+        ),
+        (
+            json!([{"HostIp": "127.0.0.1", "HostPort": "0"}]),
+            port(Some("127.0.0.1"), None),
+        ),
+        (
+            json!([{"HostIp": "localhost", "HostPort": "20000-20002"}]),
+            port(None, None),
+        ),
+        (json!([1]), port(None, None)),
+        (json!([]), port(None, None)),
+        (json!(null), port(None, None)),
+        (json!("20000"), port(None, None)),
+    ] {
+        assert_eq!(ports(binding.clone()), [expected], "{binding}");
+    }
 }
 
 #[test]
@@ -455,7 +502,7 @@ fn the_namespaces_of_a_foreign_container_cannot_be_joined() {
         let pointer = format!("/0/HostConfig/{field}");
         let joined = posture(&with(INSPECT, &pointer, json!("container:abc")));
         let broken = |siblings: &[&str]| {
-            crate::posture::audit(&joined, siblings)
+            crate::posture::audit(&joined, siblings, &Default::default())
                 .iter()
                 .any(|v| v.to_string().contains("outside the workspace"))
         };

@@ -2,14 +2,14 @@
 
 use std::time::Duration;
 
-use spillway_engine::posture::{MountRules, Violation};
+use spillway_engine::posture::{self, MountRules, Violation};
 use spillway_engine::testing::{FakeContainer, FakeEngine, Op};
 use spillway_engine::workspace::{self, Scope};
 use spillway_engine::{
     Capabilities, CapabilityName, ContainerEngine, ContainerId, ContainerInfo, ContainerName,
     ContainerPosture, ContainerSpec, ContainerState, DeclaredLimits, EngineError, ImageRef, Labels,
-    LogQuery, NetworkName, ObjectKind, ObservedLimits, ObservedMount, ResourceLimits, Selector,
-    Timestamp, WorkspaceNames, LABEL_KIND, LABEL_WORKSPACE,
+    LogQuery, NetworkName, ObjectKind, ObservedLimits, ObservedMount, PublishedPort,
+    ResourceLimits, Selector, Timestamp, WorkspaceNames, LABEL_KIND, LABEL_WORKSPACE,
 };
 
 const GRACE: Duration = Duration::from_secs(1);
@@ -985,6 +985,51 @@ async fn a_volume_shared_between_workspaces_only_warns_when_read_only() {
     ] {
         assert!(lines[0].contains(part), "{part}: {lines:?}");
     }
+}
+
+fn publishing(name: &str, port: u16) -> FakeContainer {
+    let mut posture = safe();
+    posture.published_ports = vec![PublishedPort {
+        container: "80/tcp".into(),
+        address: Some(posture::PUBLISH_ADDRESS.into()),
+        port: Some(port),
+    }];
+    FakeContainer::running(name, posture)
+}
+
+#[tokio::test]
+async fn a_workspace_publishes_only_the_ports_given_to_it() {
+    let mut rules = MountRules::default();
+    rules.allow_ports([20000]);
+    rules.lend_ports("demo-2", [20001]);
+    for (name, port, accepted) in [
+        ("ws-demo-db", 20000, true),
+        ("ws-demo-db", 20001, false),
+        ("ws-demo-db", 20002, false),
+        // A workspace whose names begin like this one's has its own ports.
+        ("ws-demo-2-db", 20001, true),
+        ("ws-demo-2-db", 20000, false),
+        // The ports of this one are not given either.
+        ("ws-demo-3-db", 20000, false),
+    ] {
+        let engine = fake();
+        engine.add_container(publishing(name, port)).unwrap();
+        let report = audit_of(&engine, "demo", &["demo-2", "demo-3"], &rules).await;
+        assert_eq!(!report.violated(), accepted, "{name} {port}: {report:?}");
+        if !accepted {
+            let message = report.error_message().unwrap();
+            assert!(message.contains(&format!("port {port}")), "{message}");
+            assert!(message.contains("(criterion 5)"), "{message}");
+            assert_eq!(names_of(&report).1, [name]);
+        }
+    }
+    // Nothing given: nothing is published.
+    let engine = fake();
+    engine
+        .add_container(publishing("ws-demo-db", 20000))
+        .unwrap();
+    let report = audit_of(&engine, "demo", &[], &MountRules::default()).await;
+    assert!(report.violated());
 }
 
 /// `demo-2` is another workspace whose names begin like `demo`'s.

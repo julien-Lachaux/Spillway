@@ -1,11 +1,14 @@
 //! The security baseline (spec section 9) applied to a container that a project command
 //! started. Pure functions; [`crate::workspace::audit`] runs them on a workspace.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::net::Ipv4Addr;
 use std::path::{Component, Path, PathBuf};
 
-use crate::{clean_text, AddedCapability, ContainerPosture, ObservedMount, ResourceLimits};
+use crate::{
+    clean_text, AddedCapability, ContainerPosture, ObservedMount, PublishedPort, ResourceLimits,
+};
 
 /// Error code of a workspace whose containers break the baseline.
 pub const POSTURE_VIOLATION: &str = "posture_violation";
@@ -35,7 +38,8 @@ pub enum Violation {
     ForeignContainerNetwork,
     /// Joined the process, IPC or host name namespace of a container outside the workspace.
     ForeignContainerNamespace,
-    PublishedPorts(Vec<String>),
+    /// Those that the workspace may not publish.
+    PublishedPorts(Vec<PublishedPort>),
     /// Takes the network name or alias of another workspace.
     ForeignName {
         name: String,
@@ -114,7 +118,14 @@ impl fmt::Display for Violation {
             Self::ForeignContainerNamespace => {
                 f.write_str("shares a namespace of a container outside the workspace")
             }
-            Self::PublishedPorts(ports) => write!(f, "published ports: {}", ports.join(", ")),
+            Self::PublishedPorts(ports) => {
+                let ports: Vec<_> = ports.iter().map(ToString::to_string).collect();
+                write!(
+                    f,
+                    "published ports: {} (only the workspace's reserved ports, on {PUBLISH_ADDRESS}, are allowed)",
+                    ports.join("; ")
+                )
+            }
             Self::NotInspectable(why) => write!(f, "cannot be inspected: {why}"),
             Self::ForeignName { name, workspace } => write!(
                 f,
@@ -194,10 +205,15 @@ impl fmt::Display for SharedMount {
     }
 }
 
+/// The only address a container of a workspace may publish a port on: other machines cannot reach it.
+pub const PUBLISH_ADDRESS: Ipv4Addr = Ipv4Addr::LOCALHOST;
+
+static NO_PORT: BTreeSet<u16> = BTreeSet::new();
+
 /// What of the environment the containers of a workspace may mount. A writable mount is refused
 /// unless it is inside a folder that Spillway itself gives to the workspace ([`Self::allow`]). A
 /// read-only one is refused when its source is a protected path, inside one, or above one, unless
-/// it is inside a folder given to the workspace.
+/// it is inside a folder given to the workspace. Also the ports it may publish, none unless given.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MountRules {
     forbidden: Vec<(PathBuf, String)>,
@@ -205,6 +221,8 @@ pub struct MountRules {
     allowed_read_only: Vec<PathBuf>,
     warned: Vec<(PathBuf, String)>,
     lent: BTreeMap<String, MountRules>,
+    ports: BTreeSet<u16>,
+    lent_ports: BTreeMap<String, BTreeSet<u16>>,
 }
 
 impl MountRules {
@@ -217,6 +235,26 @@ impl MountRules {
     /// The rules of `slug`, these ones when none were given.
     pub(crate) fn of(&self, slug: &str) -> &MountRules {
         self.lent.get(slug).unwrap_or(self)
+    }
+
+    /// The containers of the workspace may publish these ports of the environment, on
+    /// [`PUBLISH_ADDRESS`] only.
+    pub fn allow_ports(&mut self, ports: impl IntoIterator<Item = u16>) {
+        self.ports.extend(ports);
+    }
+
+    /// The ports of another workspace whose names begin like this one's, as [`Self::lend`].
+    pub fn lend_ports(&mut self, slug: impl Into<String>, ports: impl IntoIterator<Item = u16>) {
+        self.lent_ports
+            .insert(slug.into(), ports.into_iter().collect());
+    }
+
+    /// The ports of this workspace, or of the `longer` one: none when they were not given, never
+    /// this one's.
+    pub(crate) fn ports_of(&self, longer: Option<&str>) -> &BTreeSet<u16> {
+        longer.map_or(&self.ports, |slug| {
+            self.lent_ports.get(slug).unwrap_or(&NO_PORT)
+        })
     }
 
     /// `what`: why, as the refusal says it.
@@ -384,8 +422,13 @@ pub enum Advisory {
 }
 
 /// The criteria a container breaks. `siblings`: identifiers of the containers audited together,
-/// whose network this one may join.
-pub fn audit(posture: &ContainerPosture, siblings: &[&str]) -> Vec<Violation> {
+/// whose network this one may join. `ports`: those of the environment it may publish, on
+/// [`PUBLISH_ADDRESS`].
+pub fn audit(
+    posture: &ContainerPosture,
+    siblings: &[&str],
+    ports: &BTreeSet<u16>,
+) -> Vec<Violation> {
     let mut found = Vec::new();
     let mut check = |broken: bool, violation: Violation| {
         if broken {
@@ -441,10 +484,16 @@ pub fn audit(posture: &ContainerPosture, siblings: &[&str]) -> Vec<Violation> {
             .any(|id| !siblings.contains(&id.as_str())),
         Violation::ForeignContainerNamespace,
     );
-    check(
-        !posture.published_ports.is_empty(),
-        Violation::PublishedPorts(posture.published_ports.clone()),
-    );
+    let refused: Vec<_> = posture
+        .published_ports
+        .iter()
+        .filter(|p| {
+            p.address != Some(PUBLISH_ADDRESS.into())
+                || !p.port.is_some_and(|port| ports.contains(&port))
+        })
+        .cloned()
+        .collect();
+    check(!refused.is_empty(), Violation::PublishedPorts(refused));
     found
 }
 
@@ -507,9 +556,50 @@ mod tests {
         }
     }
 
+    fn port(address: &str, port: u16) -> PublishedPort {
+        PublishedPort {
+            container: "80/tcp".into(),
+            address: Some(address.parse().unwrap()),
+            port: Some(port),
+        }
+    }
+
+    #[test]
+    fn only_a_given_port_on_the_loopback_address_may_be_published() {
+        let given = BTreeSet::from([20000, 20001]);
+        let mut posture = safe();
+        posture.published_ports = vec![port("127.0.0.1", 20000), port("127.0.0.1", 20001)];
+        assert_eq!(audit(&posture, &[], &given), []);
+
+        let every_address = PublishedPort {
+            address: None,
+            ..port("127.0.0.1", 20000)
+        };
+        let any_port = PublishedPort {
+            port: None,
+            ..port("127.0.0.1", 20000)
+        };
+        for refused in [
+            port("127.0.0.1", 20002),
+            port("0.0.0.0", 20000),
+            port("127.0.0.2", 20000),
+            port("192.0.2.1", 20000),
+            port("::", 20000),
+            port("::1", 20000),
+            port("::ffff:127.0.0.1", 20000),
+            every_address,
+            any_port,
+        ] {
+            // Only the port at fault is named.
+            posture.published_ports = vec![port("127.0.0.1", 20001), refused.clone()];
+            let expected = Violation::PublishedPorts(vec![refused]);
+            assert_eq!(audit(&posture, &[], &given), [expected]);
+        }
+    }
+
     #[test]
     fn a_safe_container_has_nothing_to_report() {
-        assert_eq!(audit(&safe(), &[]), []);
+        assert_eq!(audit(&safe(), &[], &NO_PORT), []);
         assert_eq!(advisories(&safe()), []);
     }
 
@@ -557,8 +647,8 @@ mod tests {
                 5,
             ),
             (
-                |p| p.published_ports = vec!["80/tcp".into()],
-                Violation::PublishedPorts(vec!["80/tcp".into()]),
+                |p| p.published_ports = vec![port("127.0.0.1", 20000)],
+                Violation::PublishedPorts(vec![port("127.0.0.1", 20000)]),
                 5,
             ),
         ];
@@ -567,7 +657,7 @@ mod tests {
             break_it(&mut posture);
             assert_eq!(expected.criterion(), criterion);
             assert!(!expected.to_string().is_empty());
-            assert_eq!(audit(&posture, &[]), [expected]);
+            assert_eq!(audit(&posture, &[], &NO_PORT), [expected]);
         }
     }
 
@@ -576,22 +666,22 @@ mod tests {
         let mut posture = safe();
         posture.effective_capabilities = vec!["CAP_CHOWN".into(), "CAP_SYS_CHROOT".into()];
         assert_eq!(
-            audit(&posture, &[]),
+            audit(&posture, &[], &NO_PORT),
             [Violation::CapabilitiesNotAllowed(vec![
                 "CAP_SYS_CHROOT".into()
             ])]
         );
         posture.effective_capabilities = vec!["CAP_CHOWN".into(), "CAP_SETUID".into()];
-        assert_eq!(audit(&posture, &[]), []);
+        assert_eq!(audit(&posture, &[], &NO_PORT), []);
     }
 
     #[test]
     fn a_joined_network_must_belong_to_the_workspace() {
         let mut posture = safe();
         posture.joined_container = Some("abc".into());
-        assert_eq!(audit(&posture, &["abc"]), []);
+        assert_eq!(audit(&posture, &["abc"], &NO_PORT), []);
         assert_eq!(
-            audit(&posture, &["def"]),
+            audit(&posture, &["def"], &NO_PORT),
             [Violation::ForeignContainerNetwork]
         );
     }
@@ -607,7 +697,7 @@ mod tests {
             memory_bytes: Some((64 << 20) + 1),
             pids: Some(65),
         };
-        assert_eq!(audit(&posture, &[]), []);
+        assert_eq!(audit(&posture, &[], &NO_PORT), []);
         let found = excesses(&posture, &applicable);
         let text: Vec<_> = found.iter().map(ToString::to_string).collect();
         assert_eq!(
@@ -628,7 +718,7 @@ mod tests {
         posture.limits = ObservedLimits::default();
         assert_eq!(excesses(&posture, &applicable), []);
         assert_eq!(
-            audit(&posture, &[]),
+            audit(&posture, &[], &NO_PORT),
             [
                 Violation::NoCpuLimit,
                 Violation::NoMemoryLimit,
@@ -643,7 +733,7 @@ mod tests {
         posture.read_only_rootfs = false;
         posture.writable_binds = vec!["/srv/x".into()];
         posture.swap_beyond_memory = true;
-        assert_eq!(audit(&posture, &[]), []);
+        assert_eq!(audit(&posture, &[], &NO_PORT), []);
         assert_eq!(advisories(&posture).len(), 3);
     }
 }

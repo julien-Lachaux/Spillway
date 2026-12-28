@@ -370,6 +370,7 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     // Read before the command, as the limits: it must not move what is protected.
     let mut mounts = mount_rules(context, &record.project, &record.worktree);
     lend_rules(context, record, &mut mounts)?;
+    mounts.allow_ports(record.ports.values().copied());
 
     let (hook, port) = match &how {
         How::Command(argv) => {
@@ -395,7 +396,12 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     let audited = async {
         // No slug is reserved meanwhile, so no object of a new workspace can be taken for ours.
         let _environment = context.store.lock_environment()?;
-        let scope = context.scope(&record.slug, &context.store.load_all()?)?;
+        let stored = context.store.load_all()?;
+        let scope = context.scope(&record.slug, &stored)?;
+        // Read now, unlike the rest: another workspace may have reserved some during the command.
+        for other in stored.records.iter().filter(|r| r.slug != record.slug) {
+            mounts.lend_ports(other.slug.clone(), other.ports.values().copied());
+        }
         workspace::audit(engine.as_ref(), &scope, &applicable, STOP_GRACE, &mounts)
             .await
             .map_err(engine_error)

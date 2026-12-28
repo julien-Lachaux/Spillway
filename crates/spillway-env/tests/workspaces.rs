@@ -4054,41 +4054,71 @@ fn two_workspaces_of_a_project_share_no_name_and_no_port() {
     assert_eq!(m.variables("demo-feat")["DB_PORT"], one["DB_PORT"]);
 }
 
-/// What the documentation says of the containers that take a reserved port.
+impl Machine {
+    /// A container started by hand, after `up`, that publishes a port of the environment.
+    fn publish(&self, slug: &str, address: &str, port: &str) -> String {
+        let database = Container { name: "db", ..WEB };
+        let published = format!(
+            r#""PortBindings":{{"5432/tcp":[{{"HostIp":"{address}","HostPort":"{port}"}}]}}"#
+        );
+        let lines = self
+            .start(slug, &database)
+            .replace(r#""PortBindings":{}"#, &published);
+        assert!(lines.contains(&published));
+        let done = Command::new("/bin/sh").args(["-c", &lines]).status();
+        assert!(done.unwrap().success());
+        id_of(&format!("ws-{slug}-db"))
+    }
+}
+
 #[test]
-fn a_container_that_publishes_a_port_is_left_alone_only_without_the_workspaces_name() {
+fn a_container_publishes_a_reserved_port_and_leaves_with_its_workspace() {
     let m = Machine::with_env_file(&format!("{DEFINITION}{ENV_FILE}"), ".env\n");
     data(&m.up("feat"));
-    let port = m.variables("demo-feat")["TEST_DB_PORT"].clone();
-    let database = Container { name: "db", ..WEB };
-    let published =
-        format!(r#""PortBindings":{{"5432/tcp":[{{"HostIp":"127.0.0.1","HostPort":"{port}"}}]}}"#);
-    let lines = m
-        .start("demo-feat", &database)
-        .replace(r#""PortBindings":{}"#, &published);
-    assert!(lines.contains(&published));
-    let run = |lines: &str| {
-        let done = Command::new("/bin/sh").args(["-c", lines]).status();
-        assert!(done.unwrap().success());
-    };
-
-    // Started by hand, as `{slug}-test`: neither refused by the next `up` nor removed by `down`.
-    run(&lines.replace("ws-demo-feat-db", "demo-feat-test"));
+    data(&m.up("feat-2"));
+    let ids = ["demo-feat", "demo-feat-2"]
+        .map(|slug| m.publish(slug, "127.0.0.1", &m.variables(slug)["TEST_DB_PORT"]));
+    // The names of the second begin like the first's: each is judged with its own ports.
     data(&m.up("feat"));
+    data(&m.up("feat-2"));
+    for id in &ids {
+        assert!(!m.read("engine/log").contains(&format!("stop {id}")));
+    }
     data(&m.rpc("workspace.down", json!({"slug": "demo-feat"})));
-    let id = id_of("ws-demo-feat-db");
-    let container = m.path(&format!("engine/containers/{id}"));
-    assert!(container.is_file());
+    let left = ids.map(|id| m.path(&format!("engine/containers/{id}")).exists());
+    assert_eq!(left, [false, true]);
+}
 
-    // With the name of the workspace, it is one of its containers.
+#[test]
+fn a_container_that_publishes_anything_else_is_refused() {
+    let m = Machine::with_env_file(&format!("{DEFINITION}{ENV_FILE}"), ".env\n");
     data(&m.up("feat"));
-    run(&lines);
-    let e = failure(&m.up("feat"), "posture_violation");
-    assert!(
-        e["message"].as_str().unwrap().contains("published ports"),
-        "{e}"
-    );
-    assert!(m.read("engine/log").contains(&format!("stop {id}")));
+    data(&m.up("feat-2"));
+    let own = m.variables("demo-feat")["TEST_DB_PORT"].clone();
+    let other = m.variables("demo-feat-2")["TEST_DB_PORT"].clone();
+    for (address, port) in [
+        ("0.0.0.0", own.as_str()),
+        ("", &own),
+        ("127.0.0.1", &other),
+        ("127.0.0.1", "8080"),
+        ("127.0.0.1", ""),
+    ] {
+        let id = m.publish("demo-feat", address, port);
+        let e = failure(&m.up("feat"), "posture_violation");
+        let message = e["message"].as_str().unwrap();
+        assert!(
+            message.contains("published ports: 5432/tcp"),
+            "{address}:{port} {e}"
+        );
+        assert!(m.read("engine/log").contains(&format!("stop {id}")));
+    }
+}
+
+#[test]
+fn a_project_without_an_environment_file_publishes_no_port() {
+    let m = Machine::with_env_file(DEFINITION, "");
+    m.publish("demo-feat", "127.0.0.1", "20000");
+    failure(&m.up("feat"), "posture_violation");
 }
 
 #[test]

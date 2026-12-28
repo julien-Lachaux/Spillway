@@ -127,7 +127,8 @@ change, as `runs.image`: a Spillway release that predates it refuses it as an un
 variables `spillway-env` writes there at each start, so that two workspaces of a project share neither
 a name nor a port. The project chooses the file and the names: Spillway knows none of its tools. A
 value may hold `{slug}`, `{name}`, `{host}`, `{url}` and `{port:<label>}`, and no other brace, no quote
-and no backslash. The variables are written to the file only: given to `up` and `down` as environment
+and no backslash. A container of the workspace may publish a `{port:<label>}` on `127.0.0.1`, and no other
+port (`spec-container-engine.md`, criterion 5). The variables are written to the file only: given to `up` and `down` as environment
 variables, they could change what an approved command does. Since its content differs in each
 workspace, the file may not be one that their approval covers (`env_file_covered`). The table was
 added without a schema version change, as `runs.image`.

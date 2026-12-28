@@ -260,15 +260,15 @@ read, and `up` fills it in for each workspace:
 path = ".env"                     # ignored by Git
 
 [workspace.env_file.variables]    # the names your tools read
-TEST_STACK = "{slug}-test"
+TEST_STACK = "{name}-test"
 TEST_DB_PORT = "{port:test-db}"
 TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
 ```
 
 | In a value | Becomes |
 | --- | --- |
-| `{slug}` | the slug, for the name of what is started afterwards |
-| `{name}` | `ws-<slug>`, for the containers, volumes and networks of the application: `up` checks them and `down` removes them |
+| `{slug}` | the slug |
+| `{name}` | `ws-<slug>`, the start of the names of the workspace's containers, volumes and networks: `up` checks them and `down` removes them |
 | `{host}`, `{url}` | the address of the workspace, empty without an application |
 | `{port:<label>}` | a free port between 20000 and 29999; the same label gives the same port |
 
@@ -278,12 +278,15 @@ TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
 - A workspace keeps its ports until `down`; no other workspace of the environment gets them. Spillway
   does not reserve them against other programs: it only checks that nothing listens there when it
   chooses them. At most 20 labels.
-- **The containers of the workspace still publish no port.** These ports are for what is started
-  afterwards in the worktree. Make it listen on `127.0.0.1` only.
-- **Do not name a container that publishes a port after `{name}`**: the next `up` would take it for one
-  of the workspace's, refuse it (`posture_violation`) and stop it. Use `{slug}-test`, for example.
-  `down` does not remove such a container, nor its volumes and networks: whoever started them, person
-  or agent, removes them before `down`.
+- **A container of the workspace may publish these ports, on `127.0.0.1` only**, for example
+  `127.0.0.1:${TEST_DB_PORT}:5432` in a compose file. Any other port is refused at the next `up`
+  (`posture_violation`), which stops the workspace: a port without an address, on another address, chosen
+  by the engine, or reserved by another workspace.
+- **Name what you start after `{name}`**, as `TEST_STACK` above: it follows the rules of the workspace's
+  containers (limits, capabilities, mounts), and `down` removes it with its volumes and networks. With
+  another name, `up` does not check it and `down` leaves it on the environment.
+- **A published port is open to every program of the environment**, the agents of the other workspaces
+  included. Give a test database a password, and no real data.
 - Git must ignore the file, and its folder must exist in the repository. A link is refused.
 - Do not name the file in `up`, `down` or `reads`: their approval covers the content of the files, and
   this one differs in each workspace. The variables are not given to these commands as environment
@@ -301,7 +304,8 @@ environments, applies none of these rules: nothing is refused or warned about th
 have not been ported to it.
 
 After the command, `up` checks every container of the workspace against section 9 of
-[the container engine spec](../../specs/spec-container-engine.md). Two rules are about its
+[the container engine spec](../../specs/spec-container-engine.md). No container may publish a port, except
+[those reserved for the workspace](#environment-file-of-a-workspace), on `127.0.0.1`. Two rules are about its
 neighbours. A violation fails the workspace (`posture_violation`), stops its containers and
 removes its route; the message names the container and the reason.
 

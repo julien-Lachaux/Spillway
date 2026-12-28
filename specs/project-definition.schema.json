@@ -117,7 +117,7 @@
               "examples": [".env"]
             },
             "variables": {
-              "description": "Variables to write. In a value, `{slug}` is the workspace's slug, `{name}` is `ws-<slug>` (the prefix of the containers, volumes and networks of its application, which may not publish a port: name a container that takes a `{port:<label>}` otherwise, for example `{slug}-test`), `{host}` and `{url}` are its address (empty without a running application), and `{port:<label>}` is a free port of the environment, kept until the workspace is removed: the same label gives the same port, at most 20 labels. No other brace, no quote, no backslash. Names in upper case; the SPILLWAY_ prefix is reserved. Never put secrets here.",
+              "description": "Variables to write. In a value, `{slug}` is the workspace's slug, `{name}` is `ws-<slug>` (the prefix of its containers, volumes and networks, which are checked at each start and removed with it: name what the tools start after it, for example `{name}-test`), `{host}` and `{url}` are its address (empty without a running application), and `{port:<label>}` is a free port of the environment, kept until the workspace is removed: the same label gives the same port, at most 20 labels. A container of the workspace may publish such a port on 127.0.0.1 only, and no other port. No other brace, no quote, no backslash. Names in upper case; the SPILLWAY_ prefix is reserved. Never put secrets here.",
               "type": "object",
               "maxProperties": 50,
               "propertyNames": {
@@ -129,7 +129,7 @@
                 "maxLength": 1024,
                 "pattern": "^([^{}'\"\\\\\\u0000-\\u001f\\u007f]|\\{(slug|name|host|url|port:[a-z][a-z0-9-]{0,30})\\})*$"
               },
-              "examples": [{ "TEST_STACK": "{slug}-test", "DB_PORT": "{port:db}", "DB_URL": "postgres://localhost:{port:db}/app" }]
+              "examples": [{ "TEST_STACK": "{name}-test", "DB_PORT": "{port:db}", "DB_URL": "postgres://localhost:{port:db}/app" }]
             }
           }
         },

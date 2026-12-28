@@ -451,7 +451,7 @@ async fn hardening(ctx: &Ctx<'_>) -> Outcome {
     );
     ensure!(value("NoNewPrivs:") == "1", "new privileges: {lines:?}");
     let posture = ctx.engine().inspect(&id).await.step("inspect")?;
-    let violations = posture::audit(&posture, &[]);
+    let violations = posture::audit(&posture, &[], &Default::default());
     ensure!(violations.is_empty(), "violations: {violations:?}");
     let advisories = posture::advisories(&posture);
     ensure!(advisories.is_empty(), "advisories: {advisories:?}");
@@ -473,7 +473,7 @@ async fn hardening(ctx: &Ctx<'_>) -> Outcome {
         posture.effective_capabilities
     );
     ensure!(
-        posture::audit(&posture, &[]).is_empty(),
+        posture::audit(&posture, &[], &Default::default()).is_empty(),
         "an allowed capability is reported"
     );
     Ok(())
