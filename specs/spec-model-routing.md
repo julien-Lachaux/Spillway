@@ -95,7 +95,7 @@ declares.
   feature into tasks, drafting a brief). It exists because some accesses allow very few
   requests per day but large ones.
 
-### Initial content (validated 2026-12-19)
+### Initial content (validated 2026-12-19, changed 2026-12-28)
 
 Scores: Artificial Analysis Coding Agent Index v1.1 (agent systems on development tasks), read
 on 2026-12-19. Each score was obtained in its vendor's own tool, so gaps under 5 points mean
@@ -108,21 +108,25 @@ generation score.
 | 5 | Claude Opus 5.6 | Anthropic | subscription, on validation | none |
 | 5 | Claude Sonnet 5.6 | Anthropic | subscription, on validation | none |
 | 4 | Kimi K3.1 Pro | NVIDIA | free | 48.6 |
-| 3 | Mistral 5 Flash | Mistral | subscription | 43.1 |
-| 3 | Mistral Large 4 | Mistral | subscription | 40.6 |
-| 2 | Mistral 5 Nano | Mistral | subscription | 31.3 |
+| 3 | Nemotron 3 Ultra | NVIDIA | free | none |
+| 3 | Mistral 5 Flash | Mistral | subscription, suspended | 43.1 |
+| 3 | Mistral Large 4 | Mistral | subscription, suspended | 40.6 |
+| 2 | Mistral 5 Nano | Mistral | subscription, suspended | 31.3 |
 | 2 | GLM-5.3-Flash | NVIDIA | free | 36.8 |
 | 2 | Step 5 Preview | NVIDIA | free | 35.8 |
 | 1 | Gemini 3.5 Flash-Lite | Google | free | none |
 | 1 | Gemini 3.1 Flash-Lite | Google | free | none |
-| 1 | Nemotron 3 Ultra | NVIDIA | free | none |
+| 1 | Nemotron 3.5 Super | NVIDIA | free | none |
+
+Operator decisions of 2026-12-28: the Mistral models are suspended until further notice, so they
+stay out of `routing.toml`; Nemotron 3 Ultra moves from level 1 to level 3, which had no model
+left; Nemotron 3.5 Super enters at level 1.
 
 Single-request lane: Gemini 4 Hydrogen (52.3), Gemini 3.8 Flash, Gemini 3.6 Flash, Gemini
 Helium (free, about 20 requests a day each).
 
-Outside the matrix, waiting for figures from real use: Nemotron 3.5 Super (first feedback
-expected from a project that tried it), Qwen4 35B, MiniMax M3.1 Flash. Local models are out of
-the system for now (operator's decision).
+Outside the matrix, waiting for figures from real use: Qwen4 35B, MiniMax M3.1 Flash.
+Local models are out of the system for now (operator's decision).
 
 This table is the operator's data, shown here as the first content of the matrix file. It
 does not belong in the code: the binaries name no model and no provider.
