@@ -75,7 +75,7 @@ import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { sshAgentKey, waitingKey, waitingOf } from "./approvals";
 import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
-import { approvalText, briefText, deployText, emptyText, groupText, projectFormText, text, wizardText } from "./strings";
+import { approvalText, briefText, deployText, emptyText, groupText, projectFormText, providerText, text, wizardText } from "./strings";
 import { explain } from "./failure";
 import { reread } from "./load";
 import { newsOf } from "./news";
@@ -663,7 +663,9 @@ useShortcuts({
 const windowTitle = computed(() =>
   route.value.screen === "docs"
     ? `${pageOf(language.value, topic.value.page)?.title} · ${title.value}`
-    : title.value,
+    : route.value.screen === "configuration" && route.value.part
+      ? route.value.part.startsWith("new") ? providerText.addTitle : providerText.edit
+      : title.value,
 );
 watch(() => creating.value?.title ?? windowTitle.value, (value) => (document.title = `${value} · Spillway`), { immediate: true });
 watch(route, async () => {

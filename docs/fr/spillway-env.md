@@ -480,7 +480,7 @@ JSON
 
 Sur un environnement distant, un fournisseur est une commande que les agents lancent, donc le fichier est à root : ces
 commandes répondent `not_permitted`, sauf `set --dry-run`, qui donne à root ce qu'il doit écrire. L'application de
-bureau ([Configuration › Fournisseurs de modèles](desktop.md#fournisseurs-de-modèles)) montre les étapes.
+bureau ([Configuration › Fournisseurs de modèles](guide/tasks.md#fournisseurs-de-modèles)) montre les étapes.
 
 ### Dépôts fiables
 
@@ -1082,4 +1082,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: a74dc4744cdff209aa24b1808ed152301b94b4b3 -->
+<!-- translates: 22a6277e7b2b7661bc60feba98a0a4ab5eefb668 -->

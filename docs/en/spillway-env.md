@@ -514,7 +514,7 @@ JSON
 
 On a remote environment a provider is a command the agents run, so the file is root's: these commands answer
 `not_permitted`, except `set --dry-run`, which gives root what to write. The desktop app
-([Configuration › Model providers](desktop.md#model-providers)) shows the steps.
+([Configuration › Model providers](guide/tasks.md#model-providers)) shows the steps.
 
 ### Trusted repositories
 

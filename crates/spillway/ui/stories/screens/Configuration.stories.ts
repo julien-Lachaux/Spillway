@@ -42,7 +42,41 @@ const undeclared = () => ({
   ),
   configuration: { ...only(["local", "dev-server-1"]).configuration!, providers: [] },
 });
-const isolated = "Autoriser aussi les modes sandbox et conteneur";
+/** Declared, with what the sandbox and the containers need. */
+const declared = () => {
+  const list = undeclared();
+  const on = (home: string, folder: string) => {
+    const program = `${home}/.local/bin/claude`;
+    return {
+      provider: "anthropic",
+      command: [program, "-p", "--model", "{model}"],
+      test: [program, "auth", "status"],
+      models: {},
+      quota: null,
+      note: null,
+      container: {
+        program,
+        program_found: true,
+        command: ["/agent", "-p", "--model", "{model}"],
+        key: "CLAUDE_CODE_OAUTH_TOKEN",
+        key_file: `${folder}/keys/anthropic`,
+        key_readable: true,
+      },
+    };
+  };
+  const row = { provider: "anthropic", configured: true, responds: true };
+  return {
+    ...list,
+    described: {
+      local: [on("/home/me", "/home/me/.config/spillway")],
+      "dev-server-1": [on("/home/agent", "/etc/spillway")],
+    },
+    configuration: {
+      ...list.configuration,
+      providers: [{ ...row, environment: "local" }, { ...row, environment: "dev-server-1" }],
+    },
+  };
+};
 export const ProvidersNone = screen("Fournisseurs, aucun déclaré", "#/configuration/providers", { data: undeclared() });
 export const ProviderNew = screen("Fournisseurs, ajouter", "#/configuration/providers/new", { data: undeclared() });
 export const ProviderNames = screen("Fournisseurs, noms des modèles", "#/configuration/providers/new%2Flocal%2Fopencode-nvidia", {
@@ -53,13 +87,17 @@ export const ProviderReview = screen("Fournisseurs, relire", "#/configuration/pr
   data: undeclared(),
   then: ["Relire"],
 });
-export const ProviderIsolated = screen("Fournisseurs, sandbox et clé", "#/configuration/providers/new", {
-  data: undeclared(),
-  then: [{ box: isolated }, { field: "Clé", value: "made-up-key" }, "Relire"],
+export const ProviderDeclared = screen("Fournisseurs, déclarés", "#/configuration/providers", { data: declared() });
+export const ProviderIsolated = screen("Fournisseurs, sandbox et clé", "#/configuration/providers/edit%2Flocal%2Fanthropic", {
+  data: declared(),
 });
-export const ProviderRoot = screen("Fournisseurs, environnement distant", "#/configuration/providers/new%2Fdev-server-1%2Fclaude-code", {
-  data: undeclared(),
-  then: [{ box: isolated }, "Relire"],
+export const ProviderKey = screen("Fournisseurs, relire avec une clé", "#/configuration/providers/edit%2Flocal%2Fanthropic", {
+  data: declared(),
+  then: [{ field: "Clé", value: "made-up-key" }, "Relire"],
+});
+export const ProviderRoot = screen("Fournisseurs, environnement distant", "#/configuration/providers/edit%2Fdev-server-1%2Fanthropic", {
+  data: declared(),
+  then: ["Relire"],
 });
 export const Defaults = screen("Orchestrateur", "#/configuration/orchestrator");
 export const Approvals = screen("Validations", "#/configuration/approvals");

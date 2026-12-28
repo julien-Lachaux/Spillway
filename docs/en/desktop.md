@@ -211,31 +211,6 @@ folder, from the release of its version, checked against the checksums.
 What fails is kept in `errors.log`, beside the database of the interface: the command, its code and
 its message, never its arguments.
 
-## Model providers
-
-A provider goes through three states, which "Configuration > Fournisseurs de modèles" shows:
-
-- **installed**: its program is on the environment;
-- **connected**: its test command answers, so the account or the key of the tool is accepted;
-- **declared to Spillway**: it is in the environment's `providers.toml`, with the command to run. Only a
-  declared provider gets tasks. Logging in to a tool in a terminal does not declare it.
-
-The page lists the declared ones, and the known tools it finds that are not declared. "Ajouter un fournisseur"
-starts from a known tool (Claude Code, OpenCode with NVIDIA or with Gemini) or from any other command. These
-starting points are only in the window: Spillway's programs name no tool.
-
-- **Before anything is written**, the command, the test and the exact lines of the file are shown.
-- **The name** of the provider is the one of [`routing.toml`](model-routing.md#the-file). The page warns
-  about a model whose provider is declared nowhere, and about a provider without a model.
-- **The key** is only for agents in a sandbox or a container. On the workstation, the window sends it
-  to `spillway-env`, which writes it to a file that the account alone can read. The agent receives it in the
-  variable you name, so it can read it: use a limited key that you can revoke. In standard mode, the tool
-  uses its own login.
-- **On a remote environment**, the file is root's. The window gives the lines to paste and the command that
-  saves the key, then checks the result. It never asks for the key.
-
-The test runs outside the sandbox: it does not prove that the tool works in it.
-
 ## Approving commands
 
 A command of a project is launched only once [approved](spillway-env.md#approval-of-project-commands),
