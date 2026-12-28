@@ -70,3 +70,6 @@ One exception: the files that `spillway-project` copies into a project (agent de
 instructions, pre-push hook, definition schema) are under
 [MIT-0](crates/spillway-project/LICENSE-MIT-0), which asks for nothing, not even a notice. Your
 project keeps its own license.
+
+Each release comes with the licenses of its dependencies, in `THIRD-PARTY-LICENSES.txt`
+([how](docs/en/releases.md#the-licences-of-the-dependencies)).

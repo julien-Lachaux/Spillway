@@ -199,6 +199,21 @@ jobs:
         run: >-
           cargo deny --manifest-path crates/spillway/src-tauri/Cargo.toml --all-features --locked
           --config .github/deny.toml check advisories licenses sources
+      # What the view embeds, fonts included: its licences are listed too.
+      - name: Install the packages of the view (lockfile, no install scripts)
+        run: npm ci --omit=dev --ignore-scripts --no-audit
+        working-directory: crates/spillway/ui
+      # Refuses a dependency without a licence text, crate or npm package (docs/en/releases.md).
+      - name: Third-party licences
+        run: |
+          . scripts/release/assets.sh
+          node scripts/release/licences.ts "$licences"
+      # Shipped by `release build`.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: licences
+          path: THIRD-PARTY-LICENSES.txt
+          if-no-files-found: error
 
   # The Bash tooling of scripts/vps-dev-setup/ runs as root on live machines:
   # lint it and run its bats suite (as the non-root runner user, never as root).
@@ -520,6 +535,10 @@ jobs:
         with:
           pattern: native-*
           merge-multiple: true
+          path: target/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: licences
           path: target/release
       - name: SHA-256 checksums
         run: |
