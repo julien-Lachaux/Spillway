@@ -17,4 +17,4 @@ export const Settings = screen("Réglages du dépôt, étape guidée", "#/projec
 export const Commands = screen("Commandes à approuver", "#/approvals");
 export const New = screen("Créer un projet", "#/new-project");
 /** The workstation alone runs the tests itself. */
-export const WithoutRunner = screen("Projet sur un poste sans runner", "#/projects/demo-api", { data: { ...only(["local"]), orchestrators: [] } });
+export const WithoutRunner = screen("Projet sur un poste sans runner", "#/projects/demo-site", { data: { ...only(["local"]), orchestrators: [] } });
