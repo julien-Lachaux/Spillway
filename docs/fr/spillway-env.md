@@ -239,7 +239,7 @@ et `up` le remplit pour chaque workspace :
 path = ".env"                     # ignored by Git
 
 [workspace.env_file.variables]    # the names your tools read
-TEST_STACK = "{name}-test"
+TEST_STACK = "{name}_test"
 TEST_DB_PORT = "{port:test-db}"
 TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
 ```
@@ -263,6 +263,9 @@ TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
 - **Nommez ce que vous lancez d'après `{name}`**, comme `TEST_STACK` ci-dessus : il suit les règles des conteneurs du
   workspace (limites, capacités, montages), et `down` le supprime avec ses volumes et réseaux. Avec un autre nom, `up` ne le
   contrôle pas et `down` le laisse sur l'environnement.
+- **Mettez un `_` après `{name}`, pas un `-`.** Avec `{name}-test`, une branche `feat` et une branche `feat-test`
+  prétendraient aux mêmes noms : le conteneur de la première serait contrôlé et supprimé avec la seconde. Aucun slug ne
+  contient de `_`.
 - **Un port publié est ouvert à tout programme de l'environnement**, y compris les agents des autres workspaces. Donnez un
   mot de passe à une base de test, et aucune donnée réelle.
 - Git doit ignorer le fichier, et son dossier doit exister dans le dépôt. Un lien est refusé.
@@ -1040,4 +1043,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: 80b1fdf96be3992bfb968e077a104f048cd5d6b8 -->
+<!-- translates: a74dc4744cdff209aa24b1808ed152301b94b4b3 -->

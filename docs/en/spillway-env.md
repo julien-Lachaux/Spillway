@@ -260,7 +260,7 @@ read, and `up` fills it in for each workspace:
 path = ".env"                     # ignored by Git
 
 [workspace.env_file.variables]    # the names your tools read
-TEST_STACK = "{name}-test"
+TEST_STACK = "{name}_test"
 TEST_DB_PORT = "{port:test-db}"
 TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
 ```
@@ -285,6 +285,9 @@ TEST_DB_URL = "postgres://localhost:{port:test-db}/test"
 - **Name what you start after `{name}`**, as `TEST_STACK` above: it follows the rules of the workspace's
   containers (limits, capabilities, mounts), and `down` removes it with its volumes and networks. With
   another name, `up` does not check it and `down` leaves it on the environment.
+- **Put a `_` after `{name}`, not a `-`.** With `{name}-test`, a branch `feat` and a branch `feat-test`
+  would claim the same names: the container of the first would be judged and removed with the second. No
+  slug holds a `_`.
 - **A published port is open to every program of the environment**, the agents of the other workspaces
   included. Give a test database a password, and no real data.
 - Git must ignore the file, and its folder must exist in the repository. A link is refused.
