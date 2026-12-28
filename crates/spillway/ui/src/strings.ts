@@ -24,6 +24,7 @@ import type {
   Wanted,
   WorkspaceState,
 } from "./data/types";
+import type { Accent } from "./display";
 import type { InstallProblem } from "./github-setup";
 import type { ShownState } from "./rulesets";
 
@@ -916,6 +917,18 @@ export const displayText = {
   anywhere: "marchent sur tous les écrans.",
   back: "revient à 100\u00a0%.",
   said: (value: number) => `Zoom ${value}\u00a0%`,
+  colour: "Couleur principale",
+  colours: { pink: "Rose", violet: "Violet", blue: "Bleu", cyan: "Cyan", green: "Vert", yellow: "Jaune", orange: "Orange" } satisfies Record<Accent, string>,
+  preview: "Aperçu avec les couleurs d'état",
+  gauge: "Exemple de jauge, à 62\u00a0%",
+  states: { ok: "Joignable", warning: "Seuil atteint", danger: "Injoignable", info: "En cours" },
+  unchanged: "Les couleurs d'état (succès, avertissement, erreur, information) ne changent pas.",
+  shifts: {
+    blue: "Avec le bleu, l'information passe au cyan pour rester reconnaissable.",
+    green: "Avec le vert, le succès passe au turquoise pour rester reconnaissable.",
+    yellow: "Avec le jaune, l'avertissement passe à l'orange et l'erreur à un rouge plus rosé.",
+    orange: "Avec l'orange, l'avertissement passe au jaune et l'erreur à un rouge plus rosé.",
+  } as Partial<Record<Accent, string>>,
 };
 
 /** Configuration › Orchestrateur, Versions and the providers' quota. */

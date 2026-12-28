@@ -9,6 +9,7 @@ import BaseButton from "../src/components/BaseButton.vue";
 import BaseCard from "../src/components/BaseCard.vue";
 import CheckBox from "../src/components/CheckBox.vue";
 import ChoiceCard from "../src/components/ChoiceCard.vue";
+import ColourSwatches from "../src/components/ColourSwatches.vue";
 import DataTable from "../src/components/DataTable.vue";
 import EmptyState from "../src/components/EmptyState.vue";
 import FilterTabs from "../src/components/FilterTabs.vue";
@@ -222,6 +223,21 @@ describe("the controls", () => {
     fireEvent.click(radio);
     expect(typed.value).toBe("private");
   });
+
+  it("ColourSwatches names each colour, and gives the one chosen", () => {
+    typed.value = "pink";
+    const options = [
+      { value: "pink", label: "Rose" },
+      { value: "cyan", label: "Cyan" },
+    ];
+    control(ColourSwatches, { options, "aria-label": "Couleur" });
+    expect(screen.getByRole("radiogroup", { name: "Couleur" })).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Rose" }).checked).toBe(true);
+    const cyan = screen.getByRole<HTMLInputElement>("radio", { name: "Cyan" });
+    expect(cyan.closest("label")!.dataset.accent).toBe("cyan");
+    fireEvent.click(cyan);
+    expect(typed.value).toBe("cyan");
+  });
 });
 
 describe("DataTable", () => {
@@ -313,7 +329,7 @@ describe("the views use the components, not what they are made of", () => {
     ["a pill", /class="[^"]*\bbadge\b/, ["StatePill"]],
     ["a card, a tile or a banner", /class="([^"]* )?(card|tile|banner)[ "]/, ["BaseCard", "KpiTile", "BaseBanner"]],
     // The rows of its table are the choices: neither a label beside them nor a frame.
-    ["a field", /<(label|input|textarea)\b/, ["FormField", "TextInput", "CheckBox", "ChoiceCard", "GithubRepositoryPicker"]],
+    ["a field", /<(label|input|textarea)\b/, ["FormField", "TextInput", "CheckBox", "ChoiceCard", "ColourSwatches", "GithubRepositoryPicker"]],
     ["a table", /<table\b/, ["DataTable"]],
     ["tabs", /<Tabs|class="([^"]* )?tabs[ "]/, ["TabGroup", "FilterTabs"]],
     ["a gauge", /class="([^"]* )?gauge[ "]/, ["GaugeBar"]],

@@ -14,4 +14,5 @@ export const Limits = screen("Limites", "#/configuration/limits");
 export const Alerts = screen("Alertes", "#/configuration/alerts");
 export const News = screen("Notifications", "#/configuration/notifications");
 export const Display = screen("Affichage", "#/configuration/display");
+export const DisplayYellow = screen("Affichage, en jaune", "#/configuration/display", { accent: "yellow" });
 export const Shortcuts = screen("Raccourcis", "#/configuration/shortcuts");

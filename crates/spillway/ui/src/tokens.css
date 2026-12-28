@@ -1,4 +1,4 @@
-/* Generated from design-system/spillway.tokens.json, version 1.10.0 of the design system: do not
+/* Generated from design-system/spillway.tokens.json, version 1.11.0 of the design system: do not
    edit, run `npm run tokens`. The only place where a colour is written. */
 :root {
   /* well: Recessed ground: around the window, title bar, status bar, fields, lists, journal. */
@@ -121,8 +121,8 @@
   --shadow-float: 0 8px 24px color-mix(in srgb, var(--color-chrome) 75%, transparent);
 }
 
-/* What lights up does so in its own colour: pink, unless told otherwise here. `--glow` is the halo,
-   `--glow-core` the picture inside it. */
+/* What lights up does so in its own colour: the main one, unless told otherwise here. `--glow` is the
+   halo, `--glow-core` the picture inside it. */
 :root {
   --glow: var(--color-brand);
   --glow-core: var(--color-neon);
@@ -149,7 +149,7 @@
 }
 
 /* Written once, for each place that sets `--glow`: a custom property is computed where it is
-   declared, so a halo inherited from the root would stay pink. */
+   declared, so a halo inherited from the root would keep the main colour. */
 :root,
 .danger,
 .toast {
@@ -163,4 +163,118 @@
     drop-shadow(0 0 1px var(--glow))
     drop-shadow(0 0 4px color-mix(in srgb, var(--glow) 85%, transparent))
     drop-shadow(0 0 9px color-mix(in srgb, var(--glow) 45%, transparent));
+}
+
+/* The main colour, chosen on the root. A state too close to it gives way. The logo stays pink. */
+[data-accent="pink"] {
+  /* brand: Pink of the logo, for what is drawn: borders, focus, halos. Never for text (4.2:1). */
+  --color-brand: #e3197e;
+  /* accent: Light pink, for what is read: links, labels, gauges and curves. */
+  --color-accent: #f472b6;
+  /* brand-hot: Lit core of the neon. */
+  --color-neon: #ffd0e8;
+  /* accent-bg: What is selected, and the primary button at rest. */
+  --color-accent-bg: color-mix(in srgb, var(--color-brand) 16%, transparent);
+  /* ok: Success: reachable, compliant. */
+  --color-ok: #19e391;
+  /* warn: Warning: a limit is reached. */
+  --color-warning: #e3a019;
+  /* crit: Error: unreachable, saturated, failed. An orange red, not to be taken for the pink. */
+  --color-danger: #f25131;
+  /* info: Neutral information. */
+  --color-info: #2e8af2;
+  /* ok-bg: Ground of a success banner or toast; the text on it stays in the colour of texts. */
+  --color-ok-bg: #11342c;
+  /* warn-bg: Ground of a warning. */
+  --color-warning-bg: #312a19;
+  /* crit-bg: Ground of an error. */
+  --color-danger-bg: #331d1d;
+  /* info-bg: Ground of an information. */
+  --color-info-bg: #14263c;
+  /* crit-hover: Under the red label of a hovered button: crit-bg would leave it just below 4.5:1. */
+  --color-danger-hover: #2f1c1c;
+}
+
+[data-accent="violet"] {
+  /* brand: Violet, for what is drawn. */
+  --color-brand: #9a4dff;
+  /* accent: Violet, for what is read. */
+  --color-accent: #bb8fff;
+  /* brand-hot: Violet, lit core of the neon. */
+  --color-neon: #e8daff;
+}
+
+[data-accent="blue"] {
+  /* brand: Blue, for what is drawn. */
+  --color-brand: #4a5fff;
+  /* accent: Blue, for what is read. */
+  --color-accent: #93a4ff;
+  /* brand-hot: Blue, lit core of the neon. */
+  --color-neon: #d9e0ff;
+  /* info: Information: cyan, not to be taken for the blue. */
+  --color-info: #24d0f0;
+  /* info-bg: Ground of an information. */
+  --color-info-bg: #12313b;
+}
+
+[data-accent="cyan"] {
+  /* brand: Cyan, for what is drawn. */
+  --color-brand: #00c2dc;
+  /* accent: Cyan, for what is read. */
+  --color-accent: #2fe0f5;
+  /* brand-hot: Cyan, lit core of the neon. */
+  --color-neon: #cdf9ff;
+}
+
+[data-accent="green"] {
+  /* brand: Green, for what is drawn. */
+  --color-brand: #2fd010;
+  /* accent: Green, for what is read. */
+  --color-accent: #62ee3e;
+  /* brand-hot: Green, lit core of the neon. */
+  --color-neon: #dcffd2;
+  /* ok: Success: turquoise, not to be taken for the green. */
+  --color-ok: #14dcb4;
+  /* ok-bg: Ground of a success. */
+  --color-ok-bg: #103332;
+}
+
+[data-accent="yellow"] {
+  /* brand: Yellow, for what is drawn. */
+  --color-brand: #e6d600;
+  /* accent: Yellow, for what is read. */
+  --color-accent: #f6ea3a;
+  /* brand-hot: Yellow, lit core of the neon. */
+  --color-neon: #fffbc8;
+  /* accent-bg: What is selected: a lighter tint, or a secondary text on it would be under 4.5:1. */
+  --color-accent-bg: color-mix(in srgb, var(--color-brand) 14%, transparent);
+  /* warn: Warning: orange, not to be taken for the yellow. */
+  --color-warning: #f5891d;
+  /* warn-bg: Ground of a warning. */
+  --color-warning-bg: #34261a;
+  /* crit: Error: a pinker red, not to be taken for the yellow. */
+  --color-danger: #f8485a;
+  /* crit-bg: Ground of an error. */
+  --color-danger-bg: #341b23;
+  /* crit-hover: Under the red label of a hovered button. */
+  --color-danger-hover: #301a22;
+}
+
+[data-accent="orange"] {
+  /* brand: Orange, for what is drawn. */
+  --color-brand: #ff7a00;
+  /* accent: Orange, for what is read. */
+  --color-accent: #ff9a3d;
+  /* brand-hot: Orange, lit core of the neon. */
+  --color-neon: #ffe2c8;
+  /* warn: Warning: yellow, not to be taken for the orange. */
+  --color-warning: #f0d020;
+  /* warn-bg: Ground of a warning. */
+  --color-warning-bg: #33311a;
+  /* crit: Error: a pinker red, not to be taken for the orange. */
+  --color-danger: #fb4668;
+  /* crit-bg: Ground of an error. */
+  --color-danger-bg: #351b26;
+  /* crit-hover: Under the red label of a hovered button. */
+  --color-danger-hover: #301a24;
 }

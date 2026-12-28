@@ -1,3 +1,4 @@
+import { accents } from "../src/display";
 import { axeViolations, expect, open, test, title } from "./fixtures";
 
 const drawn = "data-zoom";
@@ -46,3 +47,30 @@ test("the first launch and a dialog can be zoomed too", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute(drawn, "1.25");
   await expect(page.locator(".zoom-note")).toHaveText(/Zoom 125/);
 });
+
+test("the main colour is chosen with the arrows, everywhere at once, and the next start keeps it", async ({ page }) => {
+  await open(page, "#/configuration/display");
+  const root = page.locator("html");
+  const drawn = () => page.locator(".gauge-fill").first().evaluate((bar) => getComputedStyle(bar).fill);
+  const pink = await drawn();
+  await page.getByRole("radio", { name: "Rose" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "Violet" })).toBeChecked();
+  await expect(root).toHaveAttribute("data-accent", "violet");
+  expect(await drawn()).not.toBe(pink);
+  await page.reload();
+  await expect(title(page)).toBeVisible();
+  await expect(root).toHaveAttribute("data-accent", "violet");
+  await expect(page.getByRole("radio", { name: "Violet" })).toBeChecked();
+});
+
+for (const accent of accents) {
+  test(`has no axe violation in ${accent}`, async ({ page }) => {
+    await page.addInitScript((kept) => localStorage.setItem("spillway.display.accent", kept), accent);
+    for (const hash of ["#/configuration/display", "#/overview", "#/tasks/new"]) {
+      await open(page, hash);
+      await expect(page.locator("html")).toHaveAttribute("data-accent", accent);
+      expect(await axeViolations(page), hash).toEqual([]);
+    }
+  });
+}

@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { tokensCss } from "../design-system/css";
-import { flatten, versionOf, type Colour, type ShadowLayer } from "../design-system/tokens";
+import { flatten, mainColours, versionOf, type Colour, type ShadowLayer } from "../design-system/tokens";
+import { accents } from "../src/display";
 
 const read = (file: string) => readFileSync(file, "utf8");
 const source = JSON.parse(read("design-system/spillway.tokens.json")) as Record<string, unknown>;
@@ -29,6 +30,15 @@ const px = (value: number) => ({ value, unit: "px" });
 describe("the source of the tokens", () => {
   it("is what src/tokens.css was generated from (npm run tokens)", async () => {
     expect(await tokensCss(source)).toBe(read("src/tokens.css"));
+  });
+
+  it("holds the main colours of the settings, and puts what each changes in its own group", () => {
+    expect(mainColours(tokens)).toEqual([...accents]);
+    const names = new Set(tokens.filter(({ extension }) => !extension.main).map(({ extension }) => extension.css));
+    for (const { path, extension } of tokens.filter((token) => token.path.startsWith("main."))) {
+      expect(path.split(".")[1], path).toBe(extension.main);
+      expect(names, path).toContain(extension.css);
+    }
   });
 
   it("describes every token and says what it is in CSS", () => {
@@ -129,6 +139,21 @@ describe("the generated style sheet", () => {
     );
     expect(sheet).toContain('--font-ui: "IBM Plex Sans", sans-serif;');
     expect(sheet).toContain("--type-h1: 600 18px/1.3 var(--font-ui);");
+  });
+
+  it("writes apart what a main colour replaces, and the default beside it", async () => {
+    const violet = {
+      $value: { colorSpace: "srgb", components: [0.6, 0.302, 1], hex: "#994dff" },
+      $description: "Violet.",
+      $extensions: css("--color-brand", { main: "violet" }),
+    };
+    const sheet = await tokensCss(small({}, { main: { $type: "color", violet: { brand: violet } } }));
+    expect(sheet.match(/--color-brand: #[0-9a-f]+/g)).toEqual([
+      "--color-brand: #ff0080",
+      "--color-brand: #ff0080",
+      "--color-brand: #994dff",
+    ]);
+    expect(sheet).toMatch(/\[data-accent="pink"\] \{[^}]*#ff0080;\n\}\n\n\[data-accent="violet"\] \{[^}]*#994dff;\n\}\n$/);
   });
 
   it("leaves out a token that no rule reads", async () => {

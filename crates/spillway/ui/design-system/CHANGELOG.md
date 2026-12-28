@@ -5,6 +5,16 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.11.0
+
+The main colour can be chosen among seven. Pink stays the default, and the logo stays pink.
+
+- Six groups of tokens under `main`: violet, blue, cyan, green, yellow and orange. Each replaces `brand`,
+  `accent` and `brand-hot`, and the states that would be taken for it: `info` with the blue, `ok` with the
+  green, `warn` and `crit` with the yellow and the orange.
+  The yellow has a lighter `accent-bg` too, for the texts over it.
+- Swatch 1.0.0: the choice of a main colour.
+
 ## 1.10.0
 
 The window can be zoomed. No token changes.
