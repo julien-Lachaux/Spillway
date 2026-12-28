@@ -92,6 +92,7 @@ export function tauriClient(invoke: Invoke): DataClient {
     checkEnvironment: (environment) => call("check_environment", { environment }),
     stopTask: (orchestrator, task) => call("task_stop", { orchestrator, task }),
     retryTask: (orchestrator, task) => call("task_retry", { orchestrator, task }),
+    workspacesOnGithub: (fresh) => call("workspaces_on_github", { fresh }),
     publicationRecap: (orchestrator, task) => call("task_publication_recap", { orchestrator, task }),
     publishTask: (orchestrator, task, title, commit) => call("task_publish", { orchestrator, task, title, commit }),
     publication: (orchestrator, task) => call("task_publication", { orchestrator, task }),

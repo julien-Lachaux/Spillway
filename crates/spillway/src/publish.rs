@@ -326,7 +326,7 @@ fn push_failure(failure: Failure) -> Failure {
 }
 
 /// `github` answers with a text: the network, or GitHub.
-fn github_failure(refused: &str, why: String) -> Failure {
+pub fn github_failure(refused: &str, why: String) -> Failure {
     let code = if why.starts_with(github::UNREACHABLE) {
         "github_unreachable"
     } else if why.starts_with("GitHub answered 403") {

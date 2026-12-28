@@ -33,9 +33,10 @@ describe("the workspaces screen", () => {
     expect(first.textContent).toContain("Opérateur");
     expect(first.textContent).toContain("2 fichiers non commités");
     expect(first.textContent).toContain("1 commit non poussé");
-    expect(first.querySelector('a[target="_blank"]')?.getAttribute("href")).toBe(
+    expect([...first.querySelectorAll('a[target="_blank"]')].map((a) => a.getAttribute("href"))).toEqual([
+      "https://github.com/acme/demo-site/tree/fix/login",
       "https://demo-site-fix-login.dev.example.com",
-    );
+    ]);
     expect(row(screen, "demo-lib-docs-readme").textContent).toContain("Pas d'URL");
     expect(row(screen, "demo-api-feat-tokens").textContent).toMatch(/périmé/i);
     expect(screen.getByText(/aucune donnée reçue : dev-server-3, dev-server-4/)).toBeTruthy();

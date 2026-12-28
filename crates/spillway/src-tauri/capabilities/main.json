@@ -28,6 +28,7 @@
     "allow-task-retry",
     "allow-task-approve",
     "allow-task-review",
+    "allow-workspaces-on-github",
     "allow-task-publication-recap",
     "allow-task-publish",
     "allow-task-publication",
