@@ -119,14 +119,14 @@ generation score.
 | 1 | Nemotron 3.5 Super | NVIDIA | free | none |
 
 Operator decisions of 2026-12-28: the Mistral models are suspended until further notice, so they
-stay out of `routing.toml`; Nemotron 3 Ultra moves from level 1 to level 3, which had no model left; Nemotron 3.5
-Super enters at level 1.
+stay out of `routing.toml`; Nemotron 3 Ultra moves from level 1 to level 3, which had no model
+left; Nemotron 3.5 Super enters at level 1.
 
 Single-request lane: Gemini 4 Hydrogen (52.3), Gemini 3.8 Flash, Gemini 3.6 Flash, Gemini
 Helium (free, about 20 requests a day each).
 
-Outside the matrix, waiting for figures from real use: Qwen4 35B, MiniMax M3.1 Flash. Local models are out of
-the system for now (operator's decision).
+Outside the matrix, waiting for figures from real use: Qwen4 35B, MiniMax M3.1 Flash.
+Local models are out of the system for now (operator's decision).
 
 This table is the operator's data, shown here as the first content of the matrix file. It
 does not belong in the code: the binaries name no model and no provider.
