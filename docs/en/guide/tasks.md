@@ -6,13 +6,28 @@ A task hands work to an agent, on its own branch and workspace.
 
 ## What a task needs
 
-- an orchestrator that runs and manages the project
-  ([commands](../orchestrator.md#client-commands));
+**Nouvelle tâche** and the page of the project list what is missing, each with what does it:
+
+- an orchestrator that runs and manages the project: **Démarrer** for the one of this computer, then
+  **Confier** to give it the project;
 - an environment of the project with the `dev` role, a free place and a configured
   [provider](../spillway-env.md#agents);
 - a project whose agents may run there: a new project is in the Standard mode, and its first task waits for
   you until you [trust its repository or change the mode](repository.md#change-the-mode-of-the-agents);
-- the [model matrix](../model-routing.md), which says which models each level may use.
+- the [model matrix](../model-routing.md), which says which models each level may use;
+- what runs the tests, only when the project declares some: a runner, or on this computer without one,
+  [a container](../spillway-env.md#the-tests-without-a-runner), with an image that the project declares. Without
+  either, its tasks wait before the review.
+
+A task of the highest level never runs in the Standard mode on a shared machine, which this computer is,
+even for a trusted repository: use the Sandbox or the Conteneur mode.
+
+The orchestrator of this computer runs as long as Spillway is open, its window reduced included. It stops
+when you quit Spillway, or with **Arrêter** in **Orchestrateur**, and it is not started again by itself.
+If an agent works on this computer when you quit, Spillway asks whether to let it finish or to stop it: its
+task then goes on at the next start, with a new attempt. With **Arrêter**, the agents at work end their
+session, and their work is taken up at the next start. An orchestrator that you
+started in a terminal or as a service is shown too, and is stopped where you started it.
 
 **Stay there while tasks run.** Until approvals belong to an account that agents cannot use, an agent
 could forge one.
@@ -61,3 +76,37 @@ never merges it: review it and merge it on GitHub.
 
 **Arrêter la tâche** ends the agent's session and keeps the workspace. **Relancer la tâche** makes a
 new attempt.
+
+## Model providers
+
+A provider goes through three states, which "Configuration > Fournisseurs de modèles" shows:
+
+- **installed**: its program is on the environment;
+- **connected**: its test command answers, so the account or the key of the tool is accepted;
+- **declared to Spillway**: it is in the environment's `providers.toml`, with the command to run. Only a
+  declared provider gets tasks. Logging in to a tool in a terminal does not declare it.
+
+The page lists the declared ones, and the known tools it finds that are not declared. "Ajouter un fournisseur"
+starts from a known tool (Claude Code, OpenCode with NVIDIA or with Gemini) or from any other command. These
+starting points are only in the window: Spillway's programs name no tool.
+
+- **Before anything is written**, the command, the test and the exact lines of the file are shown.
+- **What the agent may do** in standard mode, where nothing isolates it from the account:
+  - Claude Code gets a limited command: it reads and edits the files of the workspace, reads Git's history, and
+    runs `git add` and `git commit`. Anything else is refused, the project's tests included: Spillway runs them
+    after the agent. This avoids mistakes, it is not a wall: a commit runs the Git hooks of the project. Every
+    role has the same command, so a reviewer could change a file too.
+  - OpenCode runs any command without asking (`--auto`). It has no option to limit it, only its own
+    configuration file, which the file of a project can loosen.
+  - To give more, change the command. The window warns when the agent can run anything. A
+    [sandbox or a container](../projects.md#agent-mode) limits any tool, and the agent is free inside it.
+- **The name** of the provider is the one of [`routing.toml`](../model-routing.md#the-file). The page warns
+  about a model whose provider is declared nowhere, and about a provider without a model.
+- **The key** is only for agents in a sandbox or a container. On the workstation, the window sends it
+  to `spillway-env`, which writes it to a file that the account alone can read. The agent receives it in the
+  variable you name, so it can read it: use a limited key that you can revoke. In standard mode, the tool
+  uses its own login.
+- **On a remote environment**, the file is root's. The window gives the lines to paste and the command that
+  saves the key, then checks the result. It never asks for the key.
+
+The test runs outside the sandbox: it does not prove that the tool works in it.

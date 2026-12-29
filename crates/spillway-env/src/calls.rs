@@ -26,7 +26,7 @@ const MAX_VALUE_LEN: usize = 200;
 
 /// The calls that change something or are the operator's only, with the arguments recorded for
 /// each. `repo.prepare` and `repo.clone` record the project of their `url`, never the URL.
-const RECORDED: [(&str, &[&str]); 26] = [
+const RECORDED: [(&str, &[&str]); 29] = [
     ("environment.request-limit", &["max_workspaces", "max_runs"]),
     ("environment.request-update", &["version"]),
     ("environment.request-roles", &["roles"]),
@@ -54,6 +54,10 @@ const RECORDED: [(&str, &[&str]); 26] = [
     ("project.approve", &["project", "workspace", "fingerprint"]),
     ("trust.add", &["repository"]),
     ("trust.remove", &["repository"]),
+    // Never a command, and never the key.
+    ("provider.set", &["provider", "dry_run"]),
+    ("provider.set-key", &["provider"]),
+    ("provider.remove", &["provider"]),
     ("setup", &["name", "port", "runner"]),
     ("install", &["version", "roles"]),
     ("metrics.install", &[]),
@@ -228,7 +232,8 @@ mod tests {
 
     #[test]
     fn every_command_is_recorded_or_a_read() {
-        const READS: [&str; 31] = [
+        const READS: [&str; 32] = [
+            "provider.show",
             "trust.list",
             "project.review",
             "version",

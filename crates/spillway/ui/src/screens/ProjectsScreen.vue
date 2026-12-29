@@ -9,13 +9,13 @@ import { computed } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, Issue, ProjectRules } from "../data/types";
-import { isEnabled, rulesOf, unreadRepositories, type Project } from "../model";
+import { isEnabled, rulesOf, unread, type Project } from "../model";
 import { href } from "../route";
 import { emptyText, listText, rulesText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[]; projects: Project[]; rules: Collected<ProjectRules> | null; issues: Issue[] }>();
 
-const unread = computed(() => unreadRepositories(props.environments));
+const notRead = computed(() => unread(props.environments, "repositories"));
 const distinct = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].join(", ");
 const remote = (project: Project) =>
   distinct(project.clones.map((c) => c.repository.remote?.replace(/^github\//, "") ?? null));
@@ -40,7 +40,7 @@ const withoutCommand = (project: Project) =>
   </PageHeader>
   <PausedBriefs :client="client" />
   <UnfinishedDeployments :client="client" />
-  <p v-if="unread.length" class="reason">{{ text.repositoriesNotRead(unread.join(", ")) }}</p>
+  <p v-if="notRead.length" class="reason">{{ text.repositoriesNotRead(notRead.join(", ")) }}</p>
   <EmptyState v-if="projects.length === 0" :title="emptyText.projects.title">
     {{ emptyText.projects.why }}
     <template #actions>

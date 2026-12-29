@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Map, Value};
@@ -43,6 +44,8 @@ struct World {
     more: Vec<String>,
     /// Environments that refuse to move a project out of its group.
     stuck: HashSet<String>,
+    /// What the orchestrator of the workstation is here: a script. `None`: it is not installed.
+    orchestrator: Option<&'static str>,
 }
 
 #[derive(Clone, Default)]
@@ -79,6 +82,13 @@ impl Fleet for Fake {
         Ok(())
     }
 
+    fn orchestrator(&self) -> Result<Command, String> {
+        let script = self.world().orchestrator.ok_or("not on this workstation")?;
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        Ok(command)
+    }
+
     fn members(&self) -> Result<Vec<Member>, String> {
         let named = |name: &str, address: Option<&str>| Member {
             name: Some(name.into()),
@@ -111,7 +121,11 @@ impl Fleet for Fake {
             return Err(Problem::Incompatible("incompatible: update".into()));
         }
         if program == Program::Orchestrator && world.no_orchestrator.contains(environment) {
-            return Err(Problem::Unreachable("not running".into()));
+            let why = match environment {
+                "local" => "spillway-orchestrator is not on this workstation",
+                _ => "not running",
+            };
+            return Err(Problem::Unreachable(why.into()));
         }
         Ok(VersionInfo::current())
     }
@@ -376,7 +390,9 @@ fn no_action_reaches_a_silent_or_incompatible_environment() {
             setup.fleet.silence("dev-1");
         }
         setup.fleet.world().sent.clear();
-        for (command, args) in actions().into_iter().chain(publications()) {
+        let args = json!({"environment": "dev-1", "slug": "a"});
+        let merged = [("workspace_down_merged", args)];
+        for (command, args) in actions().into_iter().chain(publications()).chain(merged) {
             assert_eq!(setup.code(command, args), code, "{command}");
         }
         assert!(setup.fleet.world().sent.is_empty(), "nothing was sent");
@@ -948,6 +964,7 @@ fn a_deployed_project_is_given_to_no_orchestrator_that_cannot_have_it() {
     for name in ["local", "dev-1"] {
         setup.fleet.answer(name, "environment.info", info.clone());
     }
+    setup.fleet.world().no_orchestrator.insert("local".into());
     assert_eq!(
         setup.run("project_assign", args.clone()),
         json!({"orchestrator": null, "already": false})
@@ -1016,15 +1033,16 @@ fn a_project_is_stopped_and_started_on_its_orchestrator() {
 #[test]
 fn a_provider_that_was_not_tested_is_listed_as_such() {
     let setup = setup();
-    let provider = json!({"environment": "dev-1", "provider": "example",
+    let provider = json!({"provider": "example",
                           "configured": true, "responds": null});
     let listed = json!({"providers": [provider]});
-    setup.fleet.answer("dev-1", "provider.list", listed);
+    setup.fleet.answer("dev-1", "provider.check", listed);
     let read = setup.run("configuration", json!({}));
     assert_eq!(read["providers"][0]["provider"], "example");
+    assert_eq!(read["providers"][0]["environment"], "dev-1");
     assert_eq!(read["providers"][0]["responds"], Value::Null);
     setup.run("provider_test", json!({}));
-    let asked = setup.fleet.sent("provider.list");
+    let asked = setup.fleet.sent("provider.check");
     assert_eq!(asked.last().unwrap().1, json!({"test": true}));
 }
 
@@ -1678,11 +1696,11 @@ fn the_defaults_are_kept_and_forget_an_environment_that_leaves() {
 fn one_provider_can_be_tested_and_the_matrix_is_read_in_the_order_of_the_pick() {
     let s = setup();
     s.fleet
-        .answer("dev-1", "provider.list", json!({"providers": []}));
+        .answer("dev-1", "provider.check", json!({"providers": []}));
     s.run("provider_test", json!({"provider": "example"}));
     assert!(s
         .fleet
-        .sent("provider.list")
+        .sent("provider.check")
         .iter()
         .any(|(_, a)| *a == json!({"test": true, "provider": "example"})));
 
@@ -1710,13 +1728,69 @@ fn one_provider_can_be_tested_and_the_matrix_is_read_in_the_order_of_the_pick() 
 #[test]
 fn an_environment_that_gave_no_providers_is_named() {
     let s = setup();
-    let listed = json!({"providers": [], "unreachable": ["old-env", "old-env", "a\u{1b}b", 3]});
-    s.fleet.answer("dev-1", "provider.list", listed);
-    let answer = s.run("configuration", json!({}));
-    let named = answer["unanswered"].as_array().unwrap();
-    assert_eq!(named.len(), 2);
-    assert!(named.contains(&json!("old-env")));
-    assert!(!named.iter().any(|n| n.as_str().unwrap().contains('\u{1b}')));
+    s.fleet
+        .answer("local", "provider.check", json!({"providers": []}));
+    let refused = ErrorCode::NotConfigured;
+    s.fleet
+        .world()
+        .refused
+        .insert("provider.check".into(), refused);
+    assert_eq!(
+        s.run("configuration", json!({}))["unanswered"],
+        json!(["local", "dev-1"])
+    );
+    // No orchestrator is needed to know the providers.
+    s.fleet.world().refused.clear();
+    s.fleet.world().no_orchestrator.insert("dev-1".into());
+    let one =
+        json!({"providers": [{"provider": "a\u{1b}b", "configured": true, "responds": null}]});
+    s.fleet.answer("dev-1", "provider.check", one);
+    let read = s.run("configuration", json!({}));
+    assert_eq!(read["unanswered"], json!([]));
+    assert_eq!(read["providers"][0]["provider"], "a\\u{1b}b");
+}
+
+fn a_provider() -> Value {
+    json!({"provider": "example", "command": ["agent", "{model}"], "test": null,
+           "models": {"acme/one@1": "one"}, "quota": null, "note": null, "container": null,
+           "domains": ["api.example.com"]})
+}
+
+#[test]
+fn a_provider_is_previewed_then_saved_with_exactly_what_was_given() {
+    let s = setup();
+    let answer = |written: bool| {
+        json!({"written": written, "file": "/f", "section": "[providers.example]\nx\u{1b} = 1\n",
+               "egress_file": "/e", "domains_added": [], "egress": null})
+    };
+    s.fleet.answer("local", "provider.set", answer(false));
+    let args =
+        |write: bool| json!({"environment": "local", "wanted": a_provider(), "write": write});
+    let preview = s.run("provider_save", args(false));
+    assert_eq!(preview["section"], "[providers.example]\nx\\u{1b} = 1\n");
+    // An environment that says it only previewed did not save.
+    assert_ne!(s.code("provider_save", args(true)), "");
+    s.fleet.answer("local", "provider.set", answer(true));
+    s.run("provider_save", args(true));
+    let mut sent = a_provider();
+    sent["dry_run"] = json!(false);
+    assert_eq!(s.fleet.sent("provider.set").last().unwrap().1, sent);
+}
+
+#[test]
+fn a_key_is_sent_to_this_workstation_only_and_never_said_back() {
+    let s = setup();
+    s.fleet
+        .answer("local", "provider.set-key", json!({"key_file": "/k"}));
+    let key = |environment: &str| json!({"environment": environment, "provider": "example", "key": "k-1"});
+    assert_eq!(s.run("provider_key", key("local")), Value::Null);
+    let sent = json!({"provider": "example", "key": "k-1"});
+    assert_eq!(s.fleet.sent("provider.set-key"), [("local".into(), sent)]);
+    assert_eq!(s.code("provider_key", key("dev-1")), "not_permitted");
+    assert_eq!(s.fleet.sent("provider.set-key").len(), 1);
+    let wrong = json!({"environment": "local", "provider": "example", "key": {"k-1": 1}});
+    let error = s.app.dispatch("provider_key", wrong).unwrap_err();
+    assert!(!format!("{error:?}").contains("k-1"));
 }
 
 #[test]
@@ -2626,6 +2700,29 @@ fn a_mode_is_asked_of_a_repository_and_among_the_delivered_ones_only() {
 }
 
 #[test]
+fn the_agents_are_changed_for_a_repository_only() {
+    let s = setup();
+    for repository in ["demo", "acme/demo/../x", "-x/demo"] {
+        for (command, mut args) in [
+            ("agent_choices", json!({})),
+            ("agent_choices_change", json!({"active": {"fixer": false}})),
+            ("agent_text", json!({"agent": "fixer"})),
+            (
+                "agent_text_change",
+                json!({"agent": "fixer", "content": "x"}),
+            ),
+        ] {
+            args["repository"] = repository.into();
+            assert_eq!(
+                s.code(command, args),
+                "invalid_request",
+                "{command} {repository}"
+            );
+        }
+    }
+}
+
+#[test]
 fn what_is_about_to_be_published_is_shown_first() {
     let setup = setup();
     let accepted = "a".repeat(40);
@@ -2698,6 +2795,180 @@ fn a_page_of_the_documentation_is_opened_by_its_name() {
     assert_eq!(s.fleet.world().opened.len(), 1);
 }
 
+/// What the workstation's orchestrator says of itself, and the roles of the workstation.
+fn workstation(setup: &Setup, state: &str, roles: Value) {
+    let mut status = status_of(&[]);
+    status["state"] = json!(state);
+    setup.fleet.answer("local", "status", status);
+    let mut info = sample()["info"].clone();
+    info["roles"] = roles;
+    setup.fleet.answer("local", "environment.info", info);
+}
+
+/// Whether the application says that the orchestrator of the workstation is its own.
+fn own(setup: &Setup) -> Value {
+    setup.app.dispatch("orchestrators", json!({})).unwrap()[0]["own"].clone()
+}
+
+#[cfg(unix)]
+#[test]
+fn the_orchestrator_of_the_workstation_runs_as_long_as_the_application() {
+    let setup = setup();
+    let ended = setup.folder.path().join("ended");
+    // It says that it runs once started, and ends when its input closes.
+    let script = format!("cat; touch '{}'", ended.display());
+    workstation(&setup, "stopped", json!(["sensei", "dev", "orchestrator"]));
+    setup.fleet.world().orchestrator = Some(Box::leak(script.into_boxed_str()));
+    let fleet = setup.fleet.clone();
+    let mut running = status_of(&[]);
+    running["state"] = json!("running");
+    let later = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        fleet.answer("local", "status", running);
+    });
+    setup.run("orchestrator_start", json!({}));
+    later.join().unwrap();
+    assert_eq!(own(&setup), true);
+    // It had the role: nothing was asked.
+    assert!(setup.fleet.sent("environment.request-roles").is_empty());
+
+    workstation(&setup, "stopped", json!(["sensei", "dev", "orchestrator"]));
+    setup.run("orchestrator_stop", json!({}));
+    assert!(ended.exists());
+    assert_eq!(own(&setup), false);
+}
+
+/// A task of the workstation's orchestrator, whose agent works in `slug` on `environment`.
+fn at_work(environment: &str, slug: &str, state: &str) -> Value {
+    let mut task = a_task(state, Value::Null);
+    task["id"] = json!(slug);
+    task["title"] = json!(format!("Title of {slug}"));
+    task["environment"] = json!(environment);
+    task["workspace"] = json!(slug);
+    task["review"] = Value::Null;
+    task
+}
+
+#[test]
+fn quitting_names_the_agents_that_would_go_on_alone_and_stops_them() {
+    let setup = setup();
+    workstation(&setup, "stopped", json!(["sensei", "dev", "orchestrator"]));
+    let mut reviewed = at_work("local", "reviewed", "review");
+    reviewed["review"] =
+        json!({"reviewer": "m", "state": "running", "remarks": [], "workspace": "reviewed"});
+    let tasks = json!({"tasks": [
+        at_work("local", "author", "running"),
+        reviewed,
+        // Its environment looks after it, and this one has no agent.
+        at_work("dev-1", "elsewhere", "running"),
+        at_work("local", "waits", "waiting"),
+    ]});
+    setup.fleet.answer("local", "task.list", tasks);
+    let session = |state: &str| {
+        let session = json!({"slug": "author", "state": state});
+        setup.fleet.answer("local", "agent.show", session);
+    };
+    // The state of a task may be older than the end of its session.
+    session("exited");
+    assert!(setup.app.left_alone().is_empty());
+    session("running");
+    assert_eq!(
+        setup.app.left_alone(),
+        ["Title of author", "Title of reviewed"]
+    );
+
+    setup.fleet.answer("local", "agent.stop", json!({}));
+    setup.app.stop_agents().unwrap();
+    let stopped = ["author", "reviewed"].map(|slug| ("local".to_string(), json!({ "slug": slug })));
+    assert_eq!(setup.fleet.sent("agent.stop"), stopped);
+
+    let refused = ErrorCode::RuntimeError;
+    setup
+        .fleet
+        .world()
+        .refused
+        .insert("agent.stop".into(), refused);
+    assert_eq!(setup.app.stop_agents().unwrap_err().code, refused.as_str());
+
+    // One that runs in a terminal goes on without the application, and looks after them.
+    workstation(&setup, "running", json!(["sensei", "dev", "orchestrator"]));
+    assert!(setup.app.left_alone().is_empty());
+}
+
+#[test]
+fn what_cannot_be_read_holds_the_stop_of_the_agents_but_not_quitting() {
+    let setup = setup();
+    workstation(&setup, "stopped", json!(["sensei", "dev", "orchestrator"]));
+    setup.fleet.world().no_orchestrator.insert("local".into());
+    assert!(setup.app.left_alone().is_empty());
+    assert!(setup.app.stop_agents().is_err());
+}
+
+/// The command line has it so too: the operator who starts it in a terminal sees it here.
+#[test]
+fn the_orchestrator_of_the_workstation_needs_no_role() {
+    let setup = setup();
+    workstation(&setup, "running", json!(["sensei", "dev"]));
+    let listed = |setup: &Setup| {
+        let all = setup.app.dispatch("orchestrators", json!({})).unwrap();
+        let all = all.as_array().unwrap().iter();
+        let local = all.filter(|o| o["environment"] == "local");
+        local.map(|o| o["state"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(listed(&setup), ["running"]);
+    // Started elsewhere: it is left as it is, and not stopped from here.
+    setup.run("orchestrator_start", json!({}));
+    assert!(setup.fleet.sent("environment.request-roles").is_empty());
+    assert_eq!(
+        setup.code("orchestrator_stop", json!({})),
+        "orchestrator_not_ours"
+    );
+
+    // Without its program, the workstation has none.
+    setup.fleet.world().no_orchestrator.insert("local".into());
+    assert!(listed(&setup).is_empty());
+}
+
+#[test]
+fn starting_without_its_program_asks_for_the_role_that_brings_it() {
+    let setup = setup();
+    workstation(&setup, "stopped", json!(["sensei", "dev"]));
+    setup.fleet.world().no_orchestrator.insert("local".into());
+    let request = json!({"request": {"state": "applied"}});
+    setup
+        .fleet
+        .answer("local", "environment.request-roles", request);
+    // The made-up workstation never gets it.
+    setup.code("orchestrator_start", json!({}));
+    let asked = json!({"roles": ["dev", "orchestrator"]});
+    assert_eq!(
+        setup.fleet.sent("environment.request-roles"),
+        [("local".to_string(), asked)]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_orchestrator_that_cannot_start_says_why() {
+    let setup = setup();
+    workstation(&setup, "stopped", json!(["sensei", "dev", "orchestrator"]));
+    setup.fleet.world().orchestrator = Some("echo first >&2; echo 'no matrix' >&2; exit 1");
+    let refused = setup.app.dispatch("orchestrator_start", json!({}));
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.code, "orchestrator_failed");
+    assert_eq!(refused.message, "no matrix");
+    assert_eq!(own(&setup), false);
+}
+
+#[test]
+fn a_project_is_not_given_to_an_orchestrator_that_does_not_run() {
+    let setup = deployed("local");
+    workstation(&setup, "stopped", json!(["sensei", "dev", "orchestrator"]));
+    let args = json!({"environment": "local", "repository": "acme/demo"});
+    assert_eq!(setup.code("project_assign", args), "orchestrator_stopped");
+    assert!(setup.fleet.sent("project.assign").is_empty());
+}
+
 #[test]
 fn the_workstation_alone_is_read_between_two_collections() {
     let setup = setup();
@@ -2753,7 +3024,14 @@ fn a_workstation_without_an_orchestrator_is_not_asked_for_tasks() {
     let mut info = sample()["info"].clone();
     info["roles"] = json!(["dev"]);
     setup.fleet.answer("local", "environment.info", info);
+    setup.fleet.answer("local", "status", status_of(&["demo"]));
     setup.run("list_environments", json!({}));
+    // Its program is there without the role: it is followed too.
+    let now = setup.run("local_now", json!({}));
+    assert_eq!(now["orchestrator"]["state"], "running");
+    assert_eq!(now["orchestrator"]["own"], false);
+    setup.fleet.world().no_orchestrator.insert("local".into());
+    setup.fleet.world().sent.clear();
     let now = setup.run("local_now", json!({}));
     assert_eq!(now["tasks"], Value::Null);
     assert_eq!(now["orchestrator"], Value::Null);

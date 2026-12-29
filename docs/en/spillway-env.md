@@ -401,6 +401,10 @@ spillway-env agent show|stop <slug>
 spillway-env agent logs <slug> [--tail <n>]
 spillway-env workspace changes <slug> --base <ref>
 spillway-env provider check [--test] [--provider <name>]
+spillway-env provider show
+spillway-env provider set <name> --from <file|-> [--dry-run] --actor operator
+spillway-env provider set-key <name> --actor operator     # the key on standard input
+spillway-env provider remove <name> --actor operator
 ```
 
 Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 KiB at most),
@@ -435,24 +439,42 @@ local one):
 
 ```toml
 [providers.example]
-command = ["/usr/local/bin/example-agent", "{model}", "{role}"]
+command = ["/usr/local/bin/example-agent", "{model}", "{role}", "{instructions}"]
 test = ["/usr/local/bin/example-agent", "--version"]   # optional
 quota = "40 requests a minute"                             # optional
 note = "Prompts are recorded"                              # optional
+
+[providers.example.models]                                 # optional
+"example/large@2026-01-01" = "large-1"
 ```
+
+`models` gives, by identifier of the matrix, the name the tool knows the model by: `{model}` becomes that
+name. A model that is not there is passed as the matrix writes it. `SPILLWAY_MODEL` stays the identifier of
+the matrix.
 
 `quota` and `note` are words of the operator about the provider: the desktop app shows them as
 written, and nothing reads them. Each is one line of 200 characters at most, and never a secret. A
-`spillway-env` that does not know these keys refuses a file that has them: update it first.
+`spillway-env` that does not know these keys, or `models`, refuses a file that has them: update it first.
 
 The program is an absolute path or a name of `/usr/local/bin`, `/usr/bin` or `/bin`; there is no
-shell. A whole argument `{model}` or `{role}` is replaced. The program gets:
+shell. A whole argument `{model}`, `{role}` or `{instructions}` is replaced. The program gets:
 
+- **its instructions**: `.spillway/agent-instructions.md`, the definition of the agent
+  (`.spillway/agents/<key>.md`), then the overlay of the project. `{instructions}` becomes the path of
+  a file that holds them, for a program that takes one (its system prompt, for example). Without that
+  argument, they come before the brief on the standard input;
 - the brief on its standard input, the workspace's worktree as current folder;
 - a cleared environment with `HOME`, `PATH`, `SPILLWAY_MODEL`, `SPILLWAY_AGENT_ROLE`,
   `SPILLWAY_AGENT_ATTEMPT`, `SPILLWAY_AGENT_REPORT`, `SPILLWAY_AGENT_SESSION`,
   `SPILLWAY_WORKSPACE_SLUG` and the Git identity of the model. Provider keys are the program's
   own business: Spillway passes none.
+
+The instructions are read on the default base branch: what a branch changes in them reaches no agent before its
+merge, not even the one that reviews it. The tools a definition lists are not enforced: only the provider's
+program and the isolation can do that. `agent start` answers `not_configured` when the overlay that the
+definition of the project declares is not there or cannot be read; a project without the definition of the
+agent gets a line in the log of the session. A `spillway-env` older than this argument passes
+`{instructions}` as it is: update it first.
 
 **The session** is detached: it goes on when the caller or its connection is gone. One per
 workspace (`busy`), and `workspace down` is refused with `busy` while it lives, forced or not: the
@@ -479,6 +501,34 @@ branch left it, with `added` and `removed` lines (`null` for a binary file). It 
 unless `--test`, which runs its `test` command; with `--provider`, only that provider's; the tests
 run side by side, and one that takes more than 40 seconds does not respond), with its
 `quota` and `note` when the file has them.
+
+`provider show` describes them, with the domain names of `egress.toml`. No key is ever shown: only whether
+the agent account can read its file. Over RPC, `look_for` is a list of programs to find, which are not run.
+
+**Changing them.** On a local environment, `provider set` writes one provider and leaves the other lines and
+the comments of the file as they are. It reads one JSON object, from a file or from standard input:
+
+```bash
+spillway-env provider set example --from - --actor operator <<'JSON'
+{"command": ["~/bin/example-agent", "--model", "{model}"],
+ "test": ["~/bin/example-agent", "status"],
+ "models": {"example/large@2026-01-01": "large-1"},
+ "container": {"program": "~/bin/example-agent", "command": ["/agent", "--model", "{model}"],
+               "key": "EXAMPLE_API_KEY", "key_file": "~/.config/spillway/keys/example"},
+ "domains": ["api.example.com"]}
+JSON
+```
+
+- `--dry-run` checks everything and gives the exact lines, without writing them.
+- `domains` are added to `egress.toml`. None is ever removed: another provider may need it.
+- A value that looks like a key is refused. A key goes through `provider set-key`, which reads it on standard
+  input and writes it to `~/.config/spillway/keys/<name>`, readable by the account alone. It is in no
+  argument, no journal and no repository.
+- `provider remove` also deletes that key file, and leaves any other one.
+
+On a remote environment a provider is a command the agents run, so the file is root's: these commands answer
+`not_permitted`, except `set --dry-run`, which gives root what to write. The desktop app
+([Configuration › Model providers](guide/tasks.md#model-providers)) shows the steps.
 
 ### Trusted repositories
 
@@ -534,7 +584,7 @@ missing, until the operator has done this:
    ```toml
    [providers.example.container]
    program = "/opt/example-agent"           # the file or the folder of the program, seen at /agent
-   command = ["/agent/bin/example", "{model}", "{role}"]
+   command = ["/agent/bin/example", "{model}", "{role}", "{instructions}"]
    key = "EXAMPLE_API_KEY"                  # optional: the variable that gets the key
    key_file = "/etc/spillway/keys/example"  # readable by the agent account
    ```
@@ -548,7 +598,8 @@ missing, until the operator has done this:
    domains = ["api.example.com", "*.docs.example.com"]
    ```
 
-**What the agent has**: the worktree at `/workspace`, its program, its brief on standard input, its key,
+**What the agent has**: the worktree at `/workspace`, its program, its instructions (a
+read-only file) and its brief on standard input, its key,
 the variables listed above, `/tmp` and its home folder in memory. **What it does not have**: the Git data
 (no `git` command works), any other folder, the engine, a route to a network. HTTPS goes through the
 gateway (`HTTPS_PROXY`), port 443 of the listed names only. Each refusal ends up in `agent logs`.
@@ -699,6 +750,30 @@ and the `outcome`:
 | `runner_unreachable` | status 69 without that line: nothing ran |
 | `timeout`, `cancelled` | status 124 or 130 without that line |
 | `error` | `runq-remote` or the runner failed (refused request, any status without the runner's end line), or the run was lost |
+
+### The tests without a runner
+
+On a workstation with no runner attached (`SPILLWAY_RUNNER` not set, no `runq-remote`), `workspace tests-start`
+runs the same commands in a container of that machine. A runner always comes first once there is one, and a
+remote environment never does this. The runs of the rules still need a runner.
+
+Needed once:
+
+1. an image in the definition, at the base branch: `runs.image`, else `agents.image`, pinned by digest, with
+   the tools of the project in it;
+2. that image and the one of the gateway on the machine: nothing is pulled by itself. The error names the one
+   that is missing, for example `podman pull <image>`;
+3. the domain names that `runs.prepare` and the tests reach, such as the registry of a package manager, in
+   `egress.toml` ([agents in containers](#agents-in-containers)).
+
+Each run has a checkout of its own at the tested commit, removed at its end: `runs.prepare` first, then the
+commands, with `runs.env` and `runs.env_template` as on a runner. One run at a time for the whole machine, the
+others wait for their turn. The limits are those of an agent (`SPILLWAY_AGENT_CPUS`, `_MEMORY`, `_PIDS`), and a
+command is stopped after 3 hours. The output is there once a command has ended.
+
+**What the container does not have**: the files that Git does not know (`.env`, keys), the Git data (no `git`
+command works), any other folder, the application of the workspace, the engine, and a route to a network
+other than the listed names. End-to-end tests must start what they test.
 
 ## Runs of the rules
 

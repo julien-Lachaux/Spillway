@@ -220,13 +220,17 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `list_runs`, `list_worktrees` | `environment` | reading | `run.list`, `worktree.list`, last state |
 | `list_routes` | `environment` | routes | `route.list` |
 | `containers`, `logs` | `environment`, `slug` | usage, lines | `workspace.stats`, `workspace.logs` |
-| `orchestrators` | | processes and per-project place | orchestrator `status` |
+| `orchestrators` | | processes and per-project place | orchestrator `status`; the workstation is asked whatever its roles say, as soon as it has the program |
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `local_now` | | `{workspaces, orchestrator, tasks}` of the workstation alone, each `null` when it did not say; `null` when the workstation did not answer the last collection, or before the first | `workspace.list`, orchestrator `status`, `task.list`, without any connection |
 | `activity` | | events, newest first | orchestrator `event.list` |
 | `journal` | | `{items, missing, unreadable: [{environment, lines}]}`: 2000 lines at most, newest first; each is `{environment, at}` with an `entry`, an `event` or a `pass`. `unreadable`: how many attempt lines the environment or this client could not read | `journal.export`, database, orchestrator `rule.runs` |
-| `configuration` | | thresholds, shortcuts, providers, `unanswered` (environments that gave none), `welcome`, `defaults`, `notifications`, `version` (the client's) | client settings, `provider.list` |
-| `provider_test` | `provider?` | as `configuration` | `provider.list` with `test: true` |
+| `configuration` | | thresholds, shortcuts, providers, `unanswered` (environments that gave none), `welcome`, `defaults`, `notifications`, `version` (the client's) | client settings, `provider.check` of every development environment |
+| `provider_test` | `provider?` | as `configuration` | `provider.check` with `test: true` |
+| `provider_settings` | `environment`, `look_for` | the providers as their file says them, never a key | `provider.show` |
+| `provider_save` | `environment`, `wanted`, `write` | `{written, file, section, egress_file, domains_added, egress}`; without `write`, what would be written | `provider.set` |
+| `provider_key` | `environment`, `provider`, `key` | nothing; refused before it is sent to a remote environment | `provider.set-key` |
+| `provider_remove` | `environment`, `provider` | nothing | `provider.remove` |
 | `model_matrix` | | `{levels, models, public_projects, level_5_projects, level_5_agents, problem}`, the models in the order of the pick, each with its `private_code` | the workstation's `routing.toml` |
 | `latest_release` | | `{latest}`, `null` when none is published | the public list of releases |
 | `environment_update` | `environment`, `version` | `{pending}`; refused unless `version` is stable and newer | `environment.request-update` |
@@ -247,6 +251,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | --- | --- | --- |
 | `workspace_up` | `environment`, `project`, `branch`, `base?` | `workspace.up`; answers with the slug |
 | `workspace_down` | `environment`, `slug` | `workspace.down`, never with `force` |
+| `workspace_down_merged` | `environment`, `slug` | `workspace.down`, never with `force`, for a workspace whose work is merged. GitHub and the environment are asked at that moment, never what was shown: refused with `not_on_github`, `not_merged`, `not_all_merged` (its commit, from `workspace.changes`, is not the last one of the merged pull request) or `worktree_dirty` |
 | `workspace_open` | `environment`, `slug` | `workspace.show`, then opens its URL in the browser |
 | `worktree_remove` | `environment`, `path` | `worktree.remove`, never with `force` |
 | `route_remove` | `environment`, `address` | `route.remove` |
@@ -280,12 +285,16 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `group_save` | `name`, `description`, `context` (`owner/repo`, `<forge>/<owner>/<repo>` or null), `create` | `group.set` on every `dev` environment; answers `{environment, error, removed_key}` for each, and fails when none did it. `name_taken` for a new group whose name a group or project has |
 | `group_sync` | `environment`, `group`, `context` (as shown) | `repo.prepare`, then `group.sync` once the forge accepts the key; answers the key to add (`page`, `title`, `public_key`, `fingerprint`), or null when done. `values_differ` unless every environment that says something says this context |
 | `project_stop` | `orchestrator`, `project`, `stop_tasks` | `project.stop`; `stop_tasks` is what the operator agreed to |
+| `orchestrator_start` | none | `spillway-orchestrator serve --attached` on the workstation, after `environment.request-roles` when its program is missing (the role brings it). It ends with the application: nothing works unattended on a workstation (operator decision, 2026-12-26). One that runs already is left as it is |
+| `orchestrator_stop` | none | ends the one this application started (`own` in `orchestrators`); `orchestrator_not_ours` for another |
 | `project_start` | `orchestrator`, `project` | `project.start` |
 | `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `defaults?`, `notifications?`, `ssh_agent?` | client settings; what is not given is kept |
 | `mark_read` | `ids`, `read?` (true when absent; false takes the marks off) | the database |
 
-The shell answers two commands itself (`SHELL_COMMANDS`): `desktop` gives `{tray, paused}` (whether
-the desktop shows icons, whether alerts are paused), and `notification_test` shows a fixed alert.
+The shell answers four commands itself (`SHELL_COMMANDS`): `desktop` gives `{tray, paused}` (whether
+the desktop shows icons, whether alerts are paused), `notification_test` shows a fixed alert,
+`quit_shown` says that the question asked before quitting is on the screen, and `quit` (`stop`) ends the application. With `stop`, it first ends its orchestrator, then the sessions
+at work on the workstation (`agent.stop`); one that cannot be stopped keeps the application open.
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a
 long press. The actor is `operator`.
@@ -379,7 +388,7 @@ itself is used.
 
 ### Overview, journal and deploy keys
 
-- **Overview**: links to a new workspace and a new task, and one card per project an orchestrator
+- **Overview**: links to a new task, and one card per project an orchestrator
   manages, with its place and its tasks by state.
 - **Journal**: filters by environment, project, agent, type and severity. A line is an
   attempt, a pass of a rule or an event the workstation observed ("Who records what"). The severity
@@ -412,7 +421,17 @@ itself is used.
 | `github_repository_open` | `repository`, `page`: `settings`, `rules`, `access`, `rule` with its number in `rule`, or `pull` with the number of a pull request in `pull` | nothing; opens that page of GitHub in the browser |
 | `agent_mode` | `repository` | `{repository, isolation, image, needs_image, has_up_command, pending, modes}`: the mode on the default branch, the pull request that changes it and is still open (`{number, title, url}` or `null`), and the modes this version provides |
 | `agent_mode_change` | `repository`, `isolation`, `image` (optional, pinned by digest) | `{pull_request}`, `null` when the default branch already says so. Never writes the default branch |
+| `agent_choices` | `repository` | `{agents: [{key, active, automatic, why, customised}], former, pending, pending_texts}`: the agents on the default branch, whether their definitions are still in `.claude/agents/`, what Spillway would choose (`automatic`), and the open pull requests, of the choice (`{number, title, url}` or `null`) and of the instructions (by agent) |
+| `agent_choices_change` | `repository`, `active` (`{key: bool}`) | `{pull_request}`, `null` when nothing changes. An agent left out is not changed |
+| `agent_text` | `repository`, `agent` | `{provided, provided_path, project, project_path, elsewhere}`: the text of Spillway (`null` when it is not installed) and the one of the project; `elsewhere` when the definition keeps it outside `.spillway/overlays/` |
+| `agent_text_change` | `repository`, `agent`, `read` (what it was written from, optional), `content` (optional) | `{pull_request}`, `null` when nothing changes. Without `content`, the file of the project is deleted |
 
+- `agent_choices_change` and `agent_text_change` open a pull request the way `agent_mode_change` does, with
+  the same refusals and one waiting at a time (`change_pending`), for the choice and for each agent. The text
+  of Spillway is never written. Instructions are untrusted: refused above 32 KiB (`overlay_too_large`), with
+  characters that are not seen (`overlay_hidden`) or a secret (`overlay_secret`, whose subject is the line),
+  when they are no longer what was `read` (`overlay_changed`) or when they are kept elsewhere
+  (`overlay_elsewhere`). No link is followed, for a file or a parent folder.
 - `agent_mode` and `agent_mode_change` are [`spillway project mode`](../docs/en/projects.md#agent-mode):
   `github_not_linked`, `definition_missing`, `definition_refused`, `change_pending` (one at a time),
   `git_failed` (clone or push with the operator's Git access), `git_identity_missing` (neither Git
@@ -484,6 +503,12 @@ itself is used.
   never out of reach. On Linux, that is asked to `org.kde.StatusNotifierWatcher` (500 ms at most):
   GNOME has none without an extension. The two switches are then disabled, with the reason. If the
   area goes while the window is hidden, the window comes back at the next watch.
+- **Quitting** (the window or the icon's menu) while a task's agent has a session on the workstation
+  (`agent.show`) shows the window and sends it the event `quitting` with the titles of these tasks: the
+  view asks whether to let them finish or to stop them. Nothing is asked for an agent on another
+  environment, for an orchestrator started elsewhere, for tests alone, or when the tasks cannot be read.
+  A view that does not say within 3 seconds that it shows the question (`quit_shown`) does not hold
+  the application: it quits.
 - **On Linux**, every alert goes through one D-Bus connection, kept for the life of the application:
   GNOME takes away the alerts of a connection that closes. The icon is built once, then hidden and
   shown: the library refuses a second one of the same name.
@@ -507,7 +532,7 @@ itself is used.
 - **Messages**: what an action did is said for 4.5 seconds. A failure stays where the action is; if
   its screen was left, it is alerted for 9 seconds. A message can be closed, and stays while the
   pointer or the focus is on it.
-- **Keys**: `n` new workspace, `t` new task, `?` Configuration > Raccourcis clavier, `/` and
+- **Keys**: `t` new task, `?` Configuration > Raccourcis clavier, `/` and
   `Ctrl K` the palette. The configuration changes all but `Ctrl K`. A default already given to
   another action by the operator leaves its own action without a key.
 - **First launch**: the screen opens in place of the overview when the client starts with no
@@ -535,8 +560,9 @@ itself is used.
 - At most 500 tasks are read per orchestrator; beyond, it is named in `missing`.
 - Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
   `[thresholds]`, `[shortcuts]`, `[welcome]`, `[notifications]`, `[approvals]`). A threshold is from 1 to 100. A key is one character:
-  a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`,
-  `task-new`, `help` and `context-help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
+  a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`
+  (an action that is gone, still accepted from an older file), `task-new`, `help` and `context-help`; none is
+  used twice. `[welcome]` has `closed` (boolean) and `skipped`
   (among `environment`, `github`, `project`), and `step` (one of them) until it is closed; it is written only once it differs from the default, as
   `[notifications]` is, so that a client without it still reads the file.
 - A provider that was not tested has `responds: null`.
@@ -625,8 +651,8 @@ allows. With one, it is asked once each time the application is opened.
   key, until the process ends. For `git`, which starts `ssh`, the question is answered if it comes
   from a process below the `git` that was started.
 - Any step of a deployment may answer `git_key_locked`, for one resumed after a restart, and so do
-  the commands that push a change of the definition: `github_reviews_change`, the mode of the agents
-  and the brief of an existing project. The view asks for the passphrase there, then tries again.
+  the commands that push a change of the definition: `github_reviews_change`, the mode of the agents,
+  their choice, their instructions and the brief of an existing project. The view asks for the passphrase there, then tries again.
 - No private key reaches the view, nor is it read by the core.
 
 ### Address of a new environment

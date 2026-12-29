@@ -54,12 +54,14 @@ through four steps:
    [add on GitHub](repository.md#add-the-deploy-key).
 3. **Clonage sur l'environnement**.
 4. **Premier atelier**: a first workspace. When you left its start command to decide later, the deployment
-   ends without it: choose **Compléter la définition**, merge the pull request, then create a workspace.
+   ends without it: choose **Compléter la définition**, merge the pull request, then choose
+   **Déployer sur un environnement** on the page of the project: the first workspace starts.
 
 The project then goes to the orchestrator chosen in **Configuration > Orchestrateur**, this computer by
-default. If that is not possible, the deployment is still done: the application says why and offers
-**Confier à nouveau à l'orchestrateur**. After you leave this screen, use
-[`spillway orchestrator assign`](../orchestrator.md#client-commands).
+default. If this computer's does not run, choose **Démarrer l'orchestrateur et lui confier le projet**. If
+something else prevents it, the deployment is still done: the application says why and offers **Confier à
+nouveau à l'orchestrateur**. After you leave this screen, the page of the project shows
+[what is missing](tasks.md#what-a-task-needs), with **Confier**.
 
 A failed step can be retried alone: the steps already done are kept. A deployment that stopped is
 listed in **Déploiements incomplets**, to be resumed or abandoned.
@@ -92,5 +94,5 @@ steps. The definition then changes by a pull request, which you review and merge
 
 ## What comes next
 
-Create one [workspace](workspaces.md) per branch or ticket. A single agent works in a workspace at
-a time. To hand work to an agent, create a [task](tasks.md).
+To hand work to an agent, create a [task](tasks.md): it gets its own [workspace](workspaces.md), where a
+single agent works at a time.

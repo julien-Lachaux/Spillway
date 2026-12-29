@@ -48,7 +48,7 @@ impl<F: Fleet> App<F> {
                 already: true,
             });
         }
-        if !all.iter().any(|o| o.environment == target) {
+        let Some(orchestrator) = all.iter().find(|o| o.environment == target) else {
             if chosen.is_empty() {
                 return Ok(Assigned {
                     orchestrator: None,
@@ -60,7 +60,7 @@ impl<F: Fleet> App<F> {
                 target,
                 format!("{target} does not have the role orchestrator"),
             ));
-        }
+        };
         if environment == LOCAL && target != LOCAL {
             return Err(refusal(
                 "orchestrator_elsewhere",
@@ -69,6 +69,13 @@ impl<F: Fleet> App<F> {
             ));
         }
         self.usable_orchestrator(target)?;
+        if orchestrator.state == "stopped" {
+            return Err(refusal(
+                "orchestrator_stopped",
+                target,
+                "this orchestrator does not run: nothing can be given to it",
+            ));
+        }
         // Two orchestrators must never manage the same project.
         let silent =
             |o: &&crate::reads::Orchestrator| o.environment != target && o.state == "unknown";

@@ -105,7 +105,7 @@ describe("the model providers", () => {
     expect(screen.getByText("Passe en premier à niveau égal.")).toBeTruthy();
     expect(await screen.findByRole("rowheader", { name: /example-provider\/small@1/ })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Tester example-provider sur local" }));
-    expect(await screen.findByText("example-provider testé sur local.")).toBeTruthy();
+    expect(await screen.findByText("example-provider testé sur local : connecté.")).toBeTruthy();
     expect(await axeViolations()).toEqual([]);
   });
 });
@@ -135,7 +135,7 @@ describe("the test of one provider on one environment", () => {
     const user = userEvent.setup();
     const screen = mount(await twoPlaces(["local", "dev-server-1"]), "#/configuration/providers");
     await user.click(await screen.findByRole("button", { name: "Tester example sur dev-server-1" }));
-    expect(await screen.findByText("example testé sur dev-server-1.")).toBeTruthy();
+    expect(await screen.findByText("example testé sur dev-server-1 : connecté.")).toBeTruthy();
   });
 });
 
@@ -147,8 +147,8 @@ describe("an environment that gave no providers", () => {
     const screen = mount(client, "#/configuration/providers");
     const list = await screen.findByRole("list", { name: "Environnements sans réponse sur leurs fournisseurs" });
     expect(list.textContent).toContain("local : n'a pas donné ses fournisseurs");
-    expect(list.textContent).toContain("quota ou note");
+    expect(list.textContent).toContain("quota, note ou models");
     expect(list.textContent).toContain("dev-server-2 : injoignable");
-    expect(screen.queryByText("Aucun fournisseur.")).toBeNull();
+    expect(screen.queryByText("Aucun fournisseur déclaré à Spillway")).toBeNull();
   });
 });

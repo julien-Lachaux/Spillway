@@ -10,9 +10,9 @@ afterEach(unmountAll);
 const hash = "#/workspaces/local%2Fdemo-site-fix-login";
 
 describe("the workspace screen", () => {
-  it("opens from the list with the keyboard", async () => {
+  it("opens from its project with the keyboard", async () => {
     const user = userEvent.setup();
-    const screen = mount(fakeClient(), "#/workspaces");
+    const screen = mount(fakeClient(), "#/projects/demo-site");
     (await screen.findByRole("link", { name: "fix/login" })).focus();
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("heading", { level: 1, name: "fix/login" })).toBeTruthy();

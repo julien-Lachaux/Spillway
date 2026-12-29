@@ -504,6 +504,8 @@ export interface Orchestrator {
   projects: string[];
   /** Those of `projects` that were stopped, alone. */
   stopped: string[];
+  /** This application started it: it stops it, and ends with it. */
+  own: boolean;
 }
 
 /** What moves by itself on this workstation; `null`: it did not say. */
@@ -596,7 +598,7 @@ export interface Configuration {
     quota?: string | null;
     note?: string | null;
   }[];
-  /** Environments that gave no providers to their orchestrator. */
+  /** Environments that did not give their providers. */
   unanswered?: string[];
   welcome: Welcome;
   /** An environment name, or empty: the workstation, and the first environment with room. */
@@ -923,6 +925,36 @@ export interface ProjectAgents {
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
 }
 
+/** What the default branch on GitHub says of the agents, and the changes that wait for a review. */
+export interface AgentSettings {
+  agents: {
+    key: string;
+    active: boolean;
+    /** What Spillway deduces when the project says nothing, and why. */
+    automatic: boolean;
+    why: string;
+    /** The project adds instructions to it. */
+    customised: boolean;
+  }[];
+  /** Its definitions are still in `.claude/agents/`, where an earlier Spillway put them. */
+  former: boolean;
+  /** Of the list of the active agents. */
+  pending: PullRequest | null;
+  /** Of the instructions, by agent. */
+  pending_texts: Record<string, PullRequest>;
+}
+
+export interface AgentTexts {
+  /** Of the pinned version: never edited. `null`: the default branch does not have it. */
+  provided: string | null;
+  provided_path: string;
+  /** Of the project; `null`: none. */
+  project: string | null;
+  project_path: string;
+  /** The project keeps it where it is not changed from here. */
+  elsewhere: boolean;
+}
+
 export type Isolation = "standard" | "sandbox" | "container";
 
 /** A pull request that changes the mode of the agents and waits for a review. */
@@ -965,6 +997,62 @@ export interface AgentMode {
 }
 
 /** `model_matrix`: the workstation's `routing.toml`, the models in the order of the pick. */
+/** The providers of one environment, as its `providers.toml` says them (`provider.show`). */
+export interface ProviderSettings {
+  file: string;
+  /** The operator's own file; otherwise root changes it. */
+  editable: boolean;
+  /** Whom the agents run as there: a key must be readable by it. */
+  account: string | null;
+  egress_file: string;
+  /** Why the list of the domains cannot be used. */
+  egress_problem: string | null;
+  /** What the isolated agents may reach, every provider together. */
+  domains: string[];
+  keys_folder: string;
+  providers: DescribedProvider[];
+  /** Of the programs asked for, those that are there: installed, declared or not. */
+  found: { name: string; path: string }[];
+}
+
+export interface DescribedProvider {
+  provider: string;
+  command: string[];
+  test: string[] | null;
+  /** By identifier of the matrix, the name the tool gives the model. */
+  models: Record<string, string>;
+  quota: string | null;
+  note: string | null;
+  container: (ProviderContainer & { program_found: boolean; /** `null`: it needs none. */ key_readable: boolean | null }) | null;
+}
+
+/** For the sandbox and the containers, which see neither the programs nor the logins of the account. */
+export interface ProviderContainer {
+  program: string;
+  command: string[];
+  /** The variable that gives the agent the content of `key_file`. */
+  key: string | null;
+  key_file: string | null;
+}
+
+export interface WantedProvider extends Omit<DescribedProvider, "container"> {
+  container: ProviderContainer | null;
+  /** Added to those the environment already allows. */
+  domains: string[];
+}
+
+/** What is written, or would be. */
+export interface ProviderChange {
+  written: boolean;
+  file: string;
+  /** The lines of the provider, in TOML. */
+  section: string;
+  egress_file: string;
+  domains_added: string[];
+  /** The whole new text of `egress_file`; `null`: it does not change. */
+  egress: string | null;
+}
+
 export interface ModelMatrix {
   levels: { number: number; meaning: string }[];
   models: {

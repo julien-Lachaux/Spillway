@@ -1,6 +1,6 @@
 import type { DataClient } from "./client";
 import { CommandFailure } from "../failure";
-import type { KeyState, ModeChange, Passed } from "./types";
+import type { KeyState, ModeChange, Passed, PullRequest } from "./types";
 
 /** `invoke` of Tauri, or anything that runs a command of the core by its name. */
 export type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -37,6 +37,8 @@ export function tauriClient(invoke: Invoke): DataClient {
     notices: () => call("notices"),
     projects: () => call("projects"),
     orchestrators: () => call("orchestrators"),
+    startOrchestrator: () => call("orchestrator_start"),
+    stopOrchestrator: () => call("orchestrator_stop"),
     tasks: () => call("tasks"),
     localNow: () => call("local_now"),
     activity: () => call("activity"),
@@ -44,9 +46,15 @@ export function tauriClient(invoke: Invoke): DataClient {
     configuration: () => call("configuration"),
     saveConfiguration: (change) => call("save_configuration", { ...change }),
     testProviders: (provider) => call("provider_test", { provider: provider ?? null }),
+    providerSettings: (environment, lookFor) => call("provider_settings", { environment, look_for: lookFor }),
+    saveProvider: (environment, wanted, write) => call("provider_save", { environment, wanted, write }),
+    saveProviderKey: (environment, provider, key) => call("provider_key", { environment, provider, key }),
+    removeProvider: (environment, provider) => call("provider_remove", { environment, provider }),
     modelMatrix: () => call("model_matrix"),
     desktop: () => call("desktop"),
     testNotification: () => call("notification_test"),
+    quitShown: () => call("quit_shown"),
+    quit: (stop) => call("quit", { stop }),
     createTask: ({ type, ...task }) => call("task_create", { ...task, task_type: type }),
     moveProject: (project, from, to) => call("project_move", { project, from, to }),
     stopProject: (orchestrator, project, stopTasks) =>
@@ -89,6 +97,7 @@ export function tauriClient(invoke: Invoke): DataClient {
     probeRoute: (environment, host) => call("route_probe", { environment, host }),
     removeEnvironment: (environment) => call("environment_remove", { environment }),
     workspaceDown: (environment, slug) => call("workspace_down", { environment, slug }),
+    workspaceDownMerged: (environment, slug) => call("workspace_down_merged", { environment, slug }),
     checkEnvironment: (environment) => call("check_environment", { environment }),
     stopTask: (orchestrator, task) => call("task_stop", { orchestrator, task }),
     retryTask: (orchestrator, task) => call("task_retry", { orchestrator, task }),
@@ -114,6 +123,12 @@ export function tauriClient(invoke: Invoke): DataClient {
     changeAgentMode: async (repository, isolation, image) =>
       ((await call("agent_mode_change", { repository, isolation, image })) as { pull_request: ModeChange | null })
         .pull_request,
+    agentSettings: (repository) => call("agent_choices", { repository }),
+    changeAgents: async (repository, active) =>
+      ((await call("agent_choices_change", { repository, active })) as { pull_request: PullRequest | null }).pull_request,
+    agentTexts: (repository, agent) => call("agent_text", { repository, agent }),
+    changeAgentText: async (repository, agent, read, content) =>
+      ((await call("agent_text_change", { repository, agent, read, content })) as { pull_request: PullRequest | null }).pull_request,
     lowerTaskLevel: (orchestrator, task, level) =>
       call("task_lower_level", { orchestrator, task, level }),
     trustedRepositories: (environment) => call("trusted_repositories", { environment }),

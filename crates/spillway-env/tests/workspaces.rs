@@ -1707,8 +1707,9 @@ fn with_agent(body: &str) -> Machine {
     data(&m.up("feat"));
     m.write(
         "root/etc/spillway/providers.toml",
-        "[providers.fake]\ncommand = [\"agent\", \"{model}\", \"{role}\", \"$HOME;x\"]\n\
-         test = [\"agent-test\"]\n[providers.gone]\ncommand = [\"not-installed\"]\n",
+        "[providers.gone]\ncommand = [\"not-installed\"]\n\
+         [providers.fake]\ncommand = [\"agent\", \"{model}\", \"{role}\", \"$HOME;x\"]\n\
+         test = [\"agent-test\"]\n",
     );
     m.program("agent", body);
     m.program("agent-test", "exit 0");
@@ -1820,6 +1821,75 @@ fn an_agent_session_runs_detached_and_its_result_is_read_back() {
     }
     data(&m.rpc("workspace.down", json!({"slug": "demo-feat"})));
     assert!(!folder.exists());
+}
+
+#[test]
+fn an_agent_is_told_what_the_base_branch_says_and_not_its_own_branch() {
+    let m = with_agent("cat; echo \"[$3]\"; if [ -f \"$3\" ]; then cat \"$3\"; fi");
+    let run = || {
+        data(&m.rpc("agent.start", start_args()));
+        assert_eq!(m.finished()["outcome"], "done");
+        m.log_lines()
+    };
+    let at = |lines: &[String], wanted: &str| {
+        let found = lines.iter().position(|l| l == wanted);
+        found.unwrap_or_else(|| panic!("{wanted} not in {lines:?}"))
+    };
+    // A project without any definition: said in the log, and the brief goes on.
+    let lines = run();
+    assert!(lines[0].contains("no definition of dev-back"), "{lines:?}");
+    assert!(at(&lines, "the brief") > 0);
+
+    // One that Spillway has not upgraded yet, then the present place, which wins.
+    let repo = "home/spillway/demo/repo";
+    let definition = |text: &str| format!("---\nname: x\ntools: Read\n---\n\n{text}\n");
+    m.write(
+        &format!("{repo}/.claude/agents/spillway-dev-back.md"),
+        &definition("FORMER"),
+    );
+    m.commit(&m.repo("demo"));
+    at(&run(), "FORMER");
+    m.write(
+        &format!("{repo}/.spillway/agents/dev-back.md"),
+        &definition("DEFINITION"),
+    );
+    m.write(
+        &format!("{repo}/.spillway/agent-instructions.md"),
+        "SHARED\n",
+    );
+    m.write(&format!("{repo}/.spillway/overlays/dev-back.md"), "OURS\n");
+    m.commit(&m.repo("demo"));
+    // What its own branch says does not count.
+    let tree = m.worktree("demo-feat");
+    fs::create_dir_all(tree.join(".spillway/overlays")).unwrap();
+    fs::write(tree.join(".spillway/overlays/dev-back.md"), "HOSTILE\n").unwrap();
+    let ordered = ["SHARED", "DEFINITION", "OURS", "# Your task", "the brief"];
+    let lines = run();
+    let places = ordered.map(|line| at(&lines, line));
+    assert!(places.is_sorted(), "{lines:?}");
+    for never in ["FORMER", "HOSTILE", "tools: Read"] {
+        assert!(!lines.iter().any(|l| l == never), "{never} in {lines:?}");
+    }
+
+    // A command that asks for the file: the brief alone on its input.
+    m.write(
+        "root/etc/spillway/providers.toml",
+        "[providers.fake]\ncommand = [\"agent\", \"{model}\", \"{role}\", \"{instructions}\"]\n",
+    );
+    let lines = run();
+    assert_eq!(lines[0], "the brief", "{lines:?}");
+    let file = m.path("home/.local/state/spillway/agents/demo-feat/instructions.md");
+    assert!(at(&lines, &format!("[{}]", file.display())) < at(&lines, "OURS"));
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o077, 0);
+
+    // An overlay the project declares and does not have: never left out in silence.
+    let declares = "schema_version = 1\nlanguages = [\"C\"]\n[project]\nname = \"demo\"\n\
+        [agents.dev-back]\nenabled = true\noverlay = \"docs/gone.md\"\n";
+    m.write(&format!("{repo}/.spillway/project.toml"), declares);
+    m.commit(&m.repo("demo"));
+    let error = failure(&m.rpc("agent.start", start_args()), "not_configured");
+    assert!(error["message"].as_str().unwrap().contains("docs/gone.md"));
 }
 
 #[test]
@@ -2273,6 +2343,46 @@ fn providers_are_tested_side_by_side() {
     assert_eq!(tested["providers"][1]["responds"], true);
 }
 
+#[test]
+fn a_program_is_given_its_own_name_of_the_model() {
+    let m = with_agent("echo \"$1 $SPILLWAY_MODEL\"");
+    let file = "root/etc/spillway/providers.toml";
+    let named = "[providers.fake.models]\n\"model-a@1\" = \"a-1\"\n";
+    m.write(file, &format!("{}{named}", m.read(file)));
+    data(&m.rpc("agent.start", start_args()));
+    m.finished();
+    assert_eq!(m.log_lines().last().unwrap(), "a-1 model-a@1");
+    m.write(file, &format!("{}\"x@1\" = \"--x\"\n", m.read(file)));
+    failure(&m.rpc("provider.check", json!({})), "not_configured");
+}
+
+#[test]
+fn the_providers_of_a_remote_environment_are_only_previewed() {
+    let m = with_agent("true");
+    let shown = data(&m.rpc("provider.show", json!({})));
+    assert_eq!(shown["editable"], false);
+    assert_eq!(shown["providers"][0]["provider"], "fake");
+    let new = |dry_run: bool| json!({"provider": "new", "command": ["agent", "{model}"], "dry_run": dry_run});
+    let before = m.read("root/etc/spillway/providers.toml");
+    let preview = data(&m.rpc("provider.set", new(true)));
+    assert!(preview["section"]
+        .as_str()
+        .unwrap()
+        .contains("[providers.new]"));
+    // Whoever asks: the file is root's.
+    for (command, args) in [
+        ("provider.set", new(false)),
+        ("provider.set-key", json!({"provider": "fake", "key": "k"})),
+        ("provider.remove", json!({"provider": "fake"})),
+    ] {
+        failure(&m.rpc(command, args), "not_permitted");
+    }
+    assert_eq!(m.read("root/etc/spillway/providers.toml"), before);
+    // `~` would be the folder of the agents, not of root.
+    let home = json!({"provider": "new", "command": ["~/agent"], "dry_run": true});
+    failure(&m.rpc("provider.set", home), "invalid_request");
+}
+
 const TESTS: &str = "[tests.unit]\ntool = \"make\"\ncommand = [\"make\", \"unit\"]\n\
                      [conventions]\nunit-tests = { enabled = true }\n";
 
@@ -2412,6 +2522,173 @@ fn declared_tests_need_approval_a_runner_and_a_clean_worktree_to_pass() {
     );
     fs::write(m.worktree("demo-feat").join("left"), "x").unwrap();
     failure(&m.rpc("workspace.tests-start", start), "worktree_dirty");
+}
+
+const HERE: &str = "home/.local/state/spillway/tests/demo-feat/here";
+
+impl Machine {
+    /// A workstation without a runner, whose project declares an image and what prepares a run.
+    /// `body` is what runs in the container of the tests, from their checkout.
+    fn workstation(runs: &str, body: &str) -> Self {
+        let m = Self::tested();
+        let definition = format!("{DEFINITION}{TESTS}{runs}");
+        m.write(
+            "home/spillway/demo/repo/.spillway/project.toml",
+            &definition,
+        );
+        m.commit(&m.repo("demo"));
+        fs::remove_file(m.path("root/etc/spillway/environment.conf")).unwrap();
+        m.write("home/.config/spillway/environment.conf", SETTINGS);
+        m.program("in-container", body);
+        let labels = json!({"io.spillway.run": "demo-feat", "io.spillway.kind": "run"});
+        m.engine_for("tests-demo-feat", &labels, &m.path(&format!("{HERE}/tree")));
+        let slug = ["project", "approve", "demo", "--workspace", "demo-feat"];
+        let shown = data(&m.cli(&[&slug[..], &["--actor", "operator", "--json"]].concat()));
+        let fingerprint = shown["fingerprint"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        let given = [
+            "--fingerprint",
+            &fingerprint,
+            "--actor",
+            "operator",
+            "--json",
+        ];
+        data(&m.cli(&[&slug[..], &given].concat()));
+        m
+    }
+}
+
+#[test]
+fn a_workstation_without_a_runner_runs_the_tests_in_a_container() {
+    let runs = format!(
+        "[runs]\nimage = \"{NODE}\"\nprepare = [\"make\", \"deps\"]\n\
+         env_template = \".env.test\"\nenv = {{ TZ = \"UTC\" }}\n"
+    );
+    let m = Machine::workstation(&runs, "");
+    m.write("home/spillway/demo/repo/.env.test", "KEY=value\n");
+    m.commit(&m.repo("demo"));
+    // What Git does not know stays in the worktree, and a link of the commit is not followed.
+    let (tree, outside) = (m.worktree("demo-feat"), m.path("outside"));
+    fs::write(&outside, "kept").unwrap();
+    std::os::unix::fs::symlink(&outside, tree.join(".env")).unwrap();
+    fs::write(tree.join(".gitignore"), "secret\n").unwrap();
+    m.commit(&tree.display().to_string());
+    fs::write(tree.join("secret"), "s3cret").unwrap();
+    let engine = m.text("engine");
+    let body = format!(
+        "[ ! -e secret ] || exit 9\ncat .env\necho \"$(tail -n 1 '{engine}/created-a')\"\n\
+         mkdir -p ../home/cache; chmod 500 ../home/cache\n\
+         [ \"$(tail -n 1 '{engine}/created-a')\" = deps ] && touch prepared && exit 0\n\
+         [ -e prepared ] || exit 8\nexit \"$(cat '{engine}/status' 2>/dev/null || echo 0)\""
+    );
+    m.program("in-container", &body);
+    let done = m.tests_shown();
+    assert_eq!(done["outcome"], "passed", "{done}");
+    let printed = done["lines"].as_array().unwrap();
+    for line in [
+        "KEY=value",
+        "deps",
+        "unit",
+        "gateway: refused: a.example.net",
+    ] {
+        assert!(printed.contains(&json!(line)), "{line}: {done}");
+    }
+    let created = m.read("engine/created-a");
+    for part in [
+        "--read-only=true",
+        "--cap-drop=all",
+        &format!("{NODE}\nmake\nunit\n"),
+        "TZ=UTC\n",
+        "HTTPS_PROXY=http://gateway:3128\n",
+    ] {
+        assert!(created.contains(part), "{part:?} not in {created}");
+    }
+    let mounts: Vec<&str> = created
+        .lines()
+        .filter(|l| l.starts_with("type=bind"))
+        .filter_map(|l| l.split(",dst=").nth(1)?.split(",relabel").next())
+        .collect();
+    assert_eq!(
+        mounts,
+        [
+            "/workspace,ro=false",
+            "/workspace/.git,ro=true",
+            "/home/agent,ro=false"
+        ]
+    );
+    assert_eq!(m.read("outside"), "kept");
+    assert!(!m.path(HERE).exists() && !tree.join("prepared").exists());
+    let trees = m.git(&m.repo("demo"), &["worktree", "list", "--porcelain"]);
+    assert_eq!(trees.matches("worktree ").count(), 2, "{trees}");
+    // The one of the application.
+    assert_eq!(m.containers(), 1);
+
+    m.write("engine/status", "3");
+    let done = m.tests_shown();
+    let ended = (&done["outcome"], &done["command"], &done["exit_code"]);
+    assert_eq!(
+        ended,
+        (&json!("red"), &json!("tests.unit"), &json!(3)),
+        "{done}"
+    );
+
+    // A runner comes first as soon as there is one.
+    m.runner();
+    assert_eq!(m.tests("0 done")["outcome"], "passed");
+    assert!(m.read("asked").contains("-- make unit"));
+}
+
+#[test]
+fn tests_in_a_container_need_an_image_that_is_there() {
+    let start = json!({"slug": "demo-feat", "base": "main"});
+    let refused = |m: &Machine, why: &str| {
+        let error = failure(
+            &m.rpc("workspace.tests-start", start.clone()),
+            "not_configured",
+        );
+        assert!(error["message"].as_str().unwrap().contains(why), "{error}");
+    };
+    refused(&Machine::workstation("", "exit 0"), "runs.image");
+    let undecided = "[runs]\nimage = \"to-be-decided\"\n";
+    refused(&Machine::workstation(undecided, "exit 0"), "runs.image");
+    // The image of the agents does when the runs have none of their own.
+    let agents = format!("[agents]\nimage = \"{NODE}\"\n");
+    let m = Machine::workstation(&agents, "exit 0");
+    m.write("engine/no-image", "");
+    refused(&m, "is not on this environment");
+    fs::remove_file(m.path("engine/no-image")).unwrap();
+    assert_eq!(m.tests_shown()["outcome"], "passed");
+    // A workstation that names a runner waits for it.
+    let named = format!("{SETTINGS}SPILLWAY_RUNNER=box\n");
+    m.write("home/.config/spillway/environment.conf", &named);
+    refused(&m, "runq-remote is not installed");
+}
+
+#[test]
+fn test_runs_take_turns_and_leave_with_their_workspace() {
+    let runs = format!("[runs]\nimage = \"{NODE}\"\n");
+    let m = Machine::workstation(&runs, "sleep 30");
+    let turn = m.path("home/.local/state/spillway/tests");
+    fs::create_dir_all(&turn).unwrap();
+    let turn = fs::File::create(turn.join("turn.lock")).unwrap();
+    turn.lock().unwrap();
+    let args = json!({"slug": "demo-feat", "base": "main"});
+    data(&m.rpc("workspace.tests-start", args.clone()));
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let shown = data(&m.rpc("workspace.tests-show", json!({"slug": "demo-feat"})));
+    assert_eq!(shown["state"], "running", "{shown}");
+    assert_eq!(m.containers(), 1);
+    turn.unlock().unwrap();
+    m.wait_for(|| m.path("engine/containers/a").exists().then_some(()));
+    failure(&m.rpc("workspace.tests-start", args), "busy");
+    data(&m.rpc(
+        "workspace.down",
+        json!({"slug": "demo-feat", "force": true}),
+    ));
+    assert!(!m.path("engine/containers/a").exists() && !m.path("engine/containers/b").exists());
+    assert!(!m.path(HERE).exists());
 }
 
 #[test]
@@ -3062,6 +3339,8 @@ impl Machine {
             "home/spillway/demo/repo/.spillway/project.toml",
             &isolated(),
         );
+        let definition = "home/spillway/demo/repo/.spillway/agents/dev-back.md";
+        m.write(definition, "# Back\n");
         m.git(&m.repo("demo"), &["config", "user.name", "env"]);
         let email = ["config", "user.email", "env@example.com"];
         m.git(&m.repo("demo"), &email);
@@ -3073,8 +3352,8 @@ impl Machine {
             "root/etc/spillway/providers.toml",
             &format!(
                 "[providers.fake]\ncommand = [\"agent\"]\n[providers.fake.container]\n\
-                 program = \"{}\"\ncommand = [\"/agent/bin\", \"{{model}}\", \"{{role}}\"]\n\
-                 key = \"DEMO_KEY\"\nkey_file = \"{}\"\n[providers.bare]\ncommand = [\"agent\"]\n",
+                 program = \"{}\"\ncommand = [\"/agent/bin\", \"{{model}}\", \"{{role}}\", \
+                 \"{{instructions}}\"]\nkey = \"DEMO_KEY\"\nkey_file = \"{}\"\n[providers.bare]\ncommand = [\"agent\"]\n",
                 m.text("agent-files"),
                 m.text("key")
             ),
@@ -3091,13 +3370,18 @@ impl Machine {
 
     /// The fake engine, with what a session in a container asks of it.
     fn container_engine(&self) {
+        let labels = json!({"io.spillway.workspace": "demo-feat", "io.spillway.kind": "agent"});
+        self.engine_for("agent-demo-feat", &labels, &self.worktree("demo-feat"));
+    }
+
+    /// The same for the container `container`, which runs `programs/in-container` in `tree`.
+    fn engine_for(&self, container: &str, labels: &Value, tree: &Path) {
         let (base, engine) = (self.path("programs/engine-base"), self.text("engine"));
         fs::rename(self.path("programs/engine"), &base).unwrap();
-        let name = |gateway: &str| format!("agent-demo-feat{gateway}");
+        let name = |gateway: &str| format!("{container}{gateway}");
         for (id, name) in [("a", name("")), ("b", name("_gateway"))] {
             let listed = json!({"Id": id.repeat(64), "Names": [name], "State": "running",
-                "Labels": {"io.spillway.workspace": "demo-feat", "io.spillway.kind": "agent"},
-                "Networks": [], "Created": 1});
+                "Labels": labels, "Networks": [], "Created": 1});
             self.write(&format!("engine/listed-{id}"), &listed.to_string());
             let inspected = self.start("demo-feat", &WEB);
             let inspected = inspected.split('\'').nth(9).unwrap();
@@ -3107,7 +3391,7 @@ impl Machine {
             assert!(inspected.contains("CODE"), "{inspected}");
             self.write(&format!("engine/template-{id}"), &inspected);
         }
-        let (tree, programs) = (self.worktree("demo-feat"), self.text("programs"));
+        let programs = self.text("programs");
         self.program(
             "engine",
             &format!(
@@ -3119,7 +3403,7 @@ case "$1 $2" in
      cat '{FIXTURES}/image-inspect.json' ;;
   "network create") echo "network-create $*" >> "$E/log"; echo "$last" ;;
   "network ls") echo '[]' ;;
-  "create "*) kind=a; case " $* " in *" agent-demo-feat_gateway "*) kind=b ;; esac
+  "create "*) kind=a; case " $* " in *" {container}_gateway "*) kind=b ;; esac
      printf '%s\n' "$@" > "$E/created-$kind"
      cp "$E/listed-$kind" "$E/containers/$kind";
      i=0; while [ $i -lt 64 ]; do printf "$kind"; i=$((i+1)); done; echo ;;
@@ -3231,7 +3515,7 @@ fn an_agent_in_a_sandbox_is_given_its_worktree_only_and_its_work_is_committed() 
         "--setenv\nA\nb\n",
         &format!("--setenv\nPATH\n{tools}/bin:/"),
         "/spillway/spillway-env\nconfined\n/spillway/gateway/socket\n/bin/sh\n-c\n",
-        "spillway\nDEMO_KEY\n/agent/bin\nmodel-a@1\ndev-back\n",
+        "spillway\nDEMO_KEY\n/agent/bin\nmodel-a@1\ndev-back\n/spillway/instructions.md",
     ] {
         assert!(created.contains(part), "{part:?} not in {created}");
     }
@@ -3253,6 +3537,7 @@ fn an_agent_in_a_sandbox_is_given_its_worktree_only_and_its_work_is_committed() 
         (true, "/spillway/gateway"),
         (true, "/agent"),
         (true, "/spillway/brief"),
+        (true, "/spillway/instructions.md"),
         (true, "/spillway/key"),
         (true, "/etc/passwd"),
         (true, "/etc/group"),
@@ -3632,6 +3917,7 @@ fn an_isolated_project_has_its_agent_in_a_container_and_its_work_committed() {
             "/workspace/.git,ro=true",
             "/agent,ro=true",
             "/spillway/brief,ro=true",
+            "/spillway/instructions.md,ro=true",
             "/spillway/key,ro=true"
         ]
     );

@@ -138,7 +138,7 @@ deterministic (same input, same bytes) so that a no-op `sync` leaves Git clean a
   from the binary, so the checksum of the binary covers the files too and `sync` needs no
   network once the version is cached.
 - **Restricted to the method** (decided): agent instructions, agent definitions, Spillway's
-  files under `.claude/`, the hook script, the definition JSON Schema. No
+  files under `.spillway/` (under `.claude/` too until 2026-12-28), the hook script, the definition JSON Schema. No
   lints, no formatter configuration, no business CI, nothing tied to a language. The detailed
   list is open (Q3).
 - **Ownership is by listing.** A file is managed if and only if the lock lists it. Every other
@@ -294,7 +294,7 @@ failures distinguishable in a hook or in CI. `255` and values above 125 are neve
 Human output, one problem per line, sorted by path, plain words first:
 
 ```
-error: .claude/agents/reviewer.md: managed_file_modified: differs from Spillway 0.4.0. Run 'spillway-project sync' and put project changes in the overlay.
+error: .spillway/agents/fixer.md: managed_file_modified: differs from Spillway 0.4.0. Run 'spillway-project sync' and put project changes in the overlay.
 error: .spillway/<definition>: definition_invalid: /tests/command must be an array of strings.
 check failed: 2 problems (spillway-project 0.4.0).
 ```
@@ -468,9 +468,8 @@ agent catalogue).
 - **Q3. Detailed list of managed files** (depends on the extraction of rules from the existing
   projects). To decide per category: which agent instructions file(s) and where (a dedicated
   file under `.spillway/` referenced from the project's own instructions, or a managed section
-  in a shared file, which breaks "ownership by listing"); which files under `.claude/` (only
-  `.claude/agents/` and Spillway-named skills, or also a settings file, which projects also
-  want to edit); where the schema goes (`.spillway/schema/`, ...). Settled on 2026-12-22: the
+  in a shared file, which breaks "ownership by listing"); whether any file goes under `.claude/` (none
+  does since the agent definitions moved to `.spillway/agents/` on 2026-12-28); where the schema goes (`.spillway/schema/`, ...). Settled on 2026-12-22: the
   brief prompt is not a managed file, it is generated on demand.
 - **Q4 (closed 2026-12-21). How the pinned version reaches the machines that run `check`.** On the workstation: `init`, `sync` and `upgrade` fetch it; a
   missing version at pre-push fails with exit 4 and says to run `sync`. On runners: a runner

@@ -20,13 +20,13 @@ describe("keyboard", () => {
       await user.tab();
       expect(document.activeElement).toBe(screen.getByRole("button", { name }));
     }
-    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements|Groupes|Projets|Ateliers|Runners|Orchestrateur|Notifications.*|Journal|Règles|Configuration)$/ })) {
+    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements|Groupes|Projets|Runners|Orchestrateur|Notifications.*|Journal|Règles|Configuration)$/ })) {
       await user.tab();
       expect(document.activeElement).toBe(section);
     }
   });
 
-  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces", "#/workspaces/local%2Fdemo-site-fix-login", "#/runners", "#/orchestrator", "#/tasks", "#/tasks/local%2Ft-1", "#/activity", "#/journal", "#/rules", "#/configuration", "#/groups", "#/groups/tools", "#/groups/site", "#/notifications", "#/welcome", "#/link-github"])(
+  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces/local%2Fdemo-site-fix-login", "#/runners", "#/orchestrator", "#/tasks", "#/tasks/local%2Ft-1", "#/activity", "#/journal", "#/rules", "#/configuration", "#/groups", "#/groups/tools", "#/groups/site", "#/notifications", "#/welcome", "#/link-github"])(
     "reaches every control of %s, in the order of the page",
     async (hash) => {
       const user = userEvent.setup();
@@ -49,22 +49,23 @@ describe("keyboard", () => {
 });
 
 describe("a creation form", () => {
-  it.each(["#/tasks/new", "#/workspaces/new", "#/add-environment", "#/new-project", "#/new-group", "#/groups/tools/edit"])(
+  it.each(["#/tasks/new", "#/add-environment", "#/new-project", "#/new-group", "#/groups/tools/edit"])(
     "keeps the focus inside the dialog of %s, on each of its controls",
     async (hash) => {
       const user = userEvent.setup();
       const screen = mount(fakeClient(), hash);
       await screen.findByRole("heading", { level: 1 }).catch(() => null);
       const dialog = await within(document.body).findByRole("dialog");
-      const controls = [...dialog.querySelectorAll<HTMLElement>("a[href], button, select, input:not([disabled]), textarea")];
+      // Read again each time: a card may come in while the focus moves.
+      const controls = () => [...dialog.querySelectorAll<HTMLElement>("a[href], button, select, input:not([disabled]), textarea")];
       await expect.poll(() => dialog.contains(document.activeElement)).toBe(true);
       const reached = new Set<Element>([document.activeElement!]);
-      for (let stop = 0; stop < controls.length; stop++) {
+      for (let stop = 0; stop < controls().length; stop++) {
         await user.tab();
         expect(dialog.contains(document.activeElement)).toBe(true);
         reached.add(document.activeElement!);
       }
-      for (const control of controls) expect(reached).toContain(control);
+      for (const control of controls()) expect(reached).toContain(control);
     },
   );
 });

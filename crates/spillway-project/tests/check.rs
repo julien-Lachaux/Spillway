@@ -218,7 +218,7 @@ fn nothing_from_the_project_is_run_or_written() {
 #[test]
 fn works_from_a_subfolder_and_from_elsewhere() {
     let p = Project::new();
-    let sub = p.root().join(".claude/agents");
+    let sub = p.root().join(".spillway/agents");
     let o = p.command(BIN).arg("check").current_dir(&sub).output();
     assert_eq!(o.unwrap().status.code(), Some(0));
 

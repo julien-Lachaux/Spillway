@@ -127,7 +127,7 @@ impl Machine {
     /// Whether an object of the engine is one of this test's.
     fn ours(&self, name: &str) -> bool {
         name == self.edge()
-            || ["ws", "agent"]
+            || ["ws", "agent", "tests"]
                 .iter()
                 .any(|kind| name.starts_with(&format!("{kind}-{}-", self.project)))
     }
@@ -149,7 +149,7 @@ impl Machine {
             &format!(
                 r#"{restore}
 refuse() {{ echo "$*" >> '{refused}'; echo "Error: e2e guard" >&2; exit 125; }}
-ours() {{ case "$1" in ws-{project}-*|agent-{project}-*|{edge}) ;; *) return 1 ;; esac; }}
+ours() {{ case "$1" in ws-{project}-*|agent-{project}-*|tests-{project}-*|{edge}) ;; *) return 1 ;; esac; }}
 for last; do :; done
 case "$1 $2" in
   "rm "*|"stop "*|"start "*|"kill "*)
@@ -280,7 +280,8 @@ exec {PODMAN} "$@""#
             "root/etc/spillway/providers.toml",
             &format!(
                 "[providers.demo]\ncommand = [\"none\"]\n[providers.demo.container]\n\
-                 program = \"{}\"\ncommand = [\"/agent\", \"{{model}}\", \"{{role}}\"]\n\
+                 program = \"{}\"\ncommand = [\"/agent\", \"{{model}}\", \"{{role}}\", \
+                 \"{{instructions}}\"]\n\
                  key = \"DEMO_KEY\"\nkey_file = \"{}\"\n",
                 self.text("program/agent"),
                 self.text("key")
@@ -781,12 +782,14 @@ fn a_workspace_cannot_reach_into_another_on_real_podman() {
 const AGENT: &str = r#"#!/bin/sh
 echo "args=$1,$2"
 echo "brief=$(cat)"
+echo "instructions=$(head -c 25 "$3")"
 echo "key=$DEMO_KEY"
 echo "user=$(id -u)"
 echo "files=$(ls /workspace)"
 try() { name=$1; shift; if "$@" 2>/dev/null >&2; then echo "$name=yes"; else echo "$name=no"; fi; }
 try writes-root touch /escape
 try writes-program sh -c 'echo x >> /agent'
+try writes-instructions sh -c 'echo x >> /spillway/instructions.md'
 try writes-git-file sh -c 'echo x >> /workspace/.git'
 try moves-git-file mv /workspace/.git /workspace/git
 try mounts mount -t tmpfs none /mnt
@@ -880,6 +883,8 @@ fn an_isolated_agent_works_in_its_container_only_on_real_podman() {
     for expected in [
         "args=model-a,dev-back",
         "brief=the brief",
+        "instructions=You are the agent `dev-ba",
+        "writes-instructions=no",
         "key=a-key",
         "user=0",
         "writes-root=no",
@@ -928,6 +933,106 @@ fn an_isolated_agent_works_in_its_container_only_on_real_podman() {
     assert_eq!(link, "/etc/passwd");
     assert_eq!(m.containers(), Vec::<String>::new());
     assert_eq!(m.networks(), Vec::<String>::new());
+    data(&m.rpc("workspace.down", json!({"slug": slug, "force": true})));
+    m.nothing_refused();
+}
+
+/// What the tests of a commit may see, then their result.
+const TESTS: &str = r#"#!/bin/sh
+try() { name=$1; shift; if "$@" 2>/dev/null >&2; then echo "$name=yes"; else echo "$name=no"; fi; }
+[ "$1" != deps ] || { mkdir -p "$HOME/cache/closed"; chmod 500 "$HOME/cache/closed"; touch ready; exit; }
+echo "ready=$(ls ready) env=$(cat .env) zone=$TZ"
+try sees-secret ls secret
+try sees-clone git log
+try sees-other-folders ls ../worktrees
+try has-route sh -c 'ip route | grep -q default'
+try writes-root touch /file
+printf 'CONNECT not-listed.example:443 HTTP/1.1\r\n\r\n' | nc -w 5 gateway 3128 | head -n 1 | tr -d '\r'
+exit "$(cat status)"
+"#;
+
+#[test]
+#[ignore = "needs rootless Podman: set SPILLWAY_E2E_ENGINE=podman"]
+fn a_workstation_tests_a_commit_in_a_container_on_real_podman() {
+    let m = Machine::new("t");
+    m.project("exit 1");
+    let base = format!("home/spillway/{}/repo", m.project);
+    m.script(
+        &format!("{base}/check"),
+        TESTS.trim_start_matches("#!/bin/sh\n"),
+    );
+    m.write(&format!("{base}/status"), "0");
+    m.write(&format!("{base}/.env.test"), "KEY=value");
+    m.write(&format!("{base}/.gitignore"), "secret\n");
+    m.isolated(&format!(
+        "[tests.unit]\ntool = \"sh\"\ncommand = [\"./check\"]\n[runs]\nimage = \"{}\"\n\
+         prepare = [\"./check\", \"deps\"]\nenv_template = \".env.test\"\nenv = {{ TZ = \"UTC\" }}\n",
+        digest()
+    ));
+    let slug = m.slug("feat");
+    data(&m.up("feat"));
+    // From now on, a workstation.
+    let settings = fs::read_to_string(m.path("root/etc/spillway/environment.conf")).unwrap();
+    fs::remove_file(m.path("root/etc/spillway/environment.conf")).unwrap();
+    m.write("home/.config/spillway/environment.conf", &settings);
+    let approve = [
+        "project",
+        "approve",
+        &m.project,
+        "--workspace",
+        &slug,
+        "--actor",
+        "operator",
+    ];
+    let shown = data(&m.cli(&[&approve[..], &["--json"]].concat()));
+    let fingerprint = shown["fingerprint"].as_str().unwrap();
+    data(&m.cli(&[&approve[..], &["--fingerprint", fingerprint, "--json"]].concat()));
+
+    let worktree = m.text(&format!("home/spillway/{}/worktrees/{slug}", m.project));
+    fs::write(format!("{worktree}/secret"), "s3cret").unwrap();
+    let tested = || {
+        data(&m.rpc(
+            "workspace.tests-start",
+            json!({"slug": slug, "base": "main"}),
+        ));
+        let started = Instant::now();
+        loop {
+            let shown = data(&m.rpc("workspace.tests-show", json!({ "slug": slug })));
+            if shown["state"] == "exited" {
+                println!("tests: {:.1}s {shown:#}", started.elapsed().as_secs_f32());
+                return shown;
+            }
+            assert!(started.elapsed() < Duration::from_secs(90), "{shown}");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    };
+    let done = tested();
+    assert_eq!(done["outcome"], "passed", "{done}");
+    for expected in [
+        "ready=ready env=KEY=value zone=UTC",
+        "sees-secret=no",
+        "sees-clone=no",
+        "sees-other-folders=no",
+        "has-route=no",
+        "writes-root=no",
+        "HTTP/1.1 403 Forbidden",
+    ] {
+        let lines = done["lines"].as_array().unwrap();
+        assert!(lines.contains(&json!(expected)), "{expected} is missing");
+    }
+    fs::write(format!("{worktree}/status"), "3").unwrap();
+    m.git(&worktree, &["commit", "--quiet", "-am", "red"]);
+    let done = tested();
+    assert_eq!(
+        (&done["outcome"], &done["exit_code"]),
+        (&json!("red"), &json!(3)),
+        "{done}"
+    );
+
+    assert_eq!(m.containers(), Vec::<String>::new());
+    assert_eq!(m.networks(), Vec::<String>::new());
+    let run = m.path(&format!("home/.local/state/spillway/tests/{slug}"));
+    assert!(run.exists() && !run.join("here").exists());
     data(&m.rpc("workspace.down", json!({"slug": slug, "force": true})));
     m.nothing_refused();
 }

@@ -9,6 +9,8 @@ import { fakeBriefs, type FakeDefinition } from "./fake-brief";
 import type {
   Activity,
   AgentMode,
+  AgentSettings,
+  AgentTexts,
   Assigned,
   BranchPullRequest,
   Isolation,
@@ -58,6 +60,10 @@ import type {
   Preflight,
   ProjectAgents,
   ProjectGroup,
+  DescribedProvider,
+  ProviderChange,
+  ProviderSettings,
+  WantedProvider,
   ProjectRules,
   Publication,
   PublicationRecap,
@@ -100,6 +106,10 @@ export interface DataClient {
   groups(): Promise<KnownGroup[]>;
   /** The orchestrator processes, one per environment that hosts one. */
   orchestrators(): Promise<Orchestrator[]>;
+  /** That of this workstation, which runs until the application quits. */
+  startOrchestrator(): Promise<void>;
+  /** Only one that this application started. */
+  stopOrchestrator(): Promise<void>;
   /** `task.list` and `task.show` of every orchestrator that answers. */
   tasks(): Promise<Collected<TrackedTask>>;
   /**
@@ -121,12 +131,29 @@ export interface DataClient {
   /** The agents of the catalogue for the definition on a clone's base branch. */
   projectAgents(environment: string, project: string): Promise<ProjectAgents>;
   agentMode(repository: string): Promise<AgentMode>;
+  agentSettings(repository: string): Promise<AgentSettings>;
+  /** Opens a pull request that writes only what changes; `null`: the default branch already says so. */
+  changeAgents(repository: string, active: Record<string, boolean>): Promise<PullRequest | null>;
+  agentTexts(repository: string, agent: string): Promise<AgentTexts>;
+  /**
+   * Opens a pull request on what the project adds to the agent; without `content`, it is deleted.
+   * Refused when it is no longer what was `read`.
+   */
+  changeAgentText(repository: string, agent: string, read: string | null, content: string | null): Promise<PullRequest | null>;
   /** Opens a pull request; `null`: the default branch already says so. */
   changeAgentMode(repository: string, isolation: Isolation, image: string | null): Promise<ModeChange | null>;
   /** What is not given is kept. */
   saveConfiguration(change: Partial<Settings>): Promise<Configuration>;
-  /** `provider.list` with `test: true`: the providers' own test commands run, or one's only. */
+  /** `provider.check` with `test: true`: the providers' own test commands run, or one's only. */
   testProviders(provider?: string): Promise<Configuration>;
+  /** `provider.show`; `lookFor`: programs to find there, never run. */
+  providerSettings(environment: string, lookFor: string[]): Promise<ProviderSettings>;
+  /** `provider.set`. Without `write`, only says what would be written: a remote environment allows no more. */
+  saveProvider(environment: string, wanted: WantedProvider, write: boolean): Promise<ProviderChange>;
+  /** `provider.set-key`, on a local environment only. The key is never read back. */
+  saveProviderKey(environment: string, provider: string, key: string): Promise<void>;
+  /** `provider.remove`, with the key that Spillway wrote for it. */
+  removeProvider(environment: string, provider: string): Promise<void>;
   /** The matrix of the workstation's `routing.toml`. */
   modelMatrix(): Promise<ModelMatrix>;
   /** The newest stable release published; `null`: none is. */
@@ -140,6 +167,10 @@ export interface DataClient {
   desktop(): Promise<Desktop>;
   /** Shows an alert of the system, whatever the settings. */
   testNotification(): Promise<void>;
+  /** Quits the application. `stop`: its orchestrator and the agents at work here first; when one cannot be, it stays. */
+  quit(stop: boolean): Promise<void>;
+  /** Says that the question asked before quitting is shown: without it, the application quits. */
+  quitShown(): Promise<void>;
   // Actions. Each answers once done and fails with the code of the refusal. None is possible on
   // an environment that cannot be reached.
   /** `workspace.up`: a new workspace, or one started again. Answers with its slug. */
@@ -176,6 +207,8 @@ export interface DataClient {
   removeEnvironment(name: string): Promise<void>;
   /** `workspace.down`, never with `force`. */
   workspaceDown(environment: string, slug: string): Promise<void>;
+  /** Refused unless GitHub and the environment, asked again, say that all of its work is merged. */
+  workspaceDownMerged(environment: string, slug: string): Promise<void>;
   /** `environment.check`. */
   checkEnvironment(environment: string): Promise<void>;
   /** `environment.request-roles`; `true` when the environment has not applied it yet. */
@@ -384,8 +417,16 @@ export interface FakeData {
   settings: Record<string, RepositorySettings>;
   /** By `owner/repo`: what differs from what the project's clones and agents say. */
   modes: Record<string, Partial<AgentMode>>;
+  /** By agent: what differs from the usual text. */
+  agentTexts: Record<string, Partial<AgentTexts>>;
+  /** The definitions of the agents are where an earlier Spillway put them. */
+  formerAgents: boolean;
   /** By `owner/repo`; without one, the CI has no job. */
   reviews: Record<string, Omit<RequiredReviews, "defaults" | "asked">>;
+  /** The providers as their files say them, by environment; the others are made up from `configuration`. */
+  described: Record<string, DescribedProvider[]>;
+  /** The programs installed, by environment. */
+  installed: Record<string, { name: string; path: string }[]>;
   /** The checks before a deployment that fail: the code of each, and its subject. */
   refused: Partial<Record<Preflight, [code: string, subject?: string]>>;
   /** By repository, when it is not complete. */
@@ -405,6 +446,8 @@ const defaults = {
   ...fake,
   ...derived,
   modes: {},
+  agentTexts: {},
+  formerAgents: false,
   githubApp: { client_id: "Iv1.example", from_variable: false },
   keychain: null,
   latestRelease: "0.2.0",
@@ -435,6 +478,8 @@ const defaults = {
     problem: null,
   },
   access: [installed],
+  described: {},
+  installed: { local: [{ name: "~/.local/bin/claude", path: "/home/me/.local/bin/claude" }] },
   settings,
   reviews,
   refused: {},
@@ -450,6 +495,20 @@ const defaults = {
     },
   },
 } as unknown as FakeData;
+
+/** The lines of a provider, as the environment writes them. */
+function sectionOf({ provider, models, container, ...own }: Omit<WantedProvider, "domains">): string {
+  const table = (path: string, values: object) => {
+    const lines = Object.entries(values).filter(([, value]) => value !== null);
+    const key = (name: string) => (/^[\w-]+$/.test(name) ? name : JSON.stringify(name));
+    return [`[${path}]`, ...lines.map(([name, value]) => `${key(name)} = ${JSON.stringify(value)}`)].join("\n") + "\n";
+  };
+  const at = `providers.${provider}`;
+  const parts = [table(at, own)];
+  if (Object.keys(models).length) parts.push(table(`${at}.models`, models));
+  if (container) parts.push(table(`${at}.container`, container));
+  return parts.join("\n");
+}
 
 /** A made-up curve that ends on the last sample, with one gap. */
 function curve(end: EnvironmentSnapshot, from: string, to: string, step: number): History {
@@ -484,7 +543,7 @@ export const publicationStops: Record<string, Publication> = {
     failure: {
       code: "publication_check_failed",
       subject: null,
-      output: ["error: .claude/agents/spillway-fixer.md: managed_file_modified", "check failed: 1 problem."],
+      output: ["error: .spillway/agents/fixer.md: managed_file_modified", "check failed: 1 problem."],
     },
   },
   version: {
@@ -509,8 +568,8 @@ export const publicationStops: Record<string, Publication> = {
 
 /**
  * Fake data. A Rust test checks that it still matches the contract types. The start of a branch
- * named `*slow*` takes `stepMs` per step; that of a branch named `*broken*` fails at its
- * containers.
+ * named `*slow*`, or of a workspace that failed, takes `stepMs` per step; that of a branch named
+ * `*broken*` fails at its containers.
  */
 export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataClient {
   // A copy: the actions change it.
@@ -648,6 +707,38 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     };
   }
 
+  const agentRequests = new Map<string, Pick<AgentSettings, "pending" | "pending_texts">>();
+  const waitingOn = (repository: string) => {
+    if (!agentRequests.has(repository)) agentRequests.set(repository, { pending: null, pending_texts: {} });
+    return agentRequests.get(repository)!;
+  };
+  const overlays: Record<string, string> = {
+    "acme/demo-site dev-front": "- Look for a component in `src/ui/` before writing a new one.\n- Every text goes in `src/i18n/fr.json`, never in a component.\n- Dates are shown in the time zone of the visitor.",
+  };
+  let lastRequest = 50;
+  const askFor = (repository: string, title: string): PullRequest => {
+    pushTo(repository);
+    const number = ++lastRequest;
+    return { number, title, url: `https://github.com/${repository}/pull/${number}` };
+  };
+  function agentsOf(repository: string): AgentSettings {
+    if (!account) throw new CommandFailure("github_not_linked");
+    const project = all.projects.find((p) => p.clones.some((c) => c.repository.remote === `github/${repository}`));
+    const found = project && all.agents[project.id];
+    if (!found?.defined) throw new CommandFailure("definition_missing");
+    return {
+      agents: found.agents.map(({ key, active, reason }) => ({
+        key,
+        active,
+        automatic: reason.startsWith("override") ? !active : active,
+        why: reason.startsWith("override") ? "project.remote is declared" : reason,
+        customised: `${repository} ${key}` in overlays,
+      })),
+      former: all.formerAgents,
+      ...structuredClone(waitingOn(repository)),
+    };
+  }
+
   /** What the pull requests opened here ask for. */
   const askedReviews: Record<string, RequiredReviews["asked"]> = {};
 
@@ -712,6 +803,23 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       problem: null,
       repositories: [...clones, ...absent.map((repository) => ({ repository, project: null, trusted: true, mode: null }))],
     };
+  }
+
+  /** What the isolated agents may reach, by environment. */
+  const domains: Record<string, string[]> = {};
+  const providersFolder = (local: boolean) => (local ? "/home/me/.config/spillway" : "/etc/spillway");
+  function describedOn(name: string): DescribedProvider[] {
+    return (all.described[name] ??= all.configuration.providers
+      .filter((p) => p.environment === name)
+      .map(({ provider, quota, note }) => ({
+        provider,
+        command: ["example-agent", "--model", "{model}"],
+        test: ["example-agent", "status"],
+        models: {},
+        quota: quota ?? null,
+        note: note ?? null,
+        container: null,
+      })));
   }
 
   function reachable(name: string): EnvironmentSnapshot {
@@ -897,10 +1005,10 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
 
   const wait = () => new Promise((done) => setTimeout(done, stepMs));
 
-  /** `up`, step by step, for the branches that ask for it; else at once. */
+  /** `up`, step by step, for the branches that ask for it and after a failure; else at once. */
   async function start(found: Workspace): Promise<string> {
     const broken = found.branch.includes("broken");
-    if (broken || found.branch.includes("slow")) {
+    if (broken || found.branch.includes("slow") || found.state === "failed") {
       for (const step of ["worktree", "containers", "route"] as const) {
         Object.assign(found, { state: "starting", step, error: null });
         await wait();
@@ -915,39 +1023,37 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     return found.slug;
   }
 
+  const branchesOnGithub = (): Record<string, OnGithub> | null => {
+    if (all.on_github !== undefined) return all.on_github;
+    const listed = environments.flatMap(({ name, workspaces }) => (workspaces ?? []).map(({ slug }) => ({ name: name!, slug })));
+    const merged = { number: 12, title: "Export the list", state: "merged", commit: "4f2c9ab0".repeat(5) } as const;
+    return Object.fromEntries(
+      listed.map(({ name, slug }) => {
+        const ahead = worktrees[name]?.find((t) => t.workspace === slug)?.ahead ?? null;
+        const pull_request = opened.get(`${name}/${slug}`) ?? (slug === "demo-site-feat-export" ? merged : null);
+        return [`${name}/${slug}`, { branch: pull_request?.state === "open" || ahead !== null, pull_request }];
+      }),
+    );
+  };
+  const workspaceDown = (name: string, slug: string) =>
+    act(name, (environment) => {
+      const worktree = worktrees[name]?.find((t) => t.workspace === slug);
+      if (worktree && worktree.dirty_files !== 0) throw new CommandFailure("worktree_dirty");
+      const left = environment.workspaces?.filter((w) => w.slug !== slug);
+      if (!left || left.length === environment.workspaces!.length) throw new Error("unknown_workspace");
+      environment.workspaces = left;
+      all.projects = all.projects.map((p) => ({
+        ...p,
+        workspaces: p.workspaces.filter((w) => w.environment !== name || w.workspace.slug !== slug),
+      }));
+    });
   return {
     ...settings,
     startWorkspace: async ({ environment: name, project, branch }) => {
       const found = await answerHeld(() => {
-        const environment = reachable(name);
-        const workspaces = (environment.workspaces ??= []);
-        const known = workspaces.find((w) => w.project === project && w.branch === branch);
-        if (known) return known;
-        if (!environment.repositories?.some((r) => r.project === project)) {
-          throw new Error("unknown_repo");
-        }
-        if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.startsWith("-")) {
-          throw new Error("invalid_branch");
-        }
-        const limit = environment.info?.limits.max_workspaces;
-        if (limit !== undefined && workspaces.length >= limit) throw new Error("limit_reached");
-        const slug = `${project}-${branch}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-        const made: Workspace = {
-          slug,
-          project,
-          branch,
-          worktree: `/home/agent/spillway/${project}/worktrees/${slug}`,
-          url: `https://${slug}.dev.example.com`,
-          state: "starting",
-          step: "worktree",
-          error: null,
-          containers: { running: 1, total: 1 },
-          warnings: [],
-          created_at: new Date().toISOString(),
-          created_by: "operator",
-        };
-        workspaces.push(made);
-        return made;
+        const known = reachable(name).workspaces?.find((w) => w.project === project && w.branch === branch);
+        if (!known) throw new Error("unknown_workspace");
+        return known;
       });
       return start(found);
     },
@@ -1028,6 +1134,20 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         correct(onGithub(repository), page);
       }),
     agentMode: (repository) => answer(() => modeOf(repository)),
+    agentSettings: (repository) => answer(() => agentsOf(repository)),
+    changeAgents: (repository) =>
+      answer(() => (waitingOn(repository).pending = askFor(repository, "chore: choose the active agents"))),
+    agentTexts: (repository, agent) =>
+      answer(() => ({
+        provided: `---\nname: spillway-${agent}\ntools: Read, Grep, Glob\n---\n\nFollow \`.spillway/agent-instructions.md\`, then this definition.\n\n## Limits\n\n- Stay within the brief. Report what else you noticed instead of changing it.\n`,
+        provided_path: `.spillway/agents/${agent}.md`,
+        project: overlays[`${repository} ${agent}`] ?? null,
+        project_path: `.spillway/overlays/${agent}.md`,
+        elsewhere: false,
+        ...all.agentTexts[agent],
+      })),
+    changeAgentText: (repository, agent) =>
+      answer(() => (waitingOn(repository).pending_texts[agent] = askFor(repository, `chore: instructions of ${agent}`))),
     changeAgentMode: (repository, isolation, image) =>
       answer(() => {
         const current = modeOf(repository);
@@ -1095,14 +1215,12 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         if (at < 0) throw new Error("unknown_environment");
         environments.splice(at, 1);
       }),
-    workspaceDown: (name, slug) =>
-      act(name, (environment) => {
-        const worktree = worktrees[name]?.find((t) => t.workspace === slug);
-        if (worktree && worktree.dirty_files !== 0) throw new CommandFailure("worktree_dirty");
-        const left = environment.workspaces?.filter((w) => w.slug !== slug);
-        if (!left || left.length === environment.workspaces!.length) throw new Error("unknown_workspace");
-        environment.workspaces = left;
-      }),
+    workspaceDown,
+    workspaceDownMerged: async (name, slug) => {
+      if (branchesOnGithub()?.[`${name}/${slug}`]?.pull_request?.state !== "merged") throw new CommandFailure("not_merged");
+      if (worktrees[name]?.find((t) => t.workspace === slug)?.ahead) throw new CommandFailure("not_all_merged");
+      return workspaceDown(name, slug);
+    },
     checkEnvironment: (name) => act(name, () => {}),
     stopTask: (orchestrator, task) =>
       changeTask(orchestrator, task, ["waiting", "running", "review"], {
@@ -1132,18 +1250,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       task.pull_request = { number: 42, title, state: "open" };
       return 42;
     },
-    workspacesOnGithub: () =>
-      answer(() => {
-        if (all.on_github !== undefined) return all.on_github;
-        const listed = environments.flatMap(({ name, workspaces }) => (workspaces ?? []).map(({ slug }) => ({ name: name!, slug })));
-        return Object.fromEntries(
-          listed.map(({ name, slug }) => {
-            const ahead = worktrees[name]?.find((t) => t.workspace === slug)?.ahead ?? null;
-            const pull_request = opened.get(`${name}/${slug}`) ?? null;
-            return [`${name}/${slug}`, { branch: pull_request !== null || ahead !== null, pull_request }];
-          }),
-        );
-      }),
+    workspacesOnGithub: () => answer(branchesOnGithub),
     workspaceBranch: (environment, slug) => answer(() => branchOf(environment, slug)),
     publishWorkspace: async (environment, slug, title) => {
       const key = `${environment}/${slug}`;
@@ -1307,6 +1414,62 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
           one.responds = provider === undefined || one.provider === provider ? one.configured : null;
         }
         return configuration;
+      }),
+    providerSettings: (name, lookFor) =>
+      answer(() => {
+        const editable = reachable(name).address === null;
+        const folder = providersFolder(editable);
+        const found = (all.installed[name] ?? []).filter((one) => lookFor.includes(one.name));
+        return {
+          file: `${folder}/providers.toml`,
+          editable,
+          account: editable ? "me" : "agent",
+          egress_file: `${folder}/egress.toml`,
+          egress_problem: null,
+          domains: domains[name] ?? [],
+          keys_folder: `${folder}/keys`,
+          providers: describedOn(name),
+          found,
+        };
+      }),
+    // A provider named `refused` is one the environment does not take.
+    saveProvider: (name, { domains: more, container, ...wanted }, write) =>
+      answer(() => {
+        const editable = reachable(name).address === null;
+        if (write && !editable) throw new CommandFailure("not_permitted");
+        if (wanted.provider === "refused") {
+          throw new CommandFailure("invalid_request", "`command` holds what looks like a key");
+        }
+        const folder = providersFolder(editable);
+        const added = more.filter((d) => !domains[name]?.includes(d));
+        const whole = [...(domains[name] ?? []), ...added];
+        if (write) {
+          domains[name] = whole;
+          const list = describedOn(name).filter((p) => p.provider !== wanted.provider);
+          const isolated = container && { ...container, program_found: true, key_readable: container.key_file ? true : null };
+          all.described[name] = [...list, { ...wanted, container: isolated }];
+          const { provider, quota, note } = wanted;
+          const row = { provider, environment: name, configured: true, responds: null, quota, note };
+          configuration.providers = [...configuration.providers.filter((p) => p.provider !== provider || p.environment !== name), row];
+        }
+        return {
+          written: write,
+          file: `${folder}/providers.toml`,
+          section: sectionOf({ ...wanted, container }),
+          egress_file: `${folder}/egress.toml`,
+          domains_added: added,
+          egress: added.length ? `domains = ${JSON.stringify(whole)}\n` : null,
+        };
+      }),
+    saveProviderKey: (name) =>
+      answer(() => {
+        if (reachable(name).address !== null) throw new CommandFailure("not_permitted");
+      }),
+    removeProvider: (name, provider) =>
+      answer(() => {
+        if (reachable(name).address !== null) throw new CommandFailure("not_permitted");
+        all.described[name] = describedOn(name).filter((p) => p.provider !== provider);
+        configuration.providers = configuration.providers.filter((p) => p.provider !== provider || p.environment !== name);
       }),
     groups: () => answer(() => all.groups),
     // An environment named `*refusing*` refuses every group.
@@ -1546,6 +1709,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
           throw new CommandFailure("orchestrator_missing", "", target);
         }
         if (environment === "local" && target !== "local") throw new CommandFailure("orchestrator_elsewhere", "", target);
+        if (found.state === "stopped") throw new CommandFailure("orchestrator_stopped", "", target);
         orchestrator(target);
         found.projects = [...found.projects, project].sort();
         return { orchestrator: target, already: false };
@@ -1557,6 +1721,21 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         deployments.splice(deployments.indexOf(found), 1);
       }),
     orchestrators: () => answer(() => all.orchestrators),
+    startOrchestrator: () =>
+      answer(() => {
+        reachable("local");
+        const found = all.orchestrators.find((o) => o.environment === "local");
+        if (found?.state === "running") return;
+        const started = { environment: "local", version: "0.1.0", projects: [], stopped: [], ...found };
+        Object.assign(started, { state: "running", since: new Date().toISOString(), own: true });
+        all.orchestrators = [started as Orchestrator, ...all.orchestrators.filter((o) => o !== found)];
+      }),
+    stopOrchestrator: () =>
+      answer(() => {
+        const found = all.orchestrators.find((o) => o.environment === "local");
+        if (found?.state === "running" && !found.own) throw new CommandFailure("orchestrator_not_ours");
+        if (found) Object.assign(found, { state: "stopped", since: null, own: false });
+      }),
     tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
     // Nothing moves by itself here.
     localNow: () => answer(() => null),
@@ -1570,6 +1749,8 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     configuration: () => answer(() => configuration),
     desktop: () => answer(() => ({ tray: true, paused: false })),
     testNotification: () => answer(() => undefined),
+    quit: () => answer(() => undefined),
+    quitShown: () => answer(() => undefined),
     saveConfiguration: (change) => answer(() => (configuration = { ...configuration, ...change })),
     listEnvironments: () => answer(() => environments),
     attention: () =>

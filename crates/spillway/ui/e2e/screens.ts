@@ -12,13 +12,12 @@ export const screens: [string, string, string, string][] = [
   ["project", "#/projects/demo-api", "demo-api", "Environnements et clés de déploiement"],
   ["project-unknown", "#/projects/nothing", "Projets", "Ce projet n'est pas connu."],
   ["approvals", "#/approvals", "Commandes à approuver", "Approuver les 2 commandes"],
-  ["workspaces", "#/workspaces", "Ateliers", "Restes sans application"],
+  ["project-workspaces", "#/projects/demo-site", "demo-site", "feat/search"],
   ["workspace", "#/workspaces/local%2Fdemo-site-fix-login/logs", "fix/login", "listening on :80"],
   ["workspace-information", "#/workspaces/local%2Fdemo-site-fix-login", "fix/login", "Tâche liée"],
   ["workspace-stale", "#/workspaces/dev-server-2%2Fdemo-api-feat-tokens/logs", "feat/tokens", "Journaux inconnus"],
   ["workspace-starting", "#/workspaces/dev-server-1%2Fdemo-site-feat-search", "feat/search", "Démarrage en cours"],
   ["workspace-unknown", "#/workspaces/local%2Fnothing", "Ateliers", "Cet atelier n'est pas connu."],
-  ["new-workspace", "#/workspaces/new", "Nouvel atelier", "La branche par défaut du dépôt"],
   ["runners", "#/runners", "Runners", "Environnements dev rattachés"],
   ["orchestrator", "#/orchestrator", "Orchestrateur", "Rewrite the billing rules"],
   ["orchestrator-projects", "#/orchestrator/projects", "Orchestrateur", "Poste de travail"],
@@ -51,6 +50,7 @@ export const screens: [string, string, string, string][] = [
   ["project-agent", "#/projects/demo-api/agent-review-release", "demo-api", "Relecteur de version"],
   ["configuration", "#/configuration", "Configuration", "Fournisseurs de modèles"],
   ["configuration-providers", "#/configuration/providers", "Configuration", "Fournisseurs de modèles"],
+  ["configuration-provider-new", "#/configuration/providers/new", "Ajouter un fournisseur de modèles", "Commande de l'agent"],
   ["configuration-orchestrator", "#/configuration/orchestrator", "Configuration", "Valeurs par défaut de l'orchestrateur"],
   ["configuration-approvals", "#/configuration/approvals", "Configuration", "Utiliser ssh-agent"],
   ["configuration-versions", "#/configuration/versions", "Configuration", "spillway (ce poste)"],
@@ -65,4 +65,4 @@ export const screens: [string, string, string, string][] = [
 ];
 
 /** The screens which are a dialog over their list: it holds the focus and the pointer. */
-export const dialogs = ["new-workspace", "new-task", "add-environment", "new-project", "new-group", "edit-group", "edit-group-differs"];
+export const dialogs = ["new-task", "add-environment", "new-project", "new-group", "edit-group", "edit-group-differs", "configuration-provider-new"];

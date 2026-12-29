@@ -12,6 +12,7 @@ test("each method invokes its command with the names of the contract", async () 
 
   await client.listEnvironments();
   await client.workspaceDown("dev-1", "a-slug");
+  await client.workspaceDownMerged("dev-1", "a-slug");
   await client.approveTask("local", "t1");
   await client.approveTask("dev-1", "t1", { repository: "acme/demo", passphrase: "x" });
   await client.markRead(["x"]);
@@ -25,6 +26,7 @@ test("each method invokes its command with the names of the contract", async () 
   expect(invoke.mock.calls).toEqual([
     ["list_environments", {}],
     ["workspace_down", { environment: "dev-1", slug: "a-slug" }],
+    ["workspace_down_merged", { environment: "dev-1", slug: "a-slug" }],
     ["task_approve", { orchestrator: "local", task: "t1" }],
     ["task_approve", { orchestrator: "dev-1", task: "t1", repository: "acme/demo", passphrase: "x" }],
     ["mark_read", { ids: ["x"], read: true }],
@@ -50,6 +52,38 @@ test("the rules invoke their commands", async () => {
     ["rule_runs", rule],
     ["rule_enable", { ...rule, environment: "box", enabled: true }],
     ["project_agents", { environment: "dev-1", project: "demo" }],
+  ]);
+});
+
+test("the agents invoke their commands, and give the pull request alone", async () => {
+  const invoke = vi.fn(async () => ({ pull_request: null }));
+  const client = tauriClient(invoke);
+  await client.agentSettings("acme/demo");
+  expect(await client.changeAgents("acme/demo", { fixer: false })).toBeNull();
+  await client.agentTexts("acme/demo", "fixer");
+  expect(await client.changeAgentText("acme/demo", "fixer", "- Old.", null)).toBeNull();
+  const repository = "acme/demo";
+  expect(invoke.mock.calls).toEqual([
+    ["agent_choices", { repository }],
+    ["agent_choices_change", { repository, active: { fixer: false } }],
+    ["agent_text", { repository, agent: "fixer" }],
+    ["agent_text_change", { repository, agent: "fixer", read: "- Old.", content: null }],
+  ]);
+});
+
+test("the providers invoke their commands", async () => {
+  const invoke = vi.fn(async () => undefined);
+  const client = tauriClient(invoke);
+  const wanted = { provider: "a", command: ["a"], test: null, models: {}, quota: null, note: null, container: null, domains: [] };
+  await client.providerSettings("local", ["a"]);
+  await client.saveProvider("local", wanted, false);
+  await client.saveProviderKey("local", "a", "made up");
+  await client.removeProvider("local", "a");
+  expect(invoke.mock.calls).toEqual([
+    ["provider_settings", { environment: "local", look_for: ["a"] }],
+    ["provider_save", { environment: "local", wanted, write: false }],
+    ["provider_key", { environment: "local", provider: "a", key: "made up" }],
+    ["provider_remove", { environment: "local", provider: "a" }],
   ]);
 });
 

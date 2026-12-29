@@ -240,7 +240,7 @@ runner-side configuration. The runq spec reads it; it may add fields through a s
 | `/runs/prepare` | Argv run in the working directory before each run (`["npm", "ci"]`). |
 | `/runs/env` | Non-secret variables for every run; names `^[A-Z_][A-Z0-9_]*$`, `SPILLWAY_` prefix reserved, at most 50. A runner also refuses the names Bash keeps for itself (`BASH*`, `IFS`, `UID`...) and `RUNQ_*`. |
 | `/runs/env_template` | Relative path of a `.env` template for tests: names and placeholder values only. |
-| `/runs/image` | Image of the run that executes the end-to-end tests, pinned by digest (`registry/path[:tag]@sha256:digest`; a tag alone is refused), or `"to-be-decided"` in a draft. Optional; a runner refuses an e2e run without it (`spec-runner-e2e.md`). |
+| `/runs/image` | Image of the run that executes the end-to-end tests, pinned by digest (`registry/path[:tag]@sha256:digest`; a tag alone is refused), or `"to-be-decided"` in a draft. Optional; a runner refuses an e2e run without it (`spec-runner-e2e.md`). Also the image of every test on a workstation without a runner, where `agents.image` is taken without it (`spec-container-engine.md`, section 7.4). |
 
 `runs.image` was added without a schema version change: every existing definition stays valid. A
 Spillway release that predates the field refuses a definition that has it, as an unknown field.

@@ -12,12 +12,13 @@ use spillway_ui_data::{Notifications, Overrides, Thresholds};
 use crate::actions::NewTask;
 use crate::approvals::Chosen;
 use crate::github_repository::RepositoryPage;
+use crate::providers::Wanted as WantedProvider;
 use crate::settings::{Defaults, Welcome};
 use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 108] = [
+pub const COMMANDS: [&str; 119] = [
     "list_environments",
     "attention",
     "notices",
@@ -31,6 +32,7 @@ pub const COMMANDS: [&str; 108] = [
     "save_configuration",
     "workspace_up",
     "workspace_down",
+    "workspace_down_merged",
     "workspace_open",
     "worktree_remove",
     "route_remove",
@@ -109,6 +111,10 @@ pub const COMMANDS: [&str; 108] = [
     "documentation_open",
     "agent_mode",
     "agent_mode_change",
+    "agent_choices",
+    "agent_choices_change",
+    "agent_text",
+    "agent_text_change",
     "latest_release",
     "environment_update",
     "model_matrix",
@@ -126,10 +132,16 @@ pub const COMMANDS: [&str; 108] = [
     "groups",
     "group_save",
     "group_sync",
+    "orchestrator_start",
+    "orchestrator_stop",
+    "provider_settings",
+    "provider_save",
+    "provider_key",
+    "provider_remove",
 ];
 
-/// The commands the shell answers itself: they are about the desktop it runs on.
-pub const SHELL_COMMANDS: [&str; 2] = ["desktop", "notification_test"];
+/// The commands the shell answers itself: they are about the application itself and its desktop.
+pub const SHELL_COMMANDS: [&str; 4] = ["desktop", "notification_test", "quit", "quit_shown"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -311,6 +323,37 @@ struct Addresses {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ReadProviders {
+    environment: String,
+    look_for: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveProvider {
+    environment: String,
+    wanted: WantedProvider,
+    /// `false`: only says what would be written.
+    write: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProviderKey {
+    environment: String,
+    provider: String,
+    key: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfProvider {
+    environment: String,
+    provider: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Tested {
     provider: Option<String>,
 }
@@ -486,6 +529,30 @@ struct ChangeMode {
     repository: String,
     isolation: String,
     image: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChooseAgents {
+    repository: String,
+    active: BTreeMap<String, bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfAgent {
+    repository: String,
+    agent: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WriteAgent {
+    repository: String,
+    agent: String,
+    /// What was there when it was opened.
+    read: Option<String>,
+    content: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -722,6 +789,27 @@ impl<F: Fleet> App<F> {
                 let a: ChangeMode = arguments(args)?;
                 result(self.agent_mode_change(&a.repository, &a.isolation, a.image.as_deref()))
             }
+            "agent_choices" => {
+                let a: OfRepository = arguments(args)?;
+                result(self.agent_choices(&a.repository))
+            }
+            "agent_choices_change" => {
+                let a: ChooseAgents = arguments(args)?;
+                result(self.agent_choices_change(&a.repository, &a.active))
+            }
+            "agent_text" => {
+                let a: OfAgent = arguments(args)?;
+                result(self.agent_text(&a.repository, &a.agent))
+            }
+            "agent_text_change" => {
+                let a: WriteAgent = arguments(args)?;
+                result(self.agent_text_change(
+                    &a.repository,
+                    &a.agent,
+                    a.read.as_deref(),
+                    a.content.as_deref(),
+                ))
+            }
             "github_repositories" => {
                 let a: Listing = arguments(args)?;
                 result(self.github_repositories(a.page))
@@ -755,6 +843,26 @@ impl<F: Fleet> App<F> {
             "provider_test" => {
                 let a: Tested = arguments(args)?;
                 result(self.provider_test(a.provider.as_deref()))
+            }
+            "provider_settings" => {
+                let a: ReadProviders = arguments(args)?;
+                result(self.provider_settings(&a.environment, &a.look_for))
+            }
+            // What does not parse may hold a key at the wrong place: it is not repeated.
+            "provider_save" => {
+                let a: SaveProvider = arguments(args).map_err(|_| {
+                    CommandError::new("invalid_request", "not the description of a provider")
+                })?;
+                result(self.provider_save(&a.environment, &a.wanted, a.write))
+            }
+            "provider_key" => {
+                let a: ProviderKey = arguments(args)
+                    .map_err(|_| CommandError::new("invalid_request", "give the key as a text"))?;
+                result(self.provider_key(&a.environment, &a.provider, a.key))
+            }
+            "provider_remove" => {
+                let a: OfProvider = arguments(args)?;
+                result(self.provider_remove(&a.environment, &a.provider))
             }
             "environment_update" => {
                 let a: Update = arguments(args)?;
@@ -815,6 +923,13 @@ impl<F: Fleet> App<F> {
                 let a: SyncGroup = arguments(args)?;
                 result(self.group_sync(&a.environment, &a.group, &a.context))
             }
+            "orchestrator_start" | "orchestrator_stop" => {
+                let Nothing {} = arguments(args)?;
+                match command {
+                    "orchestrator_start" => result(self.orchestrator_start()),
+                    _ => result(self.orchestrator_stop()),
+                }
+            }
             "worktree_remove" => {
                 let a: OfWorktree = arguments(args)?;
                 result(self.worktree_remove(&a.environment, &a.path))
@@ -846,6 +961,7 @@ impl<F: Fleet> App<F> {
                 }
             }
             "workspace_down"
+            | "workspace_down_merged"
             | "workspace_open"
             | "workspace_branch"
             | "workspace_publication"
@@ -854,6 +970,9 @@ impl<F: Fleet> App<F> {
                 let a: Workspace = arguments(args)?;
                 match command {
                     "workspace_down" => result(self.workspace_down(&a.environment, &a.slug)),
+                    "workspace_down_merged" => {
+                        result(self.workspace_down_merged(&a.environment, &a.slug))
+                    }
                     "workspace_open" => result(self.workspace_open(&a.environment, &a.slug)),
                     "workspace_branch" => result(self.workspace_branch(&a.environment, &a.slug)),
                     "workspace_publication" => {

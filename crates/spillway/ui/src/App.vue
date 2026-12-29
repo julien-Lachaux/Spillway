@@ -57,7 +57,6 @@ import EditGroupScreen from "./screens/EditGroupScreen.vue";
 import GroupScreen from "./screens/GroupScreen.vue";
 import GroupsScreen from "./screens/GroupsScreen.vue";
 import NewTaskScreen from "./screens/NewTaskScreen.vue";
-import NewWorkspaceScreen from "./screens/NewWorkspaceScreen.vue";
 import NotificationsScreen from "./screens/NotificationsScreen.vue";
 import WelcomeScreen from "./screens/WelcomeScreen.vue";
 import { keysOf, type Action } from "./keys";
@@ -66,16 +65,16 @@ import DeploymentScreen from "./screens/DeploymentScreen.vue";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
 import { environmentName, linked, ownThresholdsKey, projectNamed, thresholds, thresholdsKey, welcomeSteps } from "./model";
+import QuitDialog from "./components/QuitDialog.vue";
 import OverviewScreen from "./screens/OverviewScreen.vue";
 import ProjectScreen from "./screens/ProjectScreen.vue";
 import ProjectsScreen from "./screens/ProjectsScreen.vue";
 import RulesScreen from "./screens/RulesScreen.vue";
 import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
-import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { sshAgentKey, waitingKey, waitingOf } from "./approvals";
 import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
-import { approvalText, briefText, deployText, emptyText, groupText, projectFormText, text, wizardText } from "./strings";
+import { approvalText, briefText, deployText, emptyText, groupText, projectFormText, providerText, text, wizardText } from "./strings";
 import { explain } from "./failure";
 import { githubKey } from "./github";
 import { keep, reread, useLoad } from "./load";
@@ -90,7 +89,7 @@ import SplitHandle from "./components/SplitHandle.vue";
 import { ICONS, MAX, useSidebar } from "./sidebar";
 import { useToasts } from "./toasts";
 
-const props = withDefaults(defineProps<{ client: DataClient; frame?: AppWindow }>(), { frame: fakeWindow });
+const props = withDefaults(defineProps<{ client: DataClient; frame?: AppWindow }>(), { frame: () => fakeWindow() });
 const display = useDisplay(props.frame);
 provide(displayKey, display);
 const { zoom, said: zoomSaid } = display;
@@ -213,18 +212,15 @@ const title = computed(
     (brief.value && briefText.title(brief.value)) ??
     (newTask.value
       ? text.newTask
-      : newWorkspace.value
-        ? text.newWorkspace
-        : creating.value
-          ? creating.value.title
-          : route.value.screen === "welcome"
+      : creating.value
+        ? creating.value.title
+        : route.value.screen === "welcome"
           ? wizardText.title
           : (placeTitles[route.value.screen as keyof typeof placeTitles] ??
             text.sections[route.value.screen as Screen])),
 );
 /** The creation form shown, over the list it adds to. */
-const creating = computed((): { list: "workspaces" | "tasks" | "environments" | "groups" | "projects"; title: string; item?: string } | null => {
-  if (newWorkspace.value) return { list: "workspaces", title: text.newWorkspace };
+const creating = computed((): { list: "tasks" | "environments" | "groups" | "projects"; title: string; item?: string } | null => {
   if (newTask.value) return { list: "tasks", title: text.newTask };
   if (route.value.screen === "add-environment") {
     return { list: "environments", title: text.addEnvironment };
@@ -274,20 +270,24 @@ const SHORTCUTS = "shortcuts";
 const parent = computed(() => {
   if (creating.value && !creating.value.item) return null;
   const { screen, item } = route.value;
+  // A workspace is seen from its project.
+  const seen = workspace.value;
+  const owner = seen && projects.value.find((p) =>
+    p.workspaces.some((w) => w.environment === seen.environment.name && w.workspace.slug === seen.workspace.slug),
+  );
+  if (owner) return { label: owner.id, href: href("projects", owner.id) };
   const section = screen in placeParents
     ? placeParents[screen as keyof typeof placeParents]
     : item === null || screen === "configuration" || screen === "orchestrator" || screen === "rules" || screen === "docs"
       ? null
       : screen === "tasks"
         ? "orchestrator"
-        : (screen as Screen);
+        : screen === "workspaces"
+          ? "projects"
+          : (screen as Screen);
   return section && { label: text.sections[section], href: href(section) };
 });
 const newTask = computed(() => route.value.screen === "tasks" && route.value.item === "new");
-/** A slug is shown as `<environment>/<slug>`: `new` alone names none. */
-const newWorkspace = computed(
-  () => route.value.screen === "workspaces" && route.value.item === "new",
-);
 const unread = computed(() => news.value.filter((i) => !i.read).length);
 const keys = computed(() => keysOf(configuration.value?.shortcuts ?? {}));
 /** The section of the sidebar the screen belongs to. */
@@ -298,7 +298,7 @@ const current = computed(() =>
       ? "environments"
       : route.value.screen === "new-group"
         ? "groups"
-        : ["new-project", "deployment", "brief", "approvals"].includes(route.value.screen)
+        : ["workspaces", "new-project", "deployment", "brief", "approvals"].includes(route.value.screen)
           ? "projects"
           : route.value.screen,
 );
@@ -318,12 +318,11 @@ const entries = computed<Entry[]>(() => {
   const shown = (p: (typeof places)[number]) => p === "welcome" || p === "approvals";
   return [
     ...under("actions", [
-      { label: text.newWorkspace, href: href("workspaces", "new"), keys: hint("workspace-new") },
       { label: text.newTask, href: href("tasks", "new"), keys: hint("task-new") },
       ...places.filter((p) => !shown(p)).map(place),
     ]),
     ...under("navigation", [
-      ...screens.map((s) => ({
+      ...screens.filter((s) => s !== "workspaces").map((s) => ({
         label: text.sections[s],
         href: href(s),
         keys: (sections as string[]).includes(s) ? hint(`go:${s}` as Action) : undefined,
@@ -624,6 +623,7 @@ function arrive(): void {
   // A form's dialog takes the focus itself.
   if (creating.value) return;
   const { screen, item, part } = route.value;
+  if (screen === "configuration" && part !== null) return;
   if (screen === "docs" && item !== null) {
     focusTopic("doc", topic.value);
     return;
@@ -699,6 +699,20 @@ watch(route, (now, before) => {
   else if (topicOf(now) !== topicOf(before)) helped.value = helpFor(now);
 });
 
+/** The tasks whose agent works here while the operator quits; `null`: nothing to ask. */
+const quitting = shallowRef<string[] | null>(null);
+const listening = props.frame.listen("quitting", async ({ payload }) => {
+  quitting.value = payload;
+  await nextTick();
+  void props.client.quitShown();
+});
+onUnmounted(async () => (await listening)());
+function stay(): void {
+  quitting.value = null;
+  // The orchestrator may have been stopped, or the agents ended.
+  void refresh();
+}
+
 onMounted(load);
 useRefresh(refresh, follow);
 useShortcuts({
@@ -718,7 +732,9 @@ useShortcuts({
 const windowTitle = computed(() =>
   route.value.screen === "docs"
     ? `${pageOf(language.value, topic.value.page)?.title} · ${title.value}`
-    : title.value,
+    : route.value.screen === "configuration" && route.value.part
+      ? route.value.part.startsWith("new") ? providerText.addTitle : providerText.edit
+      : title.value,
 );
 watch(() => creating.value?.title ?? windowTitle.value, (value) => (document.title = `${value} · Spillway`), { immediate: true });
 watch(route, async () => {
@@ -734,6 +750,7 @@ watch(route, async () => {
 </script>
 
 <template>
+  <QuitDialog v-if="quitting" :client="client" :tasks="quitting" @close="stay" />
   <!-- The first launch covers the window: neither sidebar nor status bar. -->
   <WelcomeScreen
     v-if="route.screen === 'welcome' && configuration && environments"
@@ -917,9 +934,8 @@ watch(route, async () => {
       />
       <RunnersScreen v-else-if="route.screen === 'runners'" :client="client" :environments="environments" />
       <template v-else-if="route.screen === 'workspaces'">
-        <WorkspacesScreen v-if="route.item === null || newWorkspace" :client="client" :environments="environments" />
         <WorkspaceScreen
-          v-else-if="workspace"
+          v-if="workspace"
           :key="`${route.item}/${route.part}`"
           :client="client"
           v-bind="workspace"
@@ -945,10 +961,11 @@ watch(route, async () => {
           :key="project.id"
           :client="client"
           :project="project"
+          :environments="environments ?? []"
           :orchestrators="orchestrators"
           :rules="rules"
           :part="route.part"
-          :version="configuration?.version ?? null"
+          :configuration="configuration"
           :groups="groups.map((g) => g.name)"
           @read="readIssues"
         />
@@ -993,6 +1010,7 @@ watch(route, async () => {
         :save="save"
         :test="testProviders"
         :item="route.item"
+        :part="route.part"
       />
       <template v-else-if="route.screen === 'tasks'">
         <TasksScreen v-if="route.item === null || newTask" :tasks="tasks" :environments="environments" />
@@ -1022,13 +1040,12 @@ watch(route, async () => {
         <p>{{ text.unknownEnvironment }}</p>
       </template>
       <FormDialog v-if="creating && environments" :key="creating.list" :title="creating.title" @close="leave">
-        <NewWorkspaceScreen v-if="creating.list === 'workspaces'" :client="client" :environments="environments" />
         <NewTaskScreen
-          v-else-if="creating.list === 'tasks'"
+          v-if="creating.list === 'tasks'"
           :client="client"
-          :orchestrators="orchestrators ?? []"
+          :orchestrators="orchestrators"
           :projects="linkedProjects"
-          :default-environment="configuration?.defaults?.execution"
+          :configuration="configuration"
         />
         <EditGroupScreen
           v-else-if="creating.list === 'groups'"

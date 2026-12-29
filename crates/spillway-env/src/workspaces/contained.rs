@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::environment::Kind;
-use spillway_engine::agent::{self, Agent, Input};
+use spillway_engine::agent::{self, Agent, Input, Purpose};
 use spillway_engine::gateway::Gateway;
 use spillway_engine::{
     ContainerEngine, ContainerId, ContainerState, EngineError, ExitOutcome, ImageRef, LogQuery,
@@ -21,7 +21,7 @@ use spillway_engine::{
 };
 use spillway_project::definition::agent_settings;
 
-use super::provider::{self, Contained};
+use super::provider::{self, Contained, Provider};
 use super::store::{create_private_dir, write_atomically};
 use super::{engine_error, project, Context};
 use crate::egress::Domains;
@@ -45,6 +45,7 @@ const PIDS: &str = "512";
 const GIVEN: &str = "given";
 pub(super) const PROGRAM: &str = "/agent";
 pub(super) const BRIEF: &str = "/spillway/brief";
+pub(super) const INSTRUCTIONS: &str = "/spillway/instructions.md";
 pub(super) const KEY: &str = "/spillway/key";
 pub(super) const REPORT: &str = "/tmp/spillway-report.json";
 /// What the last line of the container begins with.
@@ -99,7 +100,8 @@ impl Isolation {
 /// What the operator set for the isolated agents of a provider, checked: the same in a container and
 /// in a sandbox.
 pub(super) struct Provided {
-    provider: Contained,
+    provider: Provider,
+    contained: Contained,
     pub program: PathBuf,
     pub key: Option<Vec<u8>>,
     /// The list of domain names of the gateway.
@@ -111,16 +113,34 @@ impl Provided {
     /// The wrapper, and the command of the provider.
     pub fn argv(&self, model: &str, role: &str) -> Vec<String> {
         let variable = match self.key {
-            Some(_) => self.provider.key.clone().unwrap_or_default(),
+            Some(_) => self.contained.key.clone().unwrap_or_default(),
             None => String::new(),
         };
         let mut argv: Vec<String> = ["/bin/sh", "-c", WRAPPER, "spillway"]
             .map(str::to_string)
             .to_vec();
         argv.push(variable);
-        argv.extend(provider::arguments(&self.provider.command, model, role));
+        argv.extend(provider::arguments(
+            &self.contained.command,
+            self.provider.model(model),
+            role,
+            INSTRUCTIONS,
+        ));
         argv
     }
+
+    /// What the program reads on its standard input.
+    pub fn input(&self, work: &Work<'_>) -> Result<String, String> {
+        input(&self.contained.command, work.instructions, work.brief)
+    }
+}
+
+pub(super) fn input(command: &[String], told: &Path, brief: &Path) -> Result<String, String> {
+    let read = |path: &Path, what: &str| {
+        fs::read_to_string(path).map_err(|e| format!("cannot read the {what}: {e}"))
+    };
+    let (told, brief) = (read(told, "instructions")?, read(brief, "brief")?);
+    Ok(provider::input(command, &told, &brief))
 }
 
 pub(super) fn provided(
@@ -128,9 +148,9 @@ pub(super) fn provided(
     provider_name: &str,
 ) -> Result<Provided, ContractError> {
     let machine = context.machine;
-    let provider = provider::load(machine, context.settings.kind)?
+    let (provider, contained) = provider::load(machine, context.settings.kind)?
         .remove(provider_name)
-        .and_then(|p| p.container)
+        .and_then(|mut p| p.container.take().map(|c| (p, c)))
         .ok_or_else(|| {
             not_configured(format!(
                 "the project isolates its agents, and this environment does not say how \
@@ -138,27 +158,32 @@ pub(super) fn provided(
                  (providers.toml, [providers.{provider_name}.container])"
             ))
         })?;
-    let program = program(machine, &context.root, &provider.program)?;
+    let program = program(machine, &context.root, &contained.program)?;
     let key =
-        match &provider.key_file {
+        match &contained.key_file {
             Some(file) => Some(read_bounded(file, MAX_KEY_BYTES).map_err(|e| {
                 not_configured(format!("cannot read the key of {provider_name}: {e}"))
             })?),
             None => None,
         };
-    let get = |key: &str, default: &'static str| context.settings.get(key).unwrap_or(default);
-    let resources = project::resources([
-        get(settings::AGENT_CPUS, CPUS),
-        get(settings::AGENT_MEMORY, MEMORY),
-        get(settings::AGENT_PIDS, PIDS),
-    ])?;
     Ok(Provided {
         provider,
+        contained,
         program,
         key,
         list: list(machine, context.settings.kind)?,
-        resources,
+        resources: resources(&context.settings)?,
     })
+}
+
+/// What the container of an agent, or of a test run of this environment, may use at most.
+pub(super) fn resources(settings: &Settings) -> Result<ResourceLimits, ContractError> {
+    let get = |key: &str, default: &'static str| settings.get(key).unwrap_or(default);
+    project::resources([
+        get(settings::AGENT_CPUS, CPUS),
+        get(settings::AGENT_MEMORY, MEMORY),
+        get(settings::AGENT_PIDS, PIDS),
+    ])
 }
 
 /// Everything a session needs, checked: nothing is missing that only the operator can add.
@@ -169,7 +194,7 @@ pub struct Ready {
 }
 
 /// `role` in a container of this environment, or what the operator has to do first.
-pub async fn ready(
+pub(super) async fn ready(
     context: &Context<'_>,
     engine: &dyn ContainerEngine,
     isolation: &Isolation,
@@ -232,14 +257,17 @@ pub fn copy_this_program(folder: &Path) -> io::Result<PathBuf> {
     Ok(path)
 }
 
-/// The operator's list of domain names, valid. Without the file, nothing is reachable. It is
-/// beside the settings: on a remote environment, in a folder of root.
-fn list(machine: &Machine, kind: Kind) -> Result<String, ContractError> {
-    let path = match kind {
+/// Beside the settings: on a remote environment, in a folder of root.
+pub fn list_path(machine: &Machine, kind: Kind) -> Option<PathBuf> {
+    match kind {
         Kind::Remote => Some(machine.path(REMOTE_LIST)),
         Kind::Local => machine.in_home(LOCAL_LIST),
-    };
-    let Some(path) = path else {
+    }
+}
+
+/// The operator's list of domain names, valid. Without the file, nothing is reachable.
+pub fn list(machine: &Machine, kind: Kind) -> Result<String, ContractError> {
+    let Some(path) = list_path(machine, kind) else {
         return Ok(String::new());
     };
     let wrong = |why: &str| not_configured(format!("cannot use {}: {why}", path.display()));
@@ -286,10 +314,17 @@ pub struct Work<'a> {
     /// The files of the session; the brief is there.
     pub dir: &'a Path,
     pub brief: &'a Path,
+    pub instructions: &'a Path,
     pub role: &'a str,
     pub model: &'a str,
     pub env: BTreeMap<String, String>,
     pub limit: Duration,
+}
+
+impl Work<'_> {
+    pub(super) fn told(&self) -> Result<Vec<u8>, String> {
+        fs::read(self.instructions).map_err(|e| format!("cannot read the instructions: {e}"))
+    }
 }
 
 /// How a session ended.
@@ -300,7 +335,7 @@ pub struct End {
     pub report: String,
 }
 
-fn names(slug: &str) -> Result<WorkspaceNames, String> {
+pub(super) fn names(slug: &str) -> Result<WorkspaceNames, String> {
     WorkspaceNames::new(slug).map_err(|e| e.to_string())
 }
 
@@ -309,7 +344,7 @@ pub async fn running(
     engine: &dyn ContainerEngine,
     slug: &str,
 ) -> Result<Option<ContainerId>, String> {
-    let found = agent::find(engine, &names(slug)?).await;
+    let found = agent::find(engine, Purpose::Agent, &names(slug)?).await;
     Ok(found
         .map_err(|e| e.to_string())?
         .filter(|c| c.state == ContainerState::Running)
@@ -317,7 +352,7 @@ pub async fn running(
 }
 
 pub async fn remove(engine: &dyn ContainerEngine, slug: &str) -> Result<(), String> {
-    agent::remove(engine, &names(slug)?)
+    agent::remove(engine, Purpose::Agent, &names(slug)?)
         .await
         .map_err(|e| e.to_string())
 }
@@ -377,7 +412,7 @@ impl Drop for Given<'_> {
 
 /// Run the agent to its end, give its output to `each` line by line, and remove its container. An
 /// error: it could not run, or something of it may still be there.
-pub async fn run(
+pub(super) async fn run(
     context: &Context<'_>,
     engine: &dyn ContainerEngine,
     ready: Ready,
@@ -393,8 +428,14 @@ pub async fn run(
         .file("egress.toml", provided.list.as_bytes(), 0o644)
         .map_err(unwritten)?;
     let gateway = copy_this_program(&given.folder).map_err(unwritten)?;
-    let brief = fs::read(work.brief).map_err(|e| format!("cannot read the brief: {e}"))?;
-    let brief = given.file("brief", &brief, 0o600).map_err(unwritten)?;
+    let input = provided.input(&work)?;
+    let brief = given
+        .file("brief", input.as_bytes(), 0o600)
+        .map_err(unwritten)?;
+    let told = work.told()?;
+    let told = given
+        .file("instructions.md", &told, 0o600)
+        .map_err(unwritten)?;
     let key = match &provided.key {
         Some(key) => Some(given.file("key", key, 0o600).map_err(unwritten)?),
         None => None,
@@ -408,6 +449,10 @@ pub async fn run(
             source: &brief,
             target: BRIEF,
         },
+        Input {
+            source: &told,
+            target: INSTRUCTIONS,
+        },
     ];
     inputs.extend(key.as_ref().map(|source| Input {
         source,
@@ -418,6 +463,7 @@ pub async fn run(
     env.insert("SPILLWAY_AGENT_REPORT".into(), REPORT.into());
     let environment = context.settings.get(settings::ENV_NAME).unwrap_or("local");
     let plan = agent::plan(Agent {
+        purpose: Purpose::Agent,
         workspace: &workspace,
         environment,
         project: work.project,
@@ -426,6 +472,7 @@ pub async fn run(
         argv: provided.argv(work.model, work.role),
         env,
         inputs: &inputs,
+        home: None,
         resources: provided.resources,
         gateway: Gateway {
             image: ready.gateway_image,
@@ -435,7 +482,7 @@ pub async fn run(
     })
     .map_err(|e| e.to_string())?;
 
-    let id = agent::start(engine, &workspace, &plan)
+    let id = agent::start(engine, Purpose::Agent, &workspace, &plan)
         .await
         .map_err(|e| e.to_string())?;
     let ended = engine.wait(&id, Some(work.limit)).await;
@@ -457,9 +504,9 @@ pub async fn run(
             "spillway-env: the output of the agent is lost: {e}"
         )),
     }
-    refusals(engine, &workspace, each).await;
+    refusals(engine, Purpose::Agent, &workspace, each).await;
     // Whatever happened, nothing of it goes on.
-    agent::remove(engine, &workspace)
+    agent::remove(engine, Purpose::Agent, &workspace)
         .await
         .map_err(|e| format!("the container of the agent may still be there: {e}"))?;
     let code = match ended.map_err(|e| e.to_string())? {
@@ -482,12 +529,13 @@ pub async fn run(
 
 /// What the gateway refused, at the end of the log of the session: the operator reads there which
 /// domain is missing.
-async fn refusals(
+pub(super) async fn refusals(
     engine: &dyn ContainerEngine,
+    purpose: Purpose,
     workspace: &WorkspaceNames,
     each: &mut dyn FnMut(&str),
 ) {
-    let Ok(Some(gateway)) = agent::find_gateway(engine, workspace).await else {
+    let Ok(Some(gateway)) = agent::find_gateway(engine, purpose, workspace).await else {
         return;
     };
     let tail = LogQuery::tail(GATEWAY_LOG_TAIL);

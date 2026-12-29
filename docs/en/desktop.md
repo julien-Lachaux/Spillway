@@ -39,8 +39,10 @@ checks its list of commands, its permissions, its content security policy and it
   Tasks are a tab of "Orchestrateur"; "Activité" is reached from the palette.
 - The arrows at the top of the menu go back one screen and forward again; detail screens show the section
   they belong to.
-- A new workspace, a new task and a new environment are dialogs over their list; "Annuler" or
-  Escape goes back.
+- A new task and a new environment are dialogs over their list; "Annuler" or Escape goes back.
+- Workspaces have no section of their own: the page of a project lists its own, the page of an environment
+  those it holds. A task creates its workspace. "Supprimer les ateliers fusionnés" removes those whose
+  pull request is merged and that hold nothing else.
 - A screen about an environment that does not answer, or speaks another contract, says so above
   its content, with what to do.
 - What waits for you has the colour of what it asks for, on the overview and in the notifications: red for a
@@ -52,12 +54,13 @@ checks its list of commands, its permissions, its content security policy and it
   tasks, and ends with the client's version.
 - The palette lists actions, screens, environments, projects, workspaces, tasks and documentation by
   category; typing the name of a category shows all it holds.
-- Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `n` for a new workspace,
-  `t` for a new task, `h` for the help of the screen, `?` for the list of keys, where all but `Ctrl K` can be changed.
+- Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `t` for a new task,
+  `h` for the help of the screen, `?` for the list of keys, where all but `Ctrl K` can be changed.
   `Ctrl` and the wheel, `Ctrl +` and `Ctrl −` zoom in and out from any screen, `Ctrl 0` goes back to 100 %.
   `Alt ←`, `Alt →` and `F5` go back, forward and read the data again. The arrows move inside a row's "⋯".
 - At the top of the menu are back, forward and "Actualiser", then "Chercher ou agir", which opens the palette.
-- "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
+- "Orchestrateur" starts and stops the one of this workstation, which runs until the application quits. It
+  has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
 - A reviewed task has a "Publier…" button. A window sums up what will be sent (repository, branch,
   commits, reviewed commit) and says when the repository is public. The page then follows the
@@ -66,7 +69,7 @@ checks its list of commands, its permissions, its content security policy and it
   matrix picks one, there is no manual choice. A level 5 task can be validated as it is created. A
   task that waits for the highest level can be approved, or moved to the level below. On a remote
   orchestrator, approving asks for the [operator key](#approving-commands).
-- "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
+- "Aperçu" leads to a new task and shows each project's orchestrator. "Journal"
   filters by environment, project, agent, type and severity. It shows the
   attempts of the agents, the passes of the rules, and what changed in workspaces, environments and
   projects. Those last changes are noticed by this application when it reads the environments: one made
@@ -132,6 +135,9 @@ it. The application reads the environments every 2 minutes for that, window clos
 - Closing the window leaves the application in the background while the icon is shown. Without the
   icon, closing quits. **GNOME shows no icon without an extension** (such as AppIndicator); on Linux
   the icon also needs `libayatana-appindicator3`.
+- Quitting while an agent works on this workstation asks first: let it finish (the application stays open), or
+  stop it and quit. The same from the menu of the icon. If it cannot be stopped, the window says why and still
+  lets you quit. Nothing asks when the session of the computer ends.
 - Launching the application again brings back the window of the one that runs.
 - On Windows, the application writes its display name in the registry of the current account, without
   which the system drops its alerts. There is no uninstaller: after deleting the application, remove

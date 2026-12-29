@@ -8,6 +8,7 @@ import { computed } from "vue";
 import ProjectPlace from "../components/ProjectPlace.vue";
 import StatePill from "../components/StatePill.vue";
 import TabGroup from "../components/TabGroup.vue";
+import WorkstationOrchestrator from "../components/WorkstationOrchestrator.vue";
 import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, Orchestrator, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
@@ -57,6 +58,7 @@ const opened = computed(() =>
   <PageHeader>
     <template #actions><a class="btn primary" :href="href('tasks', 'new')">{{ text.newTask }}</a></template>
   </PageHeader>
+  <WorkstationOrchestrator :client="client" :environments="environments" :orchestrators="orchestrators" :tasks="tasks.items" />
   <TabGroup
     :model-value="opened"
     :label="text.orchestratorTabs"

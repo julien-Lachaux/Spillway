@@ -8,7 +8,7 @@ import { plain } from "./markdown";
 
 const configuration: Record<string, string> = {
   github: "guide/github",
-  providers: "model-routing",
+  providers: "guide/tasks#model-providers",
   approvals: "guide/workspaces#commands-to-approve",
   versions: "install",
   limits: "guide/environments#limits-and-alerts",

@@ -4,7 +4,7 @@ import ActionButton from "../../src/components/ActionButton.vue";
 import BaseButton from "../../src/components/BaseButton.vue";
 import { fixed, states } from "../story";
 
-const meta: Meta = { title: "Composants basiques/Button", tags: ["stable", "v1.2.0"] };
+const meta: Meta = { title: "Composants basiques/Button", tags: ["stable", "v1.2.1"] };
 export default meta;
 
 /** A row of one variant: at rest, hovered, focused, not available. */
@@ -29,7 +29,7 @@ export const Variants: StoryObj = {
       <thead><tr><th scope="col">Variante</th><th scope="col">Repos</th><th scope="col">Survol</th><th scope="col">Focus</th><th scope="col">Indisponible</th></tr></thead>
       <tbody>
         ${row("", "Nouvelle tâche")}
-        ${row("primary", "Nouvel atelier")}
+        ${row("primary", "Nouvelle tâche")}
         ${row("danger", "Supprimer")}
         ${row("ghost", "Actualiser")}
         ${row("picture", "Fermer", cross)}

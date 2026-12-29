@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-use spillway_engine::agent::{self, Agent, AgentPlan, Input};
+use spillway_engine::agent::{self, Agent, AgentPlan, Input, Purpose};
 use spillway_engine::gateway::{self, Gateway};
 use spillway_engine::posture::MountRules;
 use spillway_engine::testing::{FakeEngine, Op};
@@ -68,6 +68,7 @@ fn plan_with(
     inputs: &[Input<'_>],
 ) -> Result<AgentPlan, EngineError> {
     agent::plan(Agent {
+        purpose: Purpose::Agent,
         workspace: &names(),
         environment: "dev",
         project: "group/demo",
@@ -76,6 +77,7 @@ fn plan_with(
         argv: vec!["agent".into()],
         env: BTreeMap::from([("A".to_string(), "b".to_string())]),
         inputs,
+        home: None,
         resources: limits(),
         gateway: Gateway {
             image: pinned("gateway"),
@@ -208,11 +210,18 @@ async fn it_starts_passes_the_audit_and_goes_with_the_workspace() {
     let engine = engine();
     let dir = worktree();
     let plan = plan(dir.path()).unwrap();
-    let first = agent::start(&engine, &names(), &plan).await.unwrap();
+    let first = agent::start(&engine, Purpose::Agent, &names(), &plan)
+        .await
+        .unwrap();
     // Again: what the first left is replaced.
-    let id = agent::start(&engine, &names(), &plan).await.unwrap();
+    let id = agent::start(&engine, Purpose::Agent, &names(), &plan)
+        .await
+        .unwrap();
     assert_ne!(first, id);
-    let found = agent::find(&engine, &names()).await.unwrap().unwrap();
+    let found = agent::find(&engine, Purpose::Agent, &names())
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(found.id, id);
 
     let edge = NetworkName::new("edge").unwrap();
@@ -250,11 +259,20 @@ async fn removing_the_agent_leaves_the_application() {
     engine.create(&web).await.unwrap();
     let dir = worktree();
     let plan = plan(dir.path()).unwrap();
-    agent::start(&engine, &names(), &plan).await.unwrap();
-    agent::remove(&engine, &names()).await.unwrap();
+    agent::start(&engine, Purpose::Agent, &names(), &plan)
+        .await
+        .unwrap();
+    agent::remove(&engine, Purpose::Agent, &names())
+        .await
+        .unwrap();
     assert_eq!(objects(&engine).await, ["ws-demo-web"]);
-    assert_eq!(agent::find(&engine, &names()).await, Ok(None));
-    agent::remove(&engine, &names()).await.unwrap();
+    assert_eq!(
+        agent::find(&engine, Purpose::Agent, &names()).await,
+        Ok(None)
+    );
+    agent::remove(&engine, Purpose::Agent, &names())
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -263,7 +281,13 @@ async fn a_missing_image_creates_nothing() {
     engine.add_image(&pinned("gateway"));
     engine.add_remote_image(&image());
     let dir = worktree();
-    let result = agent::start(&engine, &names(), &plan(dir.path()).unwrap()).await;
+    let result = agent::start(
+        &engine,
+        Purpose::Agent,
+        &names(),
+        &plan(dir.path()).unwrap(),
+    )
+    .await;
     assert!(
         matches!(result, Err(EngineError::NotFound(_))),
         "{result:?}"
@@ -281,7 +305,13 @@ async fn after_an_agent_that_does_not_start_nothing_is_left() {
         let engine = engine();
         engine.fail_next(op, Some(name), EngineError::Timeout("slow".into()));
         let dir = worktree();
-        let result = agent::start(&engine, &names(), &plan(dir.path()).unwrap()).await;
+        let result = agent::start(
+            &engine,
+            Purpose::Agent,
+            &names(),
+            &plan(dir.path()).unwrap(),
+        )
+        .await;
         assert!(matches!(result, Err(EngineError::Timeout(_))), "{result:?}");
         assert_eq!(
             objects(&engine).await,
@@ -298,7 +328,13 @@ async fn an_agent_does_not_start_before_its_gateway_listens() {
     engine.add_image(&pinned("gateway"));
     engine.say("agent-demo_gateway", "gateway: starting");
     let dir = worktree();
-    let result = agent::start(&engine, &names(), &plan(dir.path()).unwrap()).await;
+    let result = agent::start(
+        &engine,
+        Purpose::Agent,
+        &names(),
+        &plan(dir.path()).unwrap(),
+    )
+    .await;
     assert!(matches!(result, Err(EngineError::Timeout(_))), "{result:?}");
     assert_eq!(objects(&engine).await, Vec::<String>::new());
     let created = engine.calls().into_iter().filter(|c| c.op == Op::Create);

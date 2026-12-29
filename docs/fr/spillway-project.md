@@ -62,7 +62,7 @@ La liste n'est pas encore arrêtée au-delà des agents :
 
 | Fichier | Ce que c'est |
 | --- | --- |
-| `.claude/agents/spillway-<key>.md` | Une définition par [agent](#agents), actif ou non dans le projet. Première version. |
+| `.spillway/agents/<key>.md` | Une définition par [agent](#agents), actif ou non dans le projet. Première version. |
 | `.spillway/agent-instructions.md` | Ce que suit tout agent, conventions comprises. |
 | `.spillway/hooks/pre-push` | Le hook, pour la relecture. Git en lance une copie (voir plus bas). |
 | `.spillway/schema/project-definition.schema.json` | Le schéma de la définition (l'emplacement peut changer). |
@@ -88,8 +88,9 @@ liste chacun, actif ou non, avec la raison (`--json` aussi). Les règles sont da
 - `agents.<key>.enabled` et `conventions.<key>.enabled` l'emportent sur les règles.
 
 Pour ajouter des consignes du projet à un agent ou à une convention, écrivez `.spillway/overlays/<key>.md` (ou le
-chemin donné dans `overlay`) : UTF-8, 32 Kio au plus, un fichier ordinaire. Il est à vous : Spillway ne l'écrit
-jamais. `check` signale aussi les clés inconnues, et avertit d'une surcouche d'un agent inactif (`overlay_unused`)
+chemin donné dans `overlay`) : UTF-8, 32 Kio au plus, un fichier ordinaire. Il est à vous : `spillway-project`
+ne l'écrit jamais, et l'application de bureau [en propose un changement](projects.md#agents-dun-projet)
+seulement quand vous le demandez. `check` signale aussi les clés inconnues, et avertit d'une surcouche d'un agent inactif (`overlay_unused`)
 ou d'un agent désactivé dont d'autres ont besoin (`agent_dependency`).
 
 ## Règles
@@ -173,6 +174,11 @@ ajouté, changé et retiré ; relisez le diff et commitez-le.
 
 Il ne retire des fichiers que sous `.claude/` et `.spillway/`.
 
+Les définitions des agents étaient dans `.claude/agents/spillway-<key>.md`. Le premier `upgrade` vers une version
+qui les a dans `.spillway/agents/` les déplace, dans le diff que vous relisez ; vos surcouches et vos propres agents de
+`.claude/agents/` restent. D'ici là, `spillway-env` les lit à leur ancien emplacement. Claude Code ouvert à la main ne
+propose plus les agents de Spillway : ils servent aux sessions que Spillway démarre.
+
 Migrations de la définition : le cadre est en place, mais il n'existe qu'une version du schéma, donc aucune étape
 de migration pour l'instant. Une définition plus ancienne est refusée (`definition_outdated`), et une définition
 réécrite perdrait ses commentaires.
@@ -228,4 +234,4 @@ version d'un autre projet est téléchargée de nouveau par son prochain `sync`.
 | 2 | Erreur d'usage. |
 | 3 | Les fichiers sont plus récents que ce que ce binaire sait lire. |
 | 4 | La machine est en cause : version absente ou corrompue, réseau, fichier illisible, hook non installé. |
-<!-- translates: df06d2a22fc7f0d273f7790550f43a9129b4811d -->
+<!-- translates: 2479a4ab6f32c18ba806e1561de67f378f6aa802 -->

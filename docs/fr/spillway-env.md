@@ -370,6 +370,10 @@ spillway-env agent show|stop <slug>
 spillway-env agent logs <slug> [--tail <n>]
 spillway-env workspace changes <slug> --base <ref>
 spillway-env provider check [--test] [--provider <name>]
+spillway-env provider show
+spillway-env provider set <name> --from <file|-> [--dry-run] --actor operator
+spillway-env provider set-key <name> --actor operator     # the key on standard input
+spillway-env provider remove <name> --actor operator
 ```
 
 En RPC, `agent.start` prend `slug`, `role`, `provider`, `model`, `brief` (64 Kio au plus), `attempt`, `timeout_seconds` (86400
@@ -403,24 +407,40 @@ en `SPILLWAY_` mal orthographié.
 
 ```toml
 [providers.example]
-command = ["/usr/local/bin/example-agent", "{model}", "{role}"]
+command = ["/usr/local/bin/example-agent", "{model}", "{role}", "{instructions}"]
 test = ["/usr/local/bin/example-agent", "--version"]   # optional
 quota = "40 requests a minute"                             # optional
 note = "Prompts are recorded"                              # optional
+
+[providers.example.models]                                 # optional
+"example/large@2026-01-01" = "large-1"
 ```
+
+`models` donne, par identifiant de la matrice, le nom sous lequel l'outil connaît le modèle : `{model}` devient ce
+nom. Un modèle absent de cette table est transmis tel que la matrice l'écrit. `SPILLWAY_MODEL` reste l'identifiant de
+la matrice.
 
 `quota` et `note` sont des mots de l'opérateur sur le fournisseur : l'application de bureau les affiche tels
 quels, et rien ne les interprète. Chacun tient en une ligne de 200 caractères au plus, et ne contient jamais de
-secret. Un `spillway-env` qui ne connaît pas ces clés refuse un fichier qui les contient : mettez-le à jour
+secret. Un `spillway-env` qui ne connaît pas ces clés, ou `models`, refuse un fichier qui les contient : mettez-le à jour
 d'abord.
 
 Le programme est un chemin absolu ou un nom de `/usr/local/bin`, `/usr/bin` ou `/bin` ; il n'y a pas de shell. Un argument qui
-vaut exactement `{model}` ou `{role}` est remplacé. Le programme reçoit :
+vaut exactement `{model}`, `{role}` ou `{instructions}` est remplacé. Le programme reçoit :
 
+- **ses instructions** : `.spillway/agent-instructions.md`, la définition de l'agent (`.spillway/agents/<key>.md`), puis la
+  surcouche du projet. `{instructions}` devient le chemin d'un fichier qui les contient, pour un programme qui en prend un
+  (son prompt système, par exemple). Sans cet argument, elles précèdent le brief sur l'entrée standard ;
 - le brief sur son entrée standard, le worktree du workspace comme dossier courant ;
 - un environnement vidé, avec `HOME`, `PATH`, `SPILLWAY_MODEL`, `SPILLWAY_AGENT_ROLE`, `SPILLWAY_AGENT_ATTEMPT`,
   `SPILLWAY_AGENT_REPORT`, `SPILLWAY_AGENT_SESSION`, `SPILLWAY_WORKSPACE_SLUG` et l'identité Git du modèle. Les clés des
   fournisseurs sont l'affaire du programme : Spillway n'en transmet aucune.
+
+Les instructions sont lues sur la branche de base par défaut : ce qu'une branche y change n'atteint aucun agent avant sa
+fusion, pas même celui qui la relit. Les outils que liste une définition ne sont pas imposés : seuls le programme du
+fournisseur et l'isolation le peuvent. `agent start` répond `not_configured` quand la surcouche déclarée par la définition du
+projet manque ou ne peut pas être lue ; un projet sans la définition de l'agent a une ligne dans le journal de la session. Un
+`spillway-env` plus ancien que cet argument transmet `{instructions}` tel quel : mettez-le à jour d'abord.
 
 **La session** est détachée : elle continue quand l'appelant ou sa connexion a disparu. Une par workspace (`busy`), et
 `workspace down` est refusé avec `busy` tant qu'elle vit, forcé ou non : le message dit de faire d'abord `agent stop`.
@@ -445,6 +465,34 @@ le travail n'est dans aucun commit, le nombre de `commits` que `base` n'a pas
 commande `test` ; avec `--provider`, seulement celle de ce fournisseur ; les essais
 se font en même temps, et un essai de plus de 40 secondes ne répond pas), avec son `quota` et sa `note` quand le fichier
 les a.
+
+`provider show` les décrit, avec les noms de domaine d'`egress.toml`. Aucune clé n'est jamais montrée : seulement si le
+compte des agents peut lire son fichier. En RPC, `look_for` est une liste de programmes à trouver, qui ne sont pas lancés.
+
+**Les modifier.** Sur un environnement local, `provider set` écrit un fournisseur et laisse les autres lignes et les
+commentaires du fichier tels quels. Il lit un objet JSON, depuis un fichier ou l'entrée standard :
+
+```bash
+spillway-env provider set example --from - --actor operator <<'JSON'
+{"command": ["~/bin/example-agent", "--model", "{model}"],
+ "test": ["~/bin/example-agent", "status"],
+ "models": {"example/large@2026-01-01": "large-1"},
+ "container": {"program": "~/bin/example-agent", "command": ["/agent", "--model", "{model}"],
+               "key": "EXAMPLE_API_KEY", "key_file": "~/.config/spillway/keys/example"},
+ "domains": ["api.example.com"]}
+JSON
+```
+
+- `--dry-run` vérifie tout et donne les lignes exactes, sans les écrire.
+- `domains` s'ajoute à `egress.toml`. Aucun domaine n'est jamais retiré : un autre fournisseur peut en avoir besoin.
+- Une valeur qui ressemble à une clé est refusée. Une clé passe par `provider set-key`, qui la lit sur l'entrée
+  standard et l'écrit dans `~/.config/spillway/keys/<name>`, lisible par ce seul compte. Elle n'est dans aucun
+  argument, aucun journal, aucun dépôt.
+- `provider remove` supprime aussi ce fichier de clé, et laisse tout autre fichier.
+
+Sur un environnement distant, un fournisseur est une commande que les agents lancent, donc le fichier est à root : ces
+commandes répondent `not_permitted`, sauf `set --dry-run`, qui donne à root ce qu'il doit écrire. L'application de
+bureau ([Configuration › Fournisseurs de modèles](guide/tasks.md#fournisseurs-de-modèles)) montre les étapes.
 
 ### Dépôts fiables
 
@@ -495,7 +543,7 @@ l'image du rôle). `agent start` répond `not_configured`, en disant ce qui manq
    ```toml
    [providers.example.container]
    program = "/opt/example-agent"           # the file or the folder of the program, seen at /agent
-   command = ["/agent/bin/example", "{model}", "{role}"]
+   command = ["/agent/bin/example", "{model}", "{role}", "{instructions}"]
    key = "EXAMPLE_API_KEY"                  # optional: the variable that gets the key
    key_file = "/etc/spillway/keys/example"  # readable by the agent account
    ```
@@ -509,7 +557,8 @@ l'image du rôle). `agent start` répond `not_configured`, en disant ce qui manq
    domains = ["api.example.com", "*.docs.example.com"]
    ```
 
-**Ce que l'agent a** : le worktree dans `/workspace`, son programme, son brief sur l'entrée standard, sa clé, les variables
+**Ce que l'agent a** : le worktree dans `/workspace`, son programme, ses instructions (un fichier en lecture
+seule) et son brief sur l'entrée standard, sa clé, les variables
 listées plus haut, `/tmp` et son dossier personnel en mémoire. **Ce qu'il n'a pas** : les données de Git (aucune commande `git`
 ne marche), les autres dossiers, le moteur, une route vers un réseau. Le HTTPS passe par la passerelle (`HTTPS_PROXY`), sur le
 port 443 des noms listés seulement. Chaque refus se retrouve dans `agent logs`.
@@ -656,6 +705,30 @@ testé, la fin de la sortie et l'`outcome` :
 | `runner_unreachable` | code 69 sans cette ligne : rien n'a tourné |
 | `timeout`, `cancelled` | code 124 ou 130 sans cette ligne |
 | `error` | `runq-remote` ou le runner a échoué (requête refusée, tout code sans la ligne de fin du runner), ou le run a été perdu |
+
+### Les tests sans runner
+
+Sur un poste sans runner rattaché (`SPILLWAY_RUNNER` absent, pas de `runq-remote`), `workspace tests-start` lance les mêmes
+commandes dans un conteneur de cette machine. Un runner passe toujours devant dès qu'il y en a un, et un environnement distant
+ne le fait jamais. Les runs des règles ont toujours besoin d'un runner.
+
+À faire une fois :
+
+1. une image dans la définition, sur la branche de base : `runs.image`, sinon `agents.image`, épinglée par son empreinte, avec les
+   outils du projet dedans ;
+2. cette image et celle de la passerelle sur la machine : rien n'est téléchargé tout seul. L'erreur nomme celle qui manque, par
+   exemple `podman pull <image>` ;
+3. les noms de domaine que joignent `runs.prepare` et les tests, comme le registre d'un gestionnaire de paquets, dans
+   `egress.toml` ([agents en conteneur](#agents-en-conteneur)).
+
+Chaque run a sa propre copie du commit testé, supprimée à la fin : `runs.prepare` d'abord, puis les commandes, avec `runs.env` et
+`runs.env_template` comme sur un runner. Un seul run à la fois pour toute la machine, les autres attendent leur tour. Les limites
+sont celles d'un agent (`SPILLWAY_AGENT_CPUS`, `_MEMORY`, `_PIDS`), et une commande est arrêtée après 3 heures. La sortie est là une
+fois la commande finie.
+
+**Ce que le conteneur n'a pas** : les fichiers que Git ne connaît pas (`.env`, clés), les données de Git (aucune commande `git` ne
+marche), tout autre dossier, l'application du workspace, le moteur, et une route vers un réseau autre que les noms listés. Des tests de
+bout en bout doivent démarrer ce qu'ils testent.
 
 ## Runs des règles
 
@@ -1046,4 +1119,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: fda74c1edf74f96d1791f3edd1f06ae9293b4b6f -->
+<!-- translates: 9c3b19671579494f366f46e562256a8d35f12c2b -->

@@ -5,11 +5,12 @@ import { userEvent, waitFor, within } from "storybook/test";
 
 import App from "../../src/App.vue";
 import { fakeClient, type FakeData } from "../../src/data/client";
+import { fakeWindow } from "../../src/data/window";
 import type { Accent } from "../../src/display";
 import { scenario, type Scenario } from "./scenarios";
 
-/** What the operator does: presses a button or a link of that name, or fills a field. */
-export type Gesture = string | RegExp | { field: string; value: string };
+/** What the operator does: presses a button or a link of that name, holds one, or fills a field. */
+export type Gesture = string | RegExp | { held: string } | { field: string; value: string };
 
 export const parameters = {
   layout: "fullscreen",
@@ -24,6 +25,8 @@ interface Options {
   data?: Partial<FakeData>;
   /** The main colour chosen in the settings. */
   accent?: Accent;
+  /** The tasks whose agent works here when the window is closed. */
+  working?: string[];
   /** What is done once the screen is shown, to reach the step to look at. */
   then?: Gesture[];
   /** The title of the section to look at, when it is under what the window shows. */
@@ -43,9 +46,9 @@ export function screen(name: string, hash: string, options: Options = {}): Story
         // The application reads its address when it starts.
         history.replaceState(null, "", hash);
         localStorage.setItem("spillway.display.accent", options.accent ?? "pink");
-        return { client: fakeClient({ ...scenario(options.scenario ?? "normal"), ...options.data }, 60) };
+        return { frame: fakeWindow(options.working), client: fakeClient({ ...scenario(options.scenario ?? "normal"), ...options.data }, 60) };
       },
-      template: `<div id="app"><App :client="client" /></div>`,
+      template: `<div id="app"><App :client="client" :frame="frame" /></div>`,
     }),
     play: async ({ canvasElement }) => {
       // A dialog is at the end of the body, outside the story.
@@ -54,11 +57,15 @@ export function screen(name: string, hash: string, options: Options = {}): Story
       for (const gesture of then) {
         if (typeof gesture === "string" || gesture instanceof RegExp) {
           const target = await waitFor(() => {
-            const [found] = ["button", "link"].flatMap((role) => window.queryAllByRole(role, { name: gesture }));
+            const [found] = ["button", "link", "checkbox"].flatMap((role) => window.queryAllByRole(role, { name: gesture }));
             if (!found || found.getAttribute("aria-disabled") === "true") throw new Error(`no ${gesture}`);
             return found;
           }, WAIT);
           await userEvent.click(target);
+        } else if ("held" in gesture) {
+          // As a screen reader does, which cannot hold: the question comes at once.
+          (await window.findByRole("button", { name: gesture.held }, WAIT)).click();
+          await window.findByRole("alertdialog", {}, WAIT);
         } else {
           const field = await window.findByLabelText(gesture.field, {}, WAIT);
           await userEvent.clear(field);

@@ -94,8 +94,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
 <template>
   <PageHeader>
     <template #actions>
-      <a class="btn primary" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
-      <a class="btn" :href="href('tasks', 'new')">{{ text.newTask }}</a>
+      <a class="btn primary" :href="href('tasks', 'new')">{{ text.newTask }}</a>
     </template>
   </PageHeader>
   <ul class="tiles kpis" :aria-label="text.indicators">
@@ -103,7 +102,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
       <template #figure>{{ waiting.length }}</template>
       <span class="detail" :class="{ critical }">{{ waiting.length ? text.critical(critical) : overviewText.nothingWaiting }}</span>
     </KpiTile>
-    <KpiTile :label="text.workspacesTile" :href="href('workspaces')">
+    <KpiTile :label="text.workspacesTile" :href="href('environments')">
       <template #figure>{{ load.used }} <small>/ {{ load.limit }}</small></template>
       <span class="detail">{{ text.devEnvironments(load.count) }}</span>
       <GaugeBar class="wide" :used="load.used" :limit="load.limit" :description="text.workspacesGauge(load.used, load.limit)" />

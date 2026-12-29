@@ -6,14 +6,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use dbus::blocking::Connection;
 use spillway_ui_commands::{App, Watched};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Emitter, Manager, Wry};
 
 /// The application for the system: also `identifier` in `tauri.conf.json`.
 #[cfg(any(windows, target_os = "linux"))]
@@ -23,6 +23,9 @@ pub const IDENTIFIER: &str = "dev.spillway.desktop";
 const FIRST: Duration = Duration::from_secs(10);
 /// Each watch connects to every environment.
 const EVERY: Duration = Duration::from_secs(120);
+
+/// How long the view may take to show a question: past this, it is stuck or was never there.
+const SHOWN: Duration = Duration::from_secs(3);
 
 /// Longest wait for the answer to an alert.
 #[cfg(target_os = "linux")]
@@ -37,7 +40,30 @@ struct Icon {
     pause: MenuItem<Wry>,
 }
 
+/// Whether the view showed what it was sent: an event that nobody hears is sent all the same.
+#[derive(Default)]
+struct Question {
+    shown: AtomicBool,
+}
+
+impl Question {
+    fn ask(&self, send: impl FnOnce(), patience: Duration) -> bool {
+        self.shown.store(false, Ordering::Relaxed);
+        send();
+        let limit = Instant::now() + patience;
+        while !self.shown.load(Ordering::Relaxed) && Instant::now() < limit {
+            thread::sleep(Duration::from_millis(50));
+        }
+        self.shown.load(Ordering::Relaxed)
+    }
+
+    fn shown(&self) {
+        self.shown.store(true, Ordering::Relaxed);
+    }
+}
+
 pub struct Desktop {
+    question: Question,
     /// Until the application ends: a pause that outlived it would be forgotten.
     paused: AtomicBool,
     icon: Mutex<Option<Icon>>,
@@ -67,6 +93,7 @@ impl Desktop {
     pub fn start(app: &AppHandle, core: Option<Arc<App>>) -> Arc<Self> {
         let (wake, woken) = channel();
         let desktop = Arc::new(Self {
+            question: Question::default(),
             paused: AtomicBool::new(false),
             icon: Mutex::new(None),
             core,
@@ -106,6 +133,32 @@ impl Desktop {
     /// desktop shows now: there would be no way back to it.
     pub fn stays(&self) -> bool {
         self.wants(|on| on.tray && on.background) && self.shown() && shows_icons()
+    }
+
+    /// Quit. When agents would go on alone, the view asks first what becomes of them. A view that
+    /// cannot ask does not hold the application.
+    pub fn leave(self: &Arc<Self>, app: &AppHandle) {
+        let (app, this) = (app.clone(), self.clone());
+        // The environment is asked: off the thread of the interface.
+        thread::spawn(move || {
+            let core = this.core.as_ref();
+            let tasks = core.map(|core| core.left_alone()).unwrap_or_default();
+            if tasks.is_empty() {
+                return app.exit(0);
+            }
+            open(&app);
+            let send = || {
+                let _ = app.emit_to("main", "quitting", tasks);
+            };
+            if !this.question.ask(send, SHOWN) {
+                app.exit(0);
+            }
+        });
+    }
+
+    /// The view shows the question of `leave`.
+    pub fn quit_shown(&self) {
+        self.question.shown();
     }
 
     fn wants(&self, choice: impl Fn(&spillway_ui_commands::Notifications) -> bool) -> bool {
@@ -176,7 +229,7 @@ impl Desktop {
             .on_menu_event(move |app, event| match event.id().as_ref() {
                 "open" => open(app),
                 "pause" => this.pause(),
-                "quit" => app.exit(0),
+                "quit" => this.leave(app),
                 _ => {}
             })
             .on_tray_icon_event(|tray, event| {
@@ -328,6 +381,15 @@ pub fn shows_icons() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_view_that_shows_nothing_is_not_waited_for() {
+        let patience = Duration::from_millis(120);
+        let question = Question::default();
+        assert!(question.ask(|| question.shown(), patience));
+        // The answer to an earlier question is not one to this one.
+        assert!(!question.ask(|| {}, patience));
+    }
 
     #[test]
     fn the_menu_says_the_state_and_the_pause() {

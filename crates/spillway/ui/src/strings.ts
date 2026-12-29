@@ -110,7 +110,7 @@ export const waitingReason: Record<NonNullable<Task["waiting_reason"]>, string> 
   no_environment: "aucun environnement",
   limit: "limite atteinte",
   no_model: "aucun modèle",
-  runner: "le runner",
+  runner: "de quoi lancer les tests",
   operator: "une décision de l'opérateur",
   environment_unreachable: "environnement injoignable",
   reviewer: "le relecteur",
@@ -196,6 +196,7 @@ export const text = {
   noGroup: "Aucun",
   noPin: "Non définie",
   noUpCommand: "Sans commande de démarrage",
+  workspacesNotRead: (names: string) => `Ateliers inconnus, aucune donnée reçue : ${names}.`,
   repositoriesNotRead: (names: string) => `Répertoires inconnus, aucune donnée reçue : ${names}.`,
   unknownProject: "Ce projet n'est pas connu.",
   allProjectsBack: "Tous les projets",
@@ -233,17 +234,14 @@ export const text = {
   filterProject: "Projet",
   allEnvironments: "Tous les environnements",
   allProjects: "Tous les projets",
-  workspaceCount: (count: number) => `${count} atelier${count > 1 ? "s" : ""}`,
-  noMatch: "Aucun atelier ne correspond à ces filtres.",
-  notRead: (names: string) => `Ateliers inconnus, aucune donnée reçue : ${names}.`,
   leftovers: "Restes sans application",
-  leftoverColumns: ["Quoi", "Environnement", "Projet · branche ou adresse", "État"],
+  leftoverColumns: ["Quoi", "Projet · branche ou adresse", "État"],
   leftoverWorktree: "Worktree",
   leftoverRoute: "URL",
   leftoverOrphan: "Sans atelier",
-  noLeftover: "Aucun reste.",
   leftoversTable: "Tableau des restes",
   leftoversUnchecked: (names: string) => `Non vérifiés, ils ne répondent pas : ${names}.`,
+  leftoversNotRead: "Restes sans application non vérifiés : l'environnement ne répond pas.",
   noUrl: "Pas d'URL",
   containers: (running: number, total: number) => `${running}/${total} conteneurs`,
   indicators: "Indicateurs",
@@ -344,17 +342,6 @@ export const text = {
   relaunchName: (slug: string) => `Relancer le démarrage de ${slug}`,
   restarted: (slug: string) => `Atelier ${slug} démarré.`,
   deleteName: (slug: string) => `Supprimer ${slug}`,
-  newWorkspace: "Nouvel atelier",
-  create: "Créer l'atelier",
-  creating: "Création en cours, cela peut prendre plusieurs minutes…",
-  workspaceCreated: "Atelier créé.",
-  branchName: "Branche",
-  baseBranch: "Branche de départ (facultatif)",
-  baseHint: "La branche par défaut du dépôt si rien n'est saisi.",
-  noWorkspaceTarget: "Aucun environnement joignable n'a de dépôt cloné : un atelier part d'un dépôt.",
-  workspaceProjectGone: "Aucun environnement joignable n'a plus le projet choisi. Choisissez-en un autre, ou attendez.",
-  workspaceEnvironmentGone: "L'environnement choisi ne répond plus, ou n'a plus ce projet. Choisissez-en un autre, ou attendez.",
-  full: (used: number, limit: number) => `Limite atteinte sur cet environnement : ${used}/${limit} ateliers.`,
   probe: "Tester",
   probeName: (address: string) => `Tester ${address}`,
   probing: "Test en cours…",
@@ -411,7 +398,7 @@ export const text = {
   activeOrchestrator: "Actif",
   orchestratorRuns: (where: string, since: string | null, running: number) =>
     `${where}${since ? ` depuis ${since}` : ""}. ${running} tâche${running > 1 ? "s" : ""} en cours.`,
-  processNote: "Le processus du poste ne tourne que tant que le poste est allumé. Le service d'un environnement distant continue sans le poste.",
+  processNote: "Le processus du poste, démarré par Spillway, s'arrête quand vous quittez Spillway. Le service d'un environnement distant continue sans le poste.",
   retryTaskName: "Relancer la tâche",
   retryBlocked: "Son atelier n'est pas en marche : relancez d'abord l'atelier.",
   approveLevel5: "Valider le niveau 5",
@@ -487,7 +474,6 @@ export const text = {
   goTo: (section: string) => `Aller à ${section}`,
   actionName: {
     palette: "Ouvrir la palette de commandes",
-    "workspace-new": "Nouvel atelier",
     "task-new": "Nouvelle tâche",
     help: "Aide sur les raccourcis",
     "context-help": "Ouvrir ou fermer l'aide de cet écran",
@@ -627,7 +613,6 @@ export const text = {
   groupColumns: ["Groupe", "Projets", "Ateliers", "Contexte partagé"],
   ungrouped: "Hors groupe :",
   newTask: "Nouvelle tâche",
-  noTaskTarget: "Aucun orchestrateur en marche ne gère de projet.",
   taskTargetGone: "Le projet choisi ne peut plus recevoir de tâche : son orchestrateur ne le gère plus ou ne répond pas. Choisissez-en un autre, ou attendez.",
   targetName: (project: string, orchestrator: string) => `${project} (orchestrateur ${orchestrator})`,
   taskTitle: "Titre",
@@ -693,8 +678,7 @@ export const text = {
   saveFailed: "L'enregistrement a échoué.",
   thresholdsTitle: "Seuils d'alerte",
   providersTitle: "Fournisseurs de modèles",
-  providerColumns: ["Fournisseur", "Environnement", "Accès", "Configuré", "Répond", "Quota", "Remarque", "Actions"],
-  noProvider: "Aucun fournisseur.",
+  providerColumns: ["Fournisseur", "Environnement", "Accès", "Installé", "Connecté", "Quota", "Remarque", "Actions"],
   yes: "Oui",
   no: "Non",
   versionsTitle: "Versions",
@@ -741,7 +725,6 @@ export const overviewText = {
   see: {
     environment: "Voir l'environnement",
     versions: "Voir les versions",
-    workspaces: "Voir les ateliers",
     workspace: "Voir l'atelier",
     task: "Voir la tâche",
     project: "Voir le projet",
@@ -986,26 +969,145 @@ export const configurationText = {
   unknownAccess: "Non renseigné",
   test: "Tester",
   testName: (provider: string, environment: string) => `Tester ${provider} sur ${environment}`,
-  testedOn: (provider: string, environment: string) => `${provider} testé sur ${environment}.`,
+  testedOn: (provider: string, environment: string, connected: boolean) =>
+    connected
+      ? `${provider} testé sur ${environment} : connecté.`
+      : `${provider} testé sur ${environment} : pas connecté, sa commande de test a échoué. Connectez l'outil dans un terminal de cet environnement, puis testez à nouveau.`,
   notAnswered: (provider: string, environment: string) =>
-    `${environment} n'a pas répondu : ${provider} n'y a pas été testé. Si le problème persiste, mettez à jour l'orchestrateur et spillway-env.`,
+    `${environment} n'a pas répondu : ${provider} n'y a pas été testé. Si le problème persiste, mettez à jour son spillway-env.`,
   noTestCommand: (provider: string, environment: string) =>
     `${provider} n'a pas été testé sur ${environment} : aucune commande de test n'y a été lancée.`,
   testedExcept: (environments: string[]) => `Fournisseurs testés, sauf sur : ${environments.join(", ")}.`,
   unansweredList: "Environnements sans réponse sur leurs fournisseurs",
   silent: (environment: string) => `${environment} : injoignable, ses fournisseurs ne sont pas connus.`,
   refusedProviders: (environment: string) =>
-    `${environment} : n'a pas donné ses fournisseurs. Cause possible : un spillway-env trop ancien pour les clés quota ou note refuse tout son providers.toml. Mettez-le à jour, ou retirez ces clés.`,
+    `${environment} : n'a pas donné ses fournisseurs. Cause possible : un spillway-env trop ancien pour les clés quota, note ou models refuse tout son providers.toml. Mettez-le à jour, ou retirez ces clés.`,
   matrixTitle: "Matrice des modèles",
   matrixNote:
     "Un niveau de difficulté = un niveau de modèles. Dans un niveau, les accès gratuits passent d'abord, puis l'abonnement. Un modèle indisponible cède la place au suivant ; un niveau épuisé fait monter la tâche, jamais descendre. Le plus haut niveau demande une validation.",
   matrixSource: "Lue dans routing.toml sur ce poste, en lecture seule.",
-  matrixColumns: ["Niveau", "Modèle", "Fournisseur", "Accès"],
+  matrixColumns: ["Niveau", "Modèle", "Fournisseur", "Accès", "Code privé"],
   noMatrix: "Aucune matrice sur ce poste (routing.toml).",
   matrixFailed: "La matrice ne peut pas être lue.",
   matrixRefused: (why: string) => `La matrice ne peut pas être utilisée : ${why}`,
   singleCall: "travail en un seul appel",
   onValidation: "sur validation",
+};
+
+/** Configuration › Fournisseurs de modèles: to declare one, to change it, to remove it. */
+export const providerText = {
+  statesTitle: "Les trois états d'un fournisseur",
+  states: [
+    ["Installé", "son programme est présent sur l'environnement."],
+    ["Connecté", "sa commande de test répond : le compte ou la clé de l'outil est accepté."],
+    ["Déclaré à Spillway", "il est dans la liste ci-dessous, avec la commande à lancer. Lui seul reçoit des tâches."],
+  ] as const,
+  statesNote: "Se connecter à un outil dans un terminal ne le déclare pas à Spillway, et relancer l'application n'y change rien.",
+  add: "Ajouter un fournisseur",
+  noneTitle: "Aucun fournisseur déclaré à Spillway",
+  none: "Même si un outil est déjà installé et connecté, Spillway ne s'en sert qu'une fois déclaré : ajoutez-le ici, sa commande vous sera montrée avant d'être enregistrée.",
+  foundTitle: "Installés, mais pas déclarés à Spillway",
+  foundOn: (tool: string, environment: string, path: string) => `${tool} · installé sur ${environment} (${path}) · pas déclaré`,
+  declare: "Déclarer",
+  declareName: (tool: string, environment: string) => `Déclarer ${tool} sur ${environment}`,
+  more: (provider: string, environment: string) => `Autres actions : ${provider} sur ${environment}`,
+  edit: "Modifier",
+  editName: (provider: string, environment: string) => `Modifier ${provider} sur ${environment}`,
+  remove: "Retirer",
+  removeName: (provider: string, environment: string) => `Retirer ${provider} de ${environment}`,
+  removeTitle: (provider: string, environment: string) => `Retirer ${provider} de ${environment} ?`,
+  removeDetail:
+    "Spillway ne lancera plus cet outil sur cet environnement. L'outil reste installé et connecté. La clé que Spillway a enregistrée pour lui est supprimée ; les domaines autorisés restent.",
+  removed: (provider: string, environment: string) => `${provider} est retiré de ${environment}.`,
+  removeByRoot: (provider: string, file: string) =>
+    `Ce fichier appartient à root : dans un terminal de l'environnement, lancez sudoedit ${file} et supprimez la section [providers.${provider}] et celles qui en dépendent. Supprimez aussi sa clé, s'il en a une.`,
+  notDeclared: (provider: string, environment: string) => `${provider} n'est pas déclaré sur ${environment} : son fichier ne contient pas cette section.`,
+
+  declaredOn: (environments: string[]) => `Déclaré sur ${environments.join(", ")}`,
+  nowhere: "Déclaré nulle part",
+  privateAllowed: "Autorisé",
+  privateForbidden: "Interdit",
+  modelsWithout: (providers: string[]) =>
+    `Des modèles de la matrice n'ont pas de fournisseur déclaré : ${providers.join(", ")}. Spillway les saute : leurs tâches vont au modèle suivant, ou montent d'un niveau.`,
+  providersWithout: (providers: string[]) =>
+    `Sans modèle dans la matrice, donc jamais choisis : ${providers.join(", ")}. Ajoutez leurs modèles dans routing.toml, avec ce nom de fournisseur.`,
+
+  addTitle: "Ajouter un fournisseur de modèles",
+  editTitle: (provider: string) => `Modifier le fournisseur ${provider}`,
+  reviewTitle: "Relire avant d'enregistrer",
+  noEnvironment: "Aucun environnement de développement ne répond : un fournisseur se déclare là où travaillent les agents.",
+  environment: "Environnement",
+  reading: "Lecture de l'environnement…",
+  unreadable: "Les fournisseurs de cet environnement ne peuvent pas être lus.",
+  tool: "Outil",
+  other: "Autre outil",
+  otherDetail: "Tout programme qui lit les consignes sur son entrée et travaille dans le dossier courant.",
+  installedAt: (path: string) => `Installé : ${path}`,
+  notInstalled: (environment: string) => `Pas trouvé sur ${environment} : installez-le, ou indiquez son chemin.`,
+  name: "Nom du fournisseur",
+  nameHint: "Le même nom que dans routing.toml : c'est lui qui relie les modèles à cet outil.",
+  nameWrong: "Lettres, chiffres, point, tiret ou souligné, 64 caractères au plus.",
+  nameTaken: "Ce nom est déjà déclaré sur cet environnement : modifiez-le depuis la liste.",
+  command: "Commande de l'agent",
+  commandHint: "Un argument par ligne, sans guillemets. {model} est remplacé par le modèle choisi. N'y mettez jamais de clé.",
+  commandMissing: "Indiquez au moins le programme.",
+  test: "Commande de test (facultatif)",
+  testHint: "Un argument par ligne. Elle dit si l'outil est connecté, sans appeler de modèle. Un code de sortie 0 veut dire oui.",
+  models: "Modèles de la matrice",
+  modelsNote: "Le nom que l'outil donne à chaque modèle. Vide : l'identifiant de la matrice est transmis tel quel.",
+  modelsNames: "Pour lire ces noms dans un terminal :",
+  modelName: (id: string) => `Nom de ${id} pour l'outil`,
+  modelsMissing: (count: number) =>
+    `${count} modèle${count > 1 ? "s" : ""} sans nom pour l'outil : l'identifiant de la matrice lui sera transmis tel quel, et il risque de le refuser.`,
+  noModel: "La matrice n'a aucun modèle de ce fournisseur : il sera déclaré, mais jamais choisi.",
+  neverPrivate: "Jamais pour du code privé",
+  quota: "Quota (facultatif)",
+  note: "Remarque (facultatif)",
+  isolated: "Autoriser aussi les modes sandbox et conteneur",
+  isolatedNote:
+    "Dans ces modes, l'agent ne voit ni vos programmes ni vos connexions : il lui faut son programme, une clé et les domaines à joindre. Sans cela, ils refusent ce fournisseur. En mode standard, l'outil utilise sa propre connexion et Spillway ne lui transmet aucune clé.",
+  program: "Programme à y déposer",
+  programHint: "Chemin complet d'un fichier, ou d'un dossier, qui marche sans le reste de l'installation. L'agent le voit sous /agent, en lecture seule.",
+  programWrong: "Indiquez le chemin complet du programme sur cet environnement.",
+  insideCommand: "Commande dans la sandbox ou le conteneur",
+  keyVariable: "Variable qui reçoit la clé",
+  keyVariableHint: "En majuscules, comme API_KEY. Vide : l'outil n'a pas besoin de clé.",
+  key: "Clé",
+  keyHint: (file: string) =>
+    `Gardée dans ${file}, lisible par votre compte seulement. Elle n'est jamais affichée, ni mise dans une commande, un journal ou un dépôt.`,
+  keyKept: "Une clé est déjà enregistrée. Laissez vide pour la garder.",
+  keyMissing: "Collez la clé, ou videz le nom de la variable.",
+  keyByRoot: (file: string) => `La clé ira dans ${file}. Ne la saisissez pas ici : root l'écrit sur l'environnement, l'étape suivante montre comment.`,
+  domains: "Domaines à autoriser",
+  domainsHint: "Un par ligne. Ils s'ajoutent à ceux de l'environnement, pour tous les agents isolés.",
+  domainsNow: (domains: string[]) => `Déjà autorisés : ${domains.join(", ")}.`,
+  review: "Relire",
+  back: "Retour",
+
+  runs: "Spillway lancera cette commande",
+  runsWith: "Avec les droits du compte des agents. Vérifiez chaque argument.",
+  runsFreely: (options: string[]) =>
+    `Avec ${options.join(", ")}, l'agent lance n'importe quelle commande sans demander. En mode standard, rien ne l'isole : il agit avec tous les droits de ce compte, sur tous ses fichiers. Pour le limiter, mettez le projet en mode sandbox ou conteneur.`,
+  tests: "Et celle-ci pour le test, hors sandbox",
+  written: (file: string) => `Ce qui sera écrit dans ${file}`,
+  otherLines: "Les autres sections et les commentaires du fichier ne changent pas.",
+  keyWritten: (file: string, variable: string) =>
+    `La clé saisie sera enregistrée dans ${file}, lisible par votre compte seulement. En sandbox et en conteneur, l'agent la reçoit dans la variable ${variable}. Il peut donc la lire : préférez une clé limitée et révocable.`,
+  opens: (domains: string[], file: string) => `Domaines ajoutés dans ${file} : ${domains.join(", ")}.`,
+  save: "Enregistrer et tester",
+  saving: "Enregistrement…",
+  saved: (provider: string, environment: string) => `${provider} est déclaré sur ${environment}.`,
+
+  rootTitle: "C'est à root d'écrire ce fichier",
+  rootWhy:
+    "Sur un environnement distant, un fournisseur est une commande que les agents lancent : ils ne doivent pas pouvoir la changer. Spillway ne l'écrit donc pas à votre place. Dans un terminal de l'environnement, avec un compte qui a sudo :",
+  rootFile: (file: string) => `Ouvrez ${file}, puis collez-y cette section, à la place de l'ancienne s'il y en a une :`,
+  rootEgress: (file: string) => `Remplacez le contenu de ${file} par celui-ci, qui ajoute les domaines :`,
+  rootKey: "Enregistrez la clé : collez-la après avoir lancé cette commande. Elle ne s'affiche pas et n'entre pas dans l'historique.",
+  copyCommand: "la commande",
+  copySection: "la section",
+  copyList: "la liste des domaines",
+  pasted: "C'est écrit : vérifier",
 };
 
 /** The first launch. */
@@ -1206,14 +1308,14 @@ export const emptyText = {
   runners: { title: "Aucun runner", why: "Ajoutez un environnement avec le rôle Runner pour déporter les runs des environnements dev." },
   repositories: { title: "Aucun répertoire sur cet environnement", why: "Déployez un projet depuis l'écran Projets pour le cloner ici." },
   runs: { title: "Aucun run", why: "Les runs que les ateliers confient à ce runner apparaîtront ici." },
-  workspaces: { title: "Aucun atelier", why: "Un atelier regroupe le worktree d'une branche, son application lancée et son URL." },
+  workspaces: { title: "Aucun atelier", why: "Un atelier regroupe le worktree d'une branche, son application lancée et son URL. Une tâche crée le sien." },
   groups: { title: "Aucun groupe", why: "Un groupe réunit plusieurs dépôts d'un même produit, par exemple un front, un back et une bibliothèque, avec un contexte commun." },
   members: { title: "Aucun projet", why: "Ce groupe ne contient encore aucun projet." },
   projects: { title: "Aucun projet", why: "Créez un dépôt depuis zéro, ou liez un dépôt GitHub existant. Spillway ajoute le dossier .spillway/ de départ puis le clone sur l'environnement choisi." },
   clones: { title: "Aucun clone", why: "Aucun environnement lu ne porte de clone de ce projet." },
   tasks: { title: "Aucune tâche", why: "Une tâche confie un travail à un agent sur une branche. Créez-en une, ou liez-la à une carte Trello." },
-  orchestrated: { title: "Aucun projet confié à un orchestrateur", why: "Un projet est confié à un orchestrateur quand il est déployé." },
-  processes: { title: "Aucun processus", why: "Aucun orchestrateur ne tourne." },
+  orchestrated: { title: "Aucun projet confié à un orchestrateur", why: "Démarrez un orchestrateur, puis confiez-lui un projet depuis la page de ce projet." },
+  processes: { title: "Aucun processus", why: "Aucun orchestrateur ne tourne. Celui de ce poste se démarre ci-dessus." },
   rules: { title: "Aucune règle", why: "Les règles sont définies dans le dossier .spillway/ de chaque projet. Créez ou liez un projet pour en voir." },
   journal: { title: "Aucun événement", why: "Le journal se remplit dès qu'un environnement, un atelier ou une tâche entre en jeu." },
   activity: { title: "Aucun événement", why: "Ce que font les agents et les orchestrateurs apparaîtra ici." },
@@ -1224,8 +1326,6 @@ export const listText = {
   revokedOn: (environments: string) => `Clé révoquée sur ${environments}`,
   createProject: "Créer un projet",
   linkRepository: "Lier un dépôt existant",
-  slotFootnote: (full: string) =>
-    `Un atelier arrêté ou en échec occupe un emplacement tant qu'il n'est pas supprimé. ${full} : limite atteinte.`,
 };
 
 export const runnerText = {
@@ -1257,6 +1357,96 @@ export const orchestratorText = {
   agreeMove: "Arrêter ces tâches avant la bascule. Elles repassent « en attente » et reprendront sous le nouvel orchestrateur.",
   agreeStop: "Arrêter ces tâches. Elles repassent « en attente » et reprendront quand l'orchestrateur sera relancé.",
   one: "Un seul orchestrateur peut être actif par projet : en passer un en marche arrête l'autre. Le choix de l'environnement d'exécution de chaque tâche est indépendant.",
+};
+
+/** The orchestrator of this workstation. */
+export const ownOrchestratorText = {
+  title: "Orchestrateur de ce poste",
+  about: "Il distribue les tâches aux agents. Il tourne tant que Spillway est ouvert, fenêtre réduite comprise, et s'arrête quand vous quittez Spillway.",
+  stay: "Restez près de ce poste pendant qu'il travaille. Il n'est pas relancé tout seul à la prochaine ouverture.",
+  first: "Au premier démarrage, Spillway télécharge son programme s'il manque.",
+  elsewhere: "Il a été démarré hors de Spillway (terminal ou service) : arrêtez-le là où vous l'avez lancé.",
+  absent: "Spillway n'est pas installé sur ce poste : utilisez l'orchestrateur d'un environnement distant.",
+  silent: "Ce poste ne répond pas.",
+  since: (at: string) => `Démarré le ${at}.`,
+  start: "Démarrer",
+  startName: "Démarrer l'orchestrateur de ce poste",
+  started: "L'orchestrateur de ce poste est démarré.",
+  stop: "Arrêter",
+  stopName: "Arrêter l'orchestrateur de ce poste",
+  stopped: "L'orchestrateur de ce poste est arrêté.",
+  stopTitle: "Arrêter l'orchestrateur de ce poste ?",
+  stopDetail: "Aucune tâche ne sera distribuée et aucune règle ne se déclenchera jusqu'au prochain démarrage. Les agents déjà lancés finissent leur session : leur travail est repris au prochain démarrage.",
+  atWork: "Tâches en cours",
+};
+
+/** Quitting while agents work on this workstation. */
+export const quitText = {
+  title: (tasks: number) => (tasks > 1 ? "Des agents travaillent encore sur ce poste" : "Un agent travaille encore sur ce poste"),
+  detail: (tasks: number) =>
+    tasks > 1
+      ? "Si vous quittez Spillway maintenant, personne ne les surveille plus. Laissez-les finir, ou arrêtez-les avant de quitter."
+      : "Si vous quittez Spillway maintenant, personne ne le surveille plus. Laissez-le finir, ou arrêtez-le avant de quitter.",
+  heading: (tasks: number) => (tasks > 1 ? "Tâches en cours" : "Tâche en cours"),
+  finish: "Laisser finir",
+  finishDetail: "« Laisser finir » garde Spillway ouvert : quittez-le une fois le travail fini.",
+  stop: "Arrêter et quitter",
+  stopDetail: "Une tâche arrêtée reprend au prochain démarrage de l'orchestrateur, avec une nouvelle tentative.",
+  stopping: "Arrêt en cours…",
+  anyway: "Quitter quand même",
+};
+
+/** What a project needs before one of its tasks can start. */
+export const readyText = {
+  title: "Avant de lancer une tâche",
+  lead: (project: string) => `Ce qu'il faut pour que les agents travaillent sur ${project}.`,
+  state: { done: "Prêt", todo: "À faire", unknown: "Inconnu", note: "À savoir" },
+  orchestrator: {
+    name: "Un orchestrateur en marche",
+    local: "Celui de ce poste. Il tourne tant que Spillway est ouvert.",
+    remote: (environment: string) => `Celui de ${environment}, choisi dans la configuration.`,
+    see: "Voir l'environnement",
+  },
+  assigned: {
+    name: "Le projet confié à l'orchestrateur",
+    about: "Rien ne démarre pour autant : une tâche se crée à la main et les règles restent inactives.",
+    stopped: "Ce projet a été arrêté dans son orchestrateur.",
+    noRepository: "Impossible d'ici : aucun clone de ce projet sur un environnement qui répond n'a de dépôt GitHub.",
+    give: "Confier",
+    giveName: (project: string) => `Confier ${project} à l'orchestrateur`,
+    given: "Le projet est confié à l'orchestrateur.",
+    startFirst: "Démarrez d'abord l'orchestrateur.",
+    see: "Voir les projets de l'orchestrateur",
+  },
+  matrix: {
+    name: "Une matrice de modèles",
+    about: "Le fichier routing.toml dit quels modèles servent à chaque niveau.",
+    remote: "L'orchestrateur distant applique sa copie, que ce poste ne lit pas.",
+    see: "Écrire la matrice",
+  },
+  provider: {
+    name: "Un fournisseur de modèles configuré",
+    about: "Sur un environnement où le projet est cloné.",
+    unknown: "Il se lit une fois le projet confié à un orchestrateur en marche.",
+    see: "Voir les fournisseurs",
+  },
+  agents: {
+    name: "Les agents autorisés sur un environnement",
+    about: "En mode Standard, le dépôt doit être déclaré fiable. En mode Sandbox ou Conteneur, rien à faire.",
+    seeMode: "Changer le mode des agents",
+  },
+  runner: {
+    name: "De quoi lancer les tests",
+    about: "Aucun runner n'est rattaché aux environnements de ce projet. S'il déclare des tests, ses tâches attendront avant la relecture.",
+    here: "Sans runner, ce poste lance les tests du projet dans un conteneur, un run à la fois. Il faut une image déclarée par le projet (runs.image) et déjà présente sur ce poste.",
+    see: "Voir les runners",
+  },
+  noProject: { title: "Aucun projet", why: "Une tâche porte sur un projet : créez-en un ou liez un dépôt existant." },
+  unlisted: "Un projet manque dans la liste ? Aucun orchestrateur en marche ne le gère.",
+  toProjects: "Ouvrir sa page pour le lui confier",
+  isolate: (level: number) =>
+    `Au niveau ${level}, cette tâche sera refusée : la machine est partagée et ce projet est en mode Standard, même fiable. Passez-le en Sandbox ou en Conteneur.`,
+  isolateFrom: (level: number) => `Aucun modèle d'un niveau inférieur n'a de fournisseur configuré : la tâche montera au niveau ${level}.`,
 };
 
 export const notificationText = {
@@ -1305,9 +1495,9 @@ export const deployText = {
     `${repository} est cloné sur ${environment}${started ? " et son premier atelier tourne" : ""}.`,
   noWorkspace: "Aucun atelier n'est démarré.",
   undecided: (fields: string[]) =>
-    `Il reste à décider dans la définition du projet : ${fields.join(", ")}. Une fois la définition complétée et fusionnée, créez le premier atelier.`,
+    `Il reste à décider dans la définition du projet : ${fields.join(", ")}. Une fois la définition complétée et fusionnée, choisissez « Déployer sur un environnement » sur la page du projet : le premier atelier démarre.`,
   assigned: ({ orchestrator, already }: Assigned) => {
-    if (orchestrator === null) return "Ce poste n'a pas d'orchestrateur : aucun ne gère encore ce projet.";
+    if (orchestrator === null) return "";
     const where = orchestrator === "local" ? "de ce poste" : `de ${orchestrator}`;
     return already
       ? `L'orchestrateur ${where} gère déjà un projet de ce nom : rien n'y change.`
@@ -1315,6 +1505,8 @@ export const deployText = {
   },
   notAssigned: "Aucun orchestrateur ne gère encore ce projet.",
   assignAgain: "Confier à nouveau à l'orchestrateur",
+  startAndAssign: "Démarrer l'orchestrateur et lui confier le projet",
+  startDetail: "Celui de ce poste tourne tant que Spillway est ouvert.",
   seeProjects: "Voir les projets",
   guide: "Ajouter un projet",
   keyTitle: "Ajoutez la clé de déploiement",
@@ -1336,13 +1528,8 @@ export const deployText = {
 };
 
 export const formText = {
-  workspaceLead: "Un atelier = un worktree, l'application en conteneurs et une route, pour une branche.",
   taskLead: "Une tâche confie un travail à un agent, sur une branche et un atelier dédiés.",
   environmentLead: "Un environnement porte des ateliers : ce poste, ou un serveur distant joint en SSH.",
-  slots: (environment: string, used: number | null, limit: number | null) =>
-    used === null || limit === null ? environment : `${environment} · ${used}/${limit} ateliers`,
-  branchHint: "Le worktree et la route portent le nom de la branche.",
-  branchPlaceholder: "feat/ma-fonctionnalite",
   titlePlaceholder: "Ex. : Validation du formulaire d'inscription",
   instructionsPlaceholder: "Décrivez le résultat attendu, les contraintes, les tests à écrire.",
   environmentHint: "Indépendant de l'endroit où tourne l'orchestrateur.",
@@ -1413,15 +1600,84 @@ export const agentReason: Record<string, string> = {
   "no definition": "Projet sans définition : rien n'est désactivé",
 };
 
+/** By what they do, for whoever chooses them. */
+export const agentGroups = [
+  { name: "Préparer", agents: ["project-lead", "lead-architect"] },
+  { name: "Développer", agents: ["dev-back", "dev-front", "fixer"] },
+  { name: "Tester", agents: ["qa-back", "qa-front"] },
+  { name: "Relire", agents: ["review-code", "review-security", "review-accessibility", "review-pr", "review-release"] },
+];
+
+export const agentPickerText = {
+  title: (project: string) => `Agents actifs de ${project}`,
+  lead: "Décochez un agent pour le désactiver. Spillway ouvre une pull request sur GitHub : le choix s'applique quand vous la fusionnez.",
+  automatic: (why: string) => `Choix de Spillway : ${why.charAt(0).toLowerCase()}${why.slice(1)}.`,
+  own: (active: boolean) => `Choix du projet. Spillway l'aurait ${active ? "activé" : "désactivé"}.`,
+  lost: {
+    "project-lead": "Plus aucun agent ne découpera le travail ni ne rédigera les consignes : vous écrirez chaque tâche.",
+    "qa-back": "Plus aucun agent dédié n'écrira les tests hors de l'interface.",
+    "qa-front": "Plus aucun agent dédié n'écrira les tests de l'interface, bout en bout compris.",
+    "review-code": "Les tâches arriveront à la publication sans relecture de code. Le contrôle exigé sur GitHub ne change pas : il vient de la CI du projet.",
+    "review-security": "Les tâches arriveront à la publication sans relecture de sécurité. Le contrôle exigé sur GitHub ne change pas : il vient de la CI du projet.",
+  } as Record<string, string>,
+  rules: (titles: string[]) =>
+    titles.length === 1 ? `Cette règle active ne démarrera plus : ${titles[0]}.` : `Ces règles actives ne démarreront plus : ${titles.join(", ")}.`,
+  unreviewedTitle: "Aucun agent ne relira plus le travail des autres.",
+  unreviewed: "Vous serez la seule relecture avant la publication d'une tâche.",
+  off: "Désactivés :",
+  offDetail: "Une tâche déjà confiée à un agent désactivé échoue avec la raison : elle n'est jamais donnée à un autre.",
+  on: "Activés :",
+  same: "Aucun changement pour l'instant.",
+  reset: "Revenir au choix de Spillway",
+  submit: "Ouvrir la pull request",
+  done: (number: number) => `Pull request n° ${number} ouverte : fusionnez-la pour changer les agents.`,
+  unchanged: "La branche par défaut a déjà ces agents : aucune pull request n'est nécessaire.",
+};
+
+export const agentOverlayText = {
+  title: (agent: string) => `Personnaliser : ${agent}`,
+  lead: "Vos consignes s'ajoutent au texte de Spillway, qui n'est jamais modifié. Elles sont relues dans une pull request, puis données à l'agent au début de chaque nouvelle session.",
+  inactive: "Cet agent est désactivé : vos consignes ne serviront qu'une fois l'agent activé.",
+  own: "Consignes du projet",
+  placeholder: "Par exemple : cherche un composant existant avant d'en écrire un.",
+  hint: "En texte ou en Markdown, 32 Ko au plus. N'y mettez aucun secret : ce texte part dans le dépôt.",
+  tooLarge: "Ces consignes dépassent 32 Ko : raccourcissez-les.",
+  given: "Texte de Spillway (non modifiable)",
+  givenHelp: "Il change seulement quand vous mettez Spillway à jour dans le projet. Vos consignes ne peuvent pas lever ses limites.",
+  restore: "Revenir au texte d'origine",
+  removes: "Vos consignes seront supprimées : l'agent suivra seulement le texte de Spillway.",
+  same: "Aucun changement pour l'instant.",
+  adds: "L'agent suivra le texte de Spillway, puis vos consignes.",
+  submit: "Ouvrir la pull request",
+  done: (number: number) => `Pull request n° ${number} ouverte : fusionnez-la pour changer les consignes.`,
+  unchanged: "La branche par défaut a déjà ces consignes : aucune pull request n'est nécessaire.",
+  elsewhere: "Le projet range ces consignes dans un autre fichier : modifiez-le à la main.",
+  notGiven: "La branche par défaut n'a pas ce fichier : lancez spillway-project sync dans le projet.",
+};
+
 export const agentsText = {
   title: "Agents",
-  lead: "Les agents se règlent dans le dépôt : agents.<nom>.enabled dans .spillway/project.toml. Une règle dit quand un agent démarre, elle ne l'active jamais.",
+  lead: "Spillway choisit les agents d'après la définition du projet. Vous pouvez en désactiver et leur ajouter vos consignes : chaque changement passe par une pull request.",
+  choose: "Choisir les agents actifs",
+  customise: "Personnaliser",
+  customiseName: (agent: string) => `Personnaliser : ${agent}`,
+  customised: "Personnalisé",
+  noGithub: "Ce projet n'a pas de dépôt sur GitHub : changez les agents dans les fichiers, à la main.",
+  reading: "Lecture des réglages sur GitHub…",
+  unread: "Les agents ne peuvent pas être changés tant que GitHub n'est pas lu.",
+  waiting: "Un choix d'agents attend sa revue : fusionnez ou fermez sa pull request avant d'en demander un autre.",
+  pending: (number: number) => `Pull request n° ${number} en attente de revue`,
+  pendingChoice: "Choix des agents actifs.",
+  pendingText: (agent: string) => `Consignes : ${agent}.`,
+  pendingRow: (number: number) => `En attente de revue, pull request n° ${number}`,
+  againName: "Vérifier à nouveau les pull requests des agents",
   undefined: "Ce projet n'a pas de définition : aucun agent n'est désactivé.",
   caption: (project: string) => `Agents de ${project}`,
-  columns: ["Agent", "Mission", "État", "Pourquoi", "Règles"],
+  columns: ["Agent", "Mission", "État", "Pourquoi", "Règles", "Consignes"],
   active: "Actif",
   inactive: "Désactivé",
-  file: (key: string) => `.claude/agents/spillway-${key}.md`,
+  file: (key: string, former: boolean) => (former ? `.claude/agents/spillway-${key}.md` : `.spillway/agents/${key}.md`),
+  former: "Les définitions des agents de ce projet sont encore dans .claude/agents. La prochaine mise à jour de Spillway dans ce projet (spillway-project upgrade) les passe dans .spillway/agents.",
   noClone: "Agents inconnus : aucun clone joignable pour lire la définition du projet.",
   failed: "Agents inconnus : la définition du projet n'a pas pu être lue.",
 };
@@ -2338,6 +2594,19 @@ export const agentModeText = {
   againName: "Vérifier à nouveau le mode des agents",
 };
 
+export const mergedText = {
+  remove: "Supprimer les ateliers fusionnés",
+  title: (count: number) => (count > 1 ? `Supprimer ${count} ateliers fusionnés ?` : "Supprimer l'atelier fusionné ?"),
+  detail:
+    "L'application, ses volumes et le worktree de chacun sont supprimés. Les branches sont conservées. Un atelier qui a du travail non commité ou non fusionné est gardé.",
+  heading: "Leur pull request est fusionnée :",
+  confirm: (count: number) => (count > 1 ? `Supprimer ${count} ateliers` : "Supprimer 1 atelier"),
+  item: (branch: string, environment: string, number: number) => `${branch} sur ${environment}, pull request n° ${number}`,
+  removed: (count: number) => (count > 1 ? `${count} ateliers supprimés.` : "1 atelier supprimé."),
+  kept: (count: number) => (count > 1 ? `${count} ateliers gardés` : "1 atelier gardé"),
+  why: (branch: string, environment: string, reason: string) => `${branch} sur ${environment} : ${reason}`,
+};
+
 /** By code of the core. A code that is not here is shown as it is. */
 export const failureText: Record<string, (subject: string | null) => string> = {
   invalid_request: () => "La demande est mal formée : vérifiez ce qui est saisi.",
@@ -2367,6 +2636,9 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   workspace_not_ready: () => "L'atelier n'est pas devenu prêt à temps. Ses journaux disent où il en est.",
   interrupted: () => "L'opération a été interrompue avant la fin.",
   worktree_dirty: () => "Le worktree contient des changements non enregistrés : validez-les ou écartez-les d'abord.",
+  not_merged: () => "Sa dernière pull request n'est pas fusionnée.",
+  not_all_merged: () => "Son dernier commit n'est pas celui qui a été fusionné.",
+  not_on_github: () => "Son dépôt n'est pas sur GitHub.",
   worktree_in_use: () => "Ce worktree sert encore à un atelier.",
   repo_in_use: () => "Ce projet sert encore à un atelier.",
   unsupported_url: () => "Cette adresse de dépôt n'est pas acceptée.",
@@ -2389,6 +2661,11 @@ export const failureText: Record<string, (subject: string | null) => string> = {
     `L'orchestrateur choisi pour un nouveau projet${name ? ` (${name})` : ""} n'existe plus. Choisissez-en un autre dans la configuration.`,
   orchestrator_elsewhere: (name) =>
     `Le projet est cloné sur ce poste, que l'orchestrateur choisi${name ? ` (${name})` : ""} ne peut pas joindre.`,
+  orchestrator_stopped: (name) =>
+    `L'orchestrateur ${!name || name === "local" ? "de ce poste" : `de ${name}`} ne tourne pas : démarrez-le, puis confiez-lui le projet.`,
+  orchestrator_failed: () => "L'orchestrateur n'a pas démarré.",
+  orchestrator_not_ours: () =>
+    "Cet orchestrateur n'a pas été démarré par Spillway : arrêtez-le là où vous l'avez lancé (Ctrl C dans son terminal, ou « spillway-orchestrator service remove »).",
   orchestrator_silent: (name) =>
     `${name ?? "Un environnement"} ne répond pas : il gère peut-être déjà ce projet. Réessayez quand il répond.`,
   orchestrator_unconfigured: (name) =>
@@ -2476,6 +2753,11 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   no_access: () => "GitHub ne montre pas ce dépôt à votre app. Ajoutez-le à son installation.",
   project_managed: (environment) =>
     `L'orchestrateur ${environment === "local" ? "de ce poste" : `de ${environment}`} gère ce projet : retirez-le-lui d'abord.`,
+  overlay_too_large: () => "Ces consignes dépassent 32 Ko : raccourcissez-les.",
+  overlay_hidden: (line) => `${line ? `La ligne ${line}` : "Une ligne"} contient un caractère invisible, que la revue ne montrerait pas : retirez-le.`,
+  overlay_secret: (line) => `${line ? `La ligne ${line}` : "Une ligne"} ressemble à un secret : retirez-le, ce texte part dans le dépôt.`,
+  overlay_changed: () => "Ces consignes ont changé sur GitHub depuis l'ouverture de cette fenêtre. Copiez votre texte, fermez, puis rouvrez pour partir de la version actuelle.",
+  overlay_elsewhere: () => "Le projet range ces consignes dans un autre fichier : modifiez-le à la main.",
   review_job_refused: () => "Un de ces jobs ne peut plus être exigé : la CI de la branche par défaut a changé. Relisez la CI, puis choisissez à nouveau.",
   /** Several environments are separated by commas. */
   half_moved: (environments) =>

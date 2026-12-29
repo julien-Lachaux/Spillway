@@ -29,8 +29,13 @@ const TEST_LIMIT: Duration = Duration::from_secs(40);
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Provider {
-    /// The argv of an agent session. A whole argument `{model}` or `{role}` is replaced.
+    /// The argv of an agent session. A whole argument `{model}`, `{role}` or `{instructions}` is
+    /// replaced.
     pub command: Vec<String>,
+    /// What the program calls a model of the matrix, by the identifier of the matrix. Without it,
+    /// the program is given that identifier.
+    #[serde(default)]
+    pub models: BTreeMap<String, String>,
     /// The argv that exits 0 when the provider answers.
     pub test: Option<Vec<String>>,
     /// The quota of the subscription or free access, in the operator's words: shown, never read.
@@ -41,7 +46,22 @@ pub struct Provider {
     pub container: Option<Contained>,
 }
 
-const MAX_SHOWN_CHARS: usize = 200;
+impl Provider {
+    /// What `{model}` is replaced with.
+    pub fn model<'a>(&'a self, id: &'a str) -> &'a str {
+        self.models.get(id).map_or(id, String::as_str)
+    }
+}
+
+/// It may end up on a command line: no space, no leading dash.
+pub fn is_model(text: &str) -> bool {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "._:/-@".contains(c);
+    text.len() <= 128
+        && text.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && text.chars().all(plain)
+}
+
+pub const MAX_SHOWN_CHARS: usize = 200;
 
 /// One line of bounded length: a display text never blocks the file it is in.
 fn shown(text: &str) -> Option<String> {
@@ -59,21 +79,35 @@ pub struct Contained {
     /// The file or the folder of the program, on the environment. The container sees it at
     /// `/agent`, read-only.
     pub program: PathBuf,
-    /// The argv in the container. A whole argument `{model}` or `{role}` is replaced.
+    /// The argv in the container, with the same replacements.
     pub command: Vec<String>,
     /// The variable that gives the agent the content of `key_file`.
     pub key: Option<String>,
     pub key_file: Option<PathBuf>,
 }
 
-/// The argv of a session, its placeholders replaced.
-pub fn arguments(command: &[String], model: &str, role: &str) -> Vec<String> {
+/// The argument that becomes the path of a file: the instructions of the agent.
+const INSTRUCTIONS: &str = "{instructions}";
+
+/// The argv of a session, its placeholders replaced. `instructions` is the path of the file as the
+/// program sees it.
+pub fn arguments(command: &[String], model: &str, role: &str, instructions: &str) -> Vec<String> {
     let replaced = |argument: &String| match argument.as_str() {
         "{model}" => model.into(),
         "{role}" => role.into(),
+        INSTRUCTIONS => instructions.into(),
         other => other.into(),
     };
     command.iter().map(replaced).collect()
+}
+
+/// What the program reads on its standard input: the brief, after the instructions when its command
+/// does not ask for their file. An agent is never started without them.
+pub fn input(command: &[String], instructions: &str, brief: &str) -> String {
+    if command.iter().any(|argument| argument == INSTRUCTIONS) {
+        return brief.into();
+    }
+    format!("{instructions}\n# Your task\n\n{brief}")
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -90,35 +124,50 @@ fn invalid_file(path: &Path, why: &str) -> ContractError {
     )
 }
 
-/// The configured providers; none without a file.
-pub fn load(machine: &Machine, kind: Kind) -> Result<BTreeMap<String, Provider>, ContractError> {
-    let path = match kind {
+/// The file of the providers; `None` when the home folder of the account is not known.
+pub fn path(machine: &Machine, kind: Kind) -> Option<PathBuf> {
+    match kind {
         Kind::Remote => Some(machine.path(REMOTE_FILE)),
         Kind::Local => machine.in_home(LOCAL_FILE),
-    };
-    let Some(path) = path else {
+    }
+}
+
+/// The text of the file, empty when there is none.
+pub fn read(path: &Path) -> Result<String, ContractError> {
+    match read_bounded(path, MAX_FILE_BYTES) {
+        Ok(bytes) => String::from_utf8(bytes).map_err(|_| invalid_file(path, "not UTF-8")),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(invalid_file(path, &e.to_string())),
+    }
+}
+
+/// The configured providers; none without a file.
+pub fn load(machine: &Machine, kind: Kind) -> Result<BTreeMap<String, Provider>, ContractError> {
+    let Some(path) = path(machine, kind) else {
         return Ok(BTreeMap::new());
     };
-    let bytes = match read_bounded(&path, MAX_FILE_BYTES) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
-        Err(e) => return Err(invalid_file(&path, &e.to_string())),
-    };
-    let text = String::from_utf8(bytes).map_err(|_| invalid_file(&path, "not UTF-8"))?;
-    // The parser's message may quote the file: only the fact is reported.
-    let file: File = toml::from_str(&text)
-        .map_err(|_| invalid_file(&path, "not the expected TOML of [providers.<name>]"))?;
-    let empty = |argv: &Vec<String>| argv.first().is_none_or(|p| p.is_empty());
-    if file
-        .providers
-        .values()
-        .any(|p| empty(&p.command) || p.test.as_ref().is_some_and(empty))
-    {
-        return Err(invalid_file(&path, "a command has no program"));
+    parse(&read(&path)?).map_err(|why| invalid_file(&path, why))
+}
+
+/// What the text of the file says, or why it cannot be used. The parser's message may quote the
+/// file: only the fact is reported.
+pub fn parse(text: &str) -> Result<BTreeMap<String, Provider>, &'static str> {
+    if text.len() as u64 > MAX_FILE_BYTES {
+        return Err("above 64 KiB");
     }
-    for contained in file.providers.values().filter_map(|p| p.container.as_ref()) {
-        if empty(&contained.command) {
-            return Err(invalid_file(&path, "a command has no program"));
+    let file: File =
+        toml::from_str(text).map_err(|_| "not the expected TOML of [providers.<name>]")?;
+    let empty = |argv: &Vec<String>| argv.first().is_none_or(|p| p.is_empty());
+    for provider in file.providers.values() {
+        let container = provider.container.as_ref();
+        if empty(&provider.command)
+            || provider.test.as_ref().is_some_and(empty)
+            || container.is_some_and(|c| empty(&c.command))
+        {
+            return Err("a command has no program");
+        }
+        if !provider.models.values().all(|name| is_model(name)) {
+            return Err("a name in `models` is not one of a model");
         }
         let name = |key: &String| {
             key.starts_with(|c: char| c.is_ascii_uppercase())
@@ -126,16 +175,15 @@ pub fn load(machine: &Machine, kind: Kind) -> Result<BTreeMap<String, Provider>,
                     .chars()
                     .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
         };
-        let whole = match (&contained.key, &contained.key_file) {
+        let whole = container.is_none_or(|c| match (&c.key, &c.key_file) {
             (None, None) => true,
             (Some(key), Some(file)) => name(key) && file.is_absolute(),
             _ => false,
-        };
+        });
         if !whole {
-            return Err(invalid_file(
-                &path,
+            return Err(
                 "`key` is the name of a variable and `key_file` an absolute path, together",
-            ));
+            );
         }
     }
     Ok(file.providers)
@@ -167,7 +215,7 @@ pub struct ProviderState {
 }
 
 /// `only`: with `test`, the one provider whose test command runs. The tests run side by side.
-pub async fn check(
+pub(super) async fn check(
     context: &Context<'_>,
     test: bool,
     only: Option<&str>,
@@ -221,6 +269,27 @@ async fn together<T>(all: impl Iterator<Item = impl Future<Output = T>>) -> Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_instructions_are_given_once_in_a_file_or_before_the_brief() {
+        let command = |last: &str| ["agent", "{model}", "{role}", last].map(String::from);
+        let asks = command("{instructions}");
+        assert_eq!(
+            arguments(&asks, "m", "fixer", "/a b/i"),
+            ["agent", "m", "fixer", "/a b/i"]
+        );
+        assert_eq!(input(&asks, "Rules.\n", "Do it."), "Do it.");
+        // Only a whole argument is replaced.
+        let does_not = command("x={instructions}");
+        assert_eq!(
+            arguments(&does_not, "m", "fixer", "/i")[3],
+            "x={instructions}"
+        );
+        assert_eq!(
+            input(&does_not, "Rules.\n", "Do it."),
+            "Rules.\n\n# Your task\n\nDo it."
+        );
+    }
 
     #[test]
     fn a_shown_text_is_one_bounded_line() {

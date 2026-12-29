@@ -21,6 +21,8 @@ const offered = computed(
   () =>
     props.workspace.state === "failed" ||
     props.workspace.state === "stopped" ||
+    // A running application may have read its files before the last change: it can start again.
+    (props.workspace.state === "running" && props.workspace.url !== null) ||
     (asked.value !== null && props.workspace.state === "starting"),
 );
 const failed = computed(() =>
