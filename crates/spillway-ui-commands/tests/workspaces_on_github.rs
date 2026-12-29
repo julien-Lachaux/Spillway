@@ -88,7 +88,12 @@ fn each_workspace_has_its_branch_and_its_pull_request() {
     ]);
     api(&home, &pulls("merged"), 200, listed);
     api(&home, &pulls("new"), 200, json!([]));
-    api(&home, &branch("new"), 200, json!({"ref": "refs/heads/fix"}));
+    api(
+        &home,
+        &branch("new"),
+        200,
+        json!({"object": {"sha": "abc"}}),
+    );
     let no = json!({"message": "Resource not accessible by integration"});
     api(&home, &pulls("refused"), 403, no);
 
