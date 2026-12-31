@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BaseButton from "../components/BaseButton.vue";
+import BranchLink from "../components/BranchLink.vue";
 import DataTable from "../components/DataTable.vue";
 import EmptyState from "../components/EmptyState.vue";
 import FormField from "../components/FormField.vue";
@@ -11,10 +12,12 @@ import StatePill from "../components/StatePill.vue";
 import TaskLinks from "../components/TaskLinks.vue";
 import type { Collected, EnvironmentSnapshot, TaskState, TrackedTask } from "../data/types";
 import { executionEnvironment, phaseOf } from "../model";
+import { useGithub } from "../github";
 import { href } from "../route";
 import { taskBadge } from "../publication";
 import { emptyText, taskState, text, waitingReason } from "../strings";
 
+const github = useGithub();
 const props = defineProps<{
   tasks: Collected<TrackedTask>;
   environments: EnvironmentSnapshot[];
@@ -108,6 +111,7 @@ function clear(): void {
         <td>
           <a v-if="task.workspace && runsOn" :href="href('workspaces', `${runsOn}/${task.workspace}`)">{{ task.branch ?? task.workspace }}</a>
           <span v-else class="detail">{{ text.noWorkspaceYet }}</span>
+          <span v-if="task.branch" class="detail"><BranchLink beside :branch="task.branch" v-bind="github.taskBranch(runsOn, task)" /></span>
         </td>
         <td><TaskLinks :tracked="{ orchestrator, task }" :environments="environments" /></td>
       </tr>

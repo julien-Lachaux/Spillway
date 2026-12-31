@@ -12,7 +12,7 @@ use spillway_ui_data::{default_path, CurveCache, Snapshot, Store};
 use crate::approvals::Shown;
 use crate::errors::ErrorLog;
 use crate::news::Ended;
-use crate::publication::Publications;
+use crate::publication::{OnGithubBySlug, Publications};
 use crate::reads::Tasks;
 use crate::setup::Ongoing;
 use crate::{snapshots, CommandError, Fleet, SshFleet};
@@ -22,6 +22,9 @@ const FRESH: Duration = Duration::from_secs(5);
 /// What has ended is read page by page and never changes: marking a notification as read must not
 /// wait for it again.
 const ENDED_FRESH: Duration = Duration::from_secs(60);
+
+/// GitHub counts the requests, two for each workspace.
+const GITHUB_FRESH: Duration = Duration::from_secs(60);
 
 /// One collection, made by the first who asks while the others wait for it.
 pub(crate) struct Shared<T> {
@@ -58,7 +61,7 @@ impl<T> Shared<T> {
         lock(&self.held).as_ref().map(|(_, value)| value.clone())
     }
 
-    fn clear(&self) {
+    pub fn clear(&self) {
         if let Some((at, _)) = lock(&self.held).as_mut() {
             *at = None;
         }
@@ -85,6 +88,7 @@ pub struct App<F: Fleet = SshFleet> {
     pub(crate) snapshots: Shared<Vec<Snapshot>>,
     pub(crate) tasks: Shared<Tasks>,
     pub(crate) ended: Shared<Ended>,
+    pub(crate) on_github: Shared<Option<OnGithubBySlug>>,
     pub(crate) ongoing: Ongoing,
     pub(crate) publications: Publications,
     /// When the open pull requests were last looked at.
@@ -115,6 +119,7 @@ impl<F: Fleet> App<F> {
             snapshots: Shared::new(FRESH),
             tasks: Shared::new(FRESH),
             ended: Shared::new(ENDED_FRESH),
+            on_github: Shared::new(GITHUB_FRESH),
             ongoing: Ongoing::default(),
             publications: Mutex::default(),
             followed: Mutex::default(),
@@ -133,6 +138,7 @@ impl<F: Fleet> App<F> {
         self.snapshots.clear();
         self.tasks.clear();
         self.ended.clear();
+        self.on_github.clear();
     }
 
     /// The gate of every call for one environment: it is in the list under this name, it answers

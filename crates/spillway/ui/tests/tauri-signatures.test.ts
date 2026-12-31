@@ -118,7 +118,7 @@ test("a forgotten, renamed or stricter argument is named", () => {
     expect(source.includes(from), from).toBe(true);
     return mismatches(view, declared(source.replace(from, to)));
   };
-  expect(change("title: String, commit: String);", "title: String);")).toEqual([
+  expect(change("task: String, title: String, commit: String);", "task: String, title: String);")).toEqual([
     "task_publish: the shell drops `commit`",
   ]);
   expect(change("github_app_check(client_id: String)", "github_app_check(client: String)")).toEqual([

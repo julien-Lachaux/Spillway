@@ -2,13 +2,15 @@
 //! repositories; GitHub, the keychain, the environment and the orchestrator are fakes.
 #![cfg(target_os = "linux")]
 
+#[path = "support/forge.rs"]
+mod forge;
 #[path = "support/home.rs"]
 mod home;
 
-use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
+use forge::{answer, checker, git, github, world};
 use home::{refused, Home};
 use serde_json::{json, Value};
 
@@ -17,82 +19,12 @@ const BRANCH: &str = "task/20261223-abc";
 /// The public key of the documentation of minisign.
 const KEY: &str = "untrusted comment: minisign public key\n\
      RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3\n";
-const PROGRAM: &str = "case \"$1\" in version)\n\
-     printf '{\"name\":\"%s\",\"version\":\"1.0.0\",\"contract_min\":1,\"contract_max\":1}\\n' \"${0##*/}\"; exit ;; esac\n\
-     request=$(cat)\n\
-     printf '%s\\n' \"$request\" >> \"$HOME/requests\"\n\
-     command=$(printf '%s' \"$request\" | sed 's/.*\"command\":\"\\([^\"]*\\)\".*/\\1/')\n\
-     cat \"$HOME/answers/$command\" || exit 255";
-
-fn git(home: &Home, folder: &str, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(home.path(folder))
-        .env("GIT_AUTHOR_NAME", "t")
-        .env("GIT_AUTHOR_EMAIL", "t@example.com")
-        .env("GIT_COMMITTER_NAME", "t")
-        .env("GIT_COMMITTER_EMAIL", "t@example.com")
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "git {args:?}: {output:?}");
-    String::from_utf8(output.stdout).unwrap().trim().to_string()
-}
-
-fn answer(home: &Home, command: &str, data: Value) {
-    let line = json!({"ok": true, "contract": 1, "data": data});
-    home.write(&format!("answers/{command}"), &format!("{line}\n"));
-}
-
-fn github(home: &Home, status: u16, body: Value) {
-    home.write("github", &format!("{body}\n{status}"));
-}
 
 fn task(home: &Home, accepted: &str, pull_request: Value) {
     let task = json!({"state": "review", "waiting_reason": "publication", "environment": "local",
         "project": "demo", "title": "A search field", "branch": BRANCH, "workspace": "demo-abc",
         "accepted": accepted, "pull_request": pull_request});
     answer(home, "task.show", json!({ "task": task }));
-}
-
-/// The environment's repository with a reviewed branch, and the forge `ssh` leads to. The commit.
-fn world(home: &Home) -> String {
-    home.program("spillway-env", PROGRAM);
-    home.program("spillway-orchestrator", PROGRAM);
-    home.program("secret-tool", "cat \"$HOME/keychain\" 2>/dev/null");
-    home.program(
-        "curl",
-        "cat > /dev/null; echo >> \"$HOME/asked\"; printf '%s' \"$(cat \"$HOME/github\")\"",
-    );
-    home.write("keychain", "app1:Iv1.abc:9999999999:ghu_SECRET:ghr_SECRET");
-    home.program("ssh", "sleep 0.3; exec git-receive-pack \"$HOME/forge\"");
-    home.write("forge/.keep", "");
-    git(home, "forge", &["init", "--quiet", "--bare"]);
-    home.write("environment/.spillway/lock.toml", "");
-    git(home, "environment", &["init", "--quiet", "-b", BRANCH]);
-    git(home, "environment", &["add", "--all"]);
-    git(home, "environment", &["commit", "--quiet", "-m", "a"]);
-    answer(
-        home,
-        "repo.list",
-        json!({"repositories": [{"project": "demo", "forge": "github.com",
-            "dir": home.path("environment"), "remote": "github/acme/demo",
-            "default_branch": "main", "key": {"fingerprint": "SHA256:x"},
-            "has_up_command": false, "min_version": null, "last_fetch": null}]}),
-    );
-    for command in ["task.publication", "task.pull-request", "task.review"] {
-        answer(home, command, json!({}));
-    }
-    git(home, "environment", &["rev-parse", "HEAD"])
-}
-
-fn checker(home: &Home, answer: &str) {
-    let version = env!("CARGO_PKG_VERSION");
-    home.program(
-        "spillway-project",
-        &format!(
-            "[ \"$1\" != --version ] || {{ echo 'spillway-project {version}'; exit; }}\n{answer}"
-        ),
-    );
 }
 
 #[test]
@@ -102,7 +34,7 @@ fn a_task_is_published_step_by_step_and_its_pull_request_followed() {
     std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
     std::env::remove_var("GIT_CONFIG_GLOBAL");
     std::env::remove_var("GIT_CONFIG_COUNT");
-    let commit = world(&home);
+    let commit = world(&home, BRANCH);
     let app = home.app();
     let of = json!({"orchestrator": "local", "task": "t-1"});
     let publish = json!({"orchestrator": "local", "task": "t-1", "title": "Search, by name",
