@@ -5,6 +5,12 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.12.2
+
+No token changes.
+
+- Button 1.2.1: what an action says once done may depend on its result.
+
 ## 1.12.1
 
 The main button of a dialog also keeps its place when a scrollbar appears. No token changes.

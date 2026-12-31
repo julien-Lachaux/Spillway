@@ -54,7 +54,7 @@ ensuite par quatre étapes :
 3. **Clonage sur l'environnement**.
 4. **Premier atelier** : un premier atelier. Si vous avez laissé sa commande de démarrage à décider plus
    tard, le déploiement se termine sans lui : choisissez **Compléter la définition**, fusionnez la pull
-   request, puis créez un atelier.
+   request, puis choisissez **Déployer sur un environnement** sur la page du projet : le premier atelier démarre.
 
 Le projet va ensuite à l'orchestrateur choisi dans **Configuration > Orchestrateur**, celui de ce poste
 par défaut. Si celui de ce poste ne tourne pas, choisissez **Démarrer l'orchestrateur et lui confier le
@@ -95,6 +95,6 @@ La page d'un projet dit quand sa définition manque ou garde des points à déci
 
 ## Et ensuite
 
-Créez un [atelier](workspaces.md) par branche ou par ticket. Un seul agent travaille dans un atelier à
-la fois. Pour confier un travail à un agent, créez une [tâche](tasks.md).
-<!-- translates: d60839178d3e18fe38a7d4e72fb5f2363c140202 -->
+Pour confier un travail à un agent, créez une [tâche](tasks.md) : elle a son propre
+[atelier](workspaces.md), où un seul agent travaille à la fois.
+<!-- translates: 0f8ae698d5fe65b471e50010d568f5c2ae8d1ff5 -->

@@ -14,6 +14,7 @@ const COMMANDS: &[&str] = &[
     "save_configuration",
     "workspace_up",
     "workspace_down",
+    "workspace_down_merged",
     "workspace_open",
     "worktree_remove",
     "route_remove",

@@ -109,8 +109,8 @@ for (const [state, reach] of states) {
 }
 
 test("a primary button is tinted and glows before it is reached", async ({ page }) => {
-  await open(page, "#/workspaces");
-  const primary = page.getByRole("link", { name: "Nouvel atelier" });
+  await open(page, "#/overview");
+  const primary = page.getByRole("link", { name: "Nouvelle tâche" });
   await expect(primary).toHaveCSS("background-color", tint(0.16));
   await expect(primary).toHaveCSS("color", PINK);
   await expect(primary).toHaveCSS("border-top-color", BRAND);
@@ -223,8 +223,8 @@ test("a row under the pointer is tinted", async ({ page }) => {
 });
 
 test("an item of a row's menu is tinted and glows, without a border", async ({ page }) => {
-  await open(page, "#/workspaces");
-  await page.locator("summary").first().click();
+  await open(page, "#/projects/demo-site");
+  await page.locator(".row-menu summary").first().click();
   const item = page.locator(".row-menu[open] .row-menu-items a").first();
   await item.hover();
   await expect(item).toHaveCSS("box-shadow", HALO);
@@ -241,7 +241,7 @@ test("a control that offers nothing does not light up", async ({ page }) => {
 });
 
 test("nothing moves for who asked for less movement", async ({ page }) => {
-  await open(page, "#/workspaces");
+  await open(page, "#/projects");
   for (const target of ["main a.btn", ".sidebar a", ".topbar .bell"]) {
     await expect(page.locator(target).first()).toHaveCSS("transition-duration", "0s");
   }
@@ -250,7 +250,7 @@ test("nothing moves for who asked for less movement", async ({ page }) => {
 test("forced colours get the system's outline", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "emulated by Chromium only");
   await page.emulateMedia({ forcedColors: "active" });
-  await open(page, "#/workspaces");
+  await open(page, "#/projects");
   for (const target of ["main a.btn", ".sidebar a >> nth=1", "main td a", ".topbar .bell"]) {
     const control = page.locator(target).first();
     await control.hover();
@@ -311,7 +311,7 @@ for (const [name, hash] of screens) {
 
 test("hovered controls keep their contrast", async ({ page }) => {
   for (const [hash, target] of [
-    ["#/workspaces", "main a.btn.primary"],
+    ["#/overview", "main a.btn.primary"],
     ["#/workspaces/local%2Fdemo-site-fix-login", "main button.danger"],
     ["#/environments/local", '[role="tab"][aria-selected="false"]'],
     ["#/overview", ".sidebar a >> nth=2"],

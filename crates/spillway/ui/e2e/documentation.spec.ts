@@ -55,7 +55,7 @@ test("the help panel opens beside the screen, which stays usable, and gives the 
 });
 
 test("Escape closes what is above the panel first", async ({ page }) => {
-  await open(page, "#/workspaces");
+  await open(page, "#/tasks");
   await button(page).click();
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -87,12 +87,12 @@ test("a dialog and the guided steps open over the help", async ({ page }) => {
   // Read from the styles: the page under a dialog ignores the pointer, so the panel is never
   // "the element at this point", even when it hides the dialog.
   const layer = (of: Locator) => of.evaluate((e) => Number(getComputedStyle(e).zIndex));
-  await open(page, "#/workspaces");
+  await open(page, "#/tasks");
   await button(page).click();
   const help = page.locator(".help-panel");
   await expect(help).toBeVisible();
   const under = await layer(help);
-  await page.getByRole("link", { name: "Nouvel atelier" }).click();
+  await page.getByRole("link", { name: "Nouvelle tâche" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(help).toBeVisible();
   expect(await layer(page.locator(".overlay"))).toBeGreaterThan(under);

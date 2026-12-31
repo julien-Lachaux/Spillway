@@ -1,4 +1,3 @@
-import { screen as page } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -34,52 +33,47 @@ function withWorkspace(change: object, repository: object = {}) {
   return all;
 }
 
-/** The form is a dialog, outside the root of the app. */
-async function create(user: ReturnType<typeof userEvent.setup>, branch: string) {
-  await user.type(await page.findByRole("textbox", { name: "Branche" }), branch);
-  await user.click(page.getByRole("button", { name: "Créer l'atelier" }));
-}
-
 const states = (list: HTMLElement) =>
   [...list.querySelectorAll("li")].map((li) => li.querySelector(".state")!.textContent);
 
 describe("the start of a workspace", () => {
   it("shows the three steps, announces each without moving the focus, and ends", async () => {
     const { user, pass } = clock();
-    const screen = mount(fakeClient({}, STEP_MS), "#/workspaces/new");
-    await create(user, "feat/slow");
+    const all = withWorkspace({ state: "stopped", branch: "feat/slow" });
+    const screen = mount(fakeClient({ environments: all }, STEP_MS), hash);
+    const button = await screen.findByRole("button", { name: "Redémarrer demo-site-fix-login" });
+    await user.click(button);
 
     await pass(2500);
-    const heading = await screen.findByRole("heading", { level: 1, name: "feat/slow" });
     const list = await screen.findByRole("list", { name: "Démarrage en cours" });
     expect(states(list)).toEqual(["En cours…", "En attente", "En attente"]);
-    expect(document.activeElement).toBe(heading);
+    expect(document.activeElement).toBe(button);
     expect(await axeViolations()).toEqual([]);
 
     await pass(STEP_MS);
     expect(await screen.findByText("Démarrage : Démarrage des conteneurs, étape 2 sur 3.")).toBeTruthy();
     expect(states(list)).toEqual(["Terminé", "En cours…", "En attente"]);
     expect(list.querySelector('[aria-current="step"]')!.textContent).toContain("Démarrage des conteneurs");
-    expect(document.activeElement).toBe(heading);
+    expect(document.activeElement).toBe(button);
 
     await pass(2 * STEP_MS);
     expect(await screen.findByText("Atelier démarré.")).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Démarrage en cours" })).toBeNull();
-    expect(await screen.findByText("Atelier créé.")).toBeTruthy();
+    expect(await screen.findByText("Atelier demo-site-fix-login démarré.")).toBeTruthy();
   });
 
   it("shows the step a start failed at, and offers to start again", async () => {
     const { user, pass } = clock();
-    const screen = mount(fakeClient({}, STEP_MS), "#/workspaces/new");
-    await create(user, "feat/broken");
+    const all = withWorkspace({ state: "stopped", branch: "feat/broken" });
+    const screen = mount(fakeClient({ environments: all }, STEP_MS), hash);
+    await user.click(await screen.findByRole("button", { name: "Redémarrer demo-site-fix-login" }));
 
     await pass(2500);
-    await screen.findByRole("heading", { level: 1, name: "feat/broken" });
     await pass(2 * STEP_MS);
     const list = await screen.findByRole("list", { name: "Étapes du démarrage" });
     expect(states(list)).toEqual(["Terminé", "Échec", "En attente"]);
     expect(screen.getByText("Le démarrage a échoué à l'étape : Démarrage des conteneurs.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Relancer le démarrage de demo-site-feat-broken" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Relancer le démarrage de demo-site-fix-login" })).toBeTruthy();
   });
 
   it("keeps the button that starts again while the start it asked for lasts", async () => {
