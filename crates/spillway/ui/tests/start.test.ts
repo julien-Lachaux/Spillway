@@ -87,7 +87,24 @@ describe("the start of a workspace", () => {
     expect(button.isConnected).toBe(true);
     await pass(3 * STEP_MS);
     expect(await screen.findByText("Atelier demo-site-fix-login démarré.")).toBeTruthy();
-    expect(button.isConnected).toBe(false);
+    // It runs: it can start again, and the button keeps the focus.
+    expect(button.isConnected).toBe(true);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("starts a running workspace again, and only one that has an address", async () => {
+    const { user, pass } = clock();
+    const screen = mount(fakeClient({ environments: withWorkspace({ state: "running", branch: "fix/slow" }) }, STEP_MS), hash);
+    await user.click(await screen.findByRole("button", { name: "Redémarrer demo-site-fix-login" }));
+    await pass(2500);
+    expect(await screen.findByRole("list", { name: "Démarrage en cours" })).toBeTruthy();
+    await pass(3 * STEP_MS);
+    expect(await screen.findByText("Atelier demo-site-fix-login démarré.")).toBeTruthy();
+    unmountAll();
+
+    const without = mount(fakeClient({ environments: withWorkspace({ state: "running", url: null }) }), hash);
+    await without.findByRole("heading", { level: 1 });
+    expect(without.queryByRole("button", { name: /^Redémarrer/ })).toBeNull();
   });
 
   it("has one step for a project without a command to start it", async () => {
