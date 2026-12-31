@@ -1824,6 +1824,75 @@ fn an_agent_session_runs_detached_and_its_result_is_read_back() {
 }
 
 #[test]
+fn an_agent_is_told_what_the_base_branch_says_and_not_its_own_branch() {
+    let m = with_agent("cat; echo \"[$3]\"; if [ -f \"$3\" ]; then cat \"$3\"; fi");
+    let run = || {
+        data(&m.rpc("agent.start", start_args()));
+        assert_eq!(m.finished()["outcome"], "done");
+        m.log_lines()
+    };
+    let at = |lines: &[String], wanted: &str| {
+        let found = lines.iter().position(|l| l == wanted);
+        found.unwrap_or_else(|| panic!("{wanted} not in {lines:?}"))
+    };
+    // A project without any definition: said in the log, and the brief goes on.
+    let lines = run();
+    assert!(lines[0].contains("no definition of dev-back"), "{lines:?}");
+    assert!(at(&lines, "the brief") > 0);
+
+    // One that Spillway has not upgraded yet, then the present place, which wins.
+    let repo = "home/spillway/demo/repo";
+    let definition = |text: &str| format!("---\nname: x\ntools: Read\n---\n\n{text}\n");
+    m.write(
+        &format!("{repo}/.claude/agents/spillway-dev-back.md"),
+        &definition("FORMER"),
+    );
+    m.commit(&m.repo("demo"));
+    at(&run(), "FORMER");
+    m.write(
+        &format!("{repo}/.spillway/agents/dev-back.md"),
+        &definition("DEFINITION"),
+    );
+    m.write(
+        &format!("{repo}/.spillway/agent-instructions.md"),
+        "SHARED\n",
+    );
+    m.write(&format!("{repo}/.spillway/overlays/dev-back.md"), "OURS\n");
+    m.commit(&m.repo("demo"));
+    // What its own branch says does not count.
+    let tree = m.worktree("demo-feat");
+    fs::create_dir_all(tree.join(".spillway/overlays")).unwrap();
+    fs::write(tree.join(".spillway/overlays/dev-back.md"), "HOSTILE\n").unwrap();
+    let ordered = ["SHARED", "DEFINITION", "OURS", "# Your task", "the brief"];
+    let lines = run();
+    let places = ordered.map(|line| at(&lines, line));
+    assert!(places.is_sorted(), "{lines:?}");
+    for never in ["FORMER", "HOSTILE", "tools: Read"] {
+        assert!(!lines.iter().any(|l| l == never), "{never} in {lines:?}");
+    }
+
+    // A command that asks for the file: the brief alone on its input.
+    m.write(
+        "root/etc/spillway/providers.toml",
+        "[providers.fake]\ncommand = [\"agent\", \"{model}\", \"{role}\", \"{instructions}\"]\n",
+    );
+    let lines = run();
+    assert_eq!(lines[0], "the brief", "{lines:?}");
+    let file = m.path("home/.local/state/spillway/agents/demo-feat/instructions.md");
+    assert!(at(&lines, &format!("[{}]", file.display())) < at(&lines, "OURS"));
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o077, 0);
+
+    // An overlay the project declares and does not have: never left out in silence.
+    let declares = "schema_version = 1\nlanguages = [\"C\"]\n[project]\nname = \"demo\"\n\
+        [agents.dev-back]\nenabled = true\noverlay = \"docs/gone.md\"\n";
+    m.write(&format!("{repo}/.spillway/project.toml"), declares);
+    m.commit(&m.repo("demo"));
+    let error = failure(&m.rpc("agent.start", start_args()), "not_configured");
+    assert!(error["message"].as_str().unwrap().contains("docs/gone.md"));
+}
+
+#[test]
 fn one_agent_per_workspace_and_stop_ends_all_its_processes() {
     // A child that leaves the process group, as a daemon would.
     // And one that drops its environment, as a program renaming itself may seem to.
@@ -2282,7 +2351,7 @@ fn a_program_is_given_its_own_name_of_the_model() {
     m.write(file, &format!("{}{named}", m.read(file)));
     data(&m.rpc("agent.start", start_args()));
     m.finished();
-    assert_eq!(m.log_lines(), ["a-1 model-a@1"]);
+    assert_eq!(m.log_lines().last().unwrap(), "a-1 model-a@1");
     m.write(file, &format!("{}\"x@1\" = \"--x\"\n", m.read(file)));
     failure(&m.rpc("provider.check", json!({})), "not_configured");
 }
@@ -3270,6 +3339,8 @@ impl Machine {
             "home/spillway/demo/repo/.spillway/project.toml",
             &isolated(),
         );
+        let definition = "home/spillway/demo/repo/.spillway/agents/dev-back.md";
+        m.write(definition, "# Back\n");
         m.git(&m.repo("demo"), &["config", "user.name", "env"]);
         let email = ["config", "user.email", "env@example.com"];
         m.git(&m.repo("demo"), &email);
@@ -3281,8 +3352,8 @@ impl Machine {
             "root/etc/spillway/providers.toml",
             &format!(
                 "[providers.fake]\ncommand = [\"agent\"]\n[providers.fake.container]\n\
-                 program = \"{}\"\ncommand = [\"/agent/bin\", \"{{model}}\", \"{{role}}\"]\n\
-                 key = \"DEMO_KEY\"\nkey_file = \"{}\"\n[providers.bare]\ncommand = [\"agent\"]\n",
+                 program = \"{}\"\ncommand = [\"/agent/bin\", \"{{model}}\", \"{{role}}\", \
+                 \"{{instructions}}\"]\nkey = \"DEMO_KEY\"\nkey_file = \"{}\"\n[providers.bare]\ncommand = [\"agent\"]\n",
                 m.text("agent-files"),
                 m.text("key")
             ),
@@ -3444,7 +3515,7 @@ fn an_agent_in_a_sandbox_is_given_its_worktree_only_and_its_work_is_committed() 
         "--setenv\nA\nb\n",
         &format!("--setenv\nPATH\n{tools}/bin:/"),
         "/spillway/spillway-env\nconfined\n/spillway/gateway/socket\n/bin/sh\n-c\n",
-        "spillway\nDEMO_KEY\n/agent/bin\nmodel-a@1\ndev-back\n",
+        "spillway\nDEMO_KEY\n/agent/bin\nmodel-a@1\ndev-back\n/spillway/instructions.md",
     ] {
         assert!(created.contains(part), "{part:?} not in {created}");
     }
@@ -3466,6 +3537,7 @@ fn an_agent_in_a_sandbox_is_given_its_worktree_only_and_its_work_is_committed() 
         (true, "/spillway/gateway"),
         (true, "/agent"),
         (true, "/spillway/brief"),
+        (true, "/spillway/instructions.md"),
         (true, "/spillway/key"),
         (true, "/etc/passwd"),
         (true, "/etc/group"),
@@ -3845,6 +3917,7 @@ fn an_isolated_project_has_its_agent_in_a_container_and_its_work_committed() {
             "/workspace/.git,ro=true",
             "/agent,ro=true",
             "/spillway/brief,ro=true",
+            "/spillway/instructions.md,ro=true",
             "/spillway/key,ro=true"
         ]
     );
@@ -3854,6 +3927,30 @@ fn an_isolated_project_has_its_agent_in_a_container_and_its_work_committed() {
     let session = m.path("home/.local/state/spillway/agents/demo-feat");
     assert!(!session.join("given").exists());
     assert_eq!(m.containers(), 0);
+}
+
+/// The command without isolation does not ask for the file of the instructions, the isolated one
+/// does: it finds them there, and only there.
+#[test]
+fn an_isolated_agent_is_given_its_instructions_once() {
+    let contained = (Machine::isolated(""), "in-container");
+    let sandboxed = (Machine::sandboxed(""), "../agent-files/bin");
+    for (m, program) in [contained, sandboxed] {
+        let given = m.text("home/.local/state/spillway/agents/demo-feat/given");
+        m.program(
+            program,
+            &format!(
+                "cp '{given}/brief' '{given}/instructions.md' '{}'",
+                m.text("seen")
+            ),
+        );
+        fs::create_dir(m.path("seen")).unwrap();
+        data(&m.rpc("agent.start", start_args()));
+        assert_eq!(m.finished()["outcome"], "done", "{:?}", m.log_lines());
+        assert_eq!(m.read("seen/brief"), start_args()["brief"]);
+        let told = m.read("seen/instructions.md");
+        assert!(told.contains("# Back"), "{told}");
+    }
 }
 
 #[test]

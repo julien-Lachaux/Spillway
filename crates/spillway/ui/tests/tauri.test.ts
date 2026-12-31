@@ -71,6 +71,22 @@ test("the providers invoke their commands", async () => {
   ]);
 });
 
+test("the agents invoke their commands, and give the pull request alone", async () => {
+  const invoke = vi.fn(async () => ({ pull_request: null }));
+  const client = tauriClient(invoke);
+  await client.agentSettings("acme/demo");
+  expect(await client.changeAgents("acme/demo", { fixer: false })).toBeNull();
+  await client.agentTexts("acme/demo", "fixer");
+  expect(await client.changeAgentText("acme/demo", "fixer", "- Old.", null)).toBeNull();
+  const repository = "acme/demo";
+  expect(invoke.mock.calls).toEqual([
+    ["agent_choices", { repository }],
+    ["agent_choices_change", { repository, active: { fixer: false } }],
+    ["agent_text", { repository, agent: "fixer" }],
+    ["agent_text_change", { repository, agent: "fixer", read: "- Old.", content: null }],
+  ]);
+});
+
 test("the trusted repositories invoke their commands", async () => {
   const invoke = vi.fn(async () => undefined);
   const client = tauriClient(invoke);

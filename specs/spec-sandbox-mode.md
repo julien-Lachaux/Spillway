@@ -59,7 +59,7 @@ no network. Not tried: SELinux, and an environment with the AppArmor restriction
 | `/workspace` | the worktree, writable; its `.git` file read-only over it |
 | `/usr` (and its links `/bin`, `/lib`…) | the environment's, read-only |
 | a few files of `/etc` | those programs need, named one by one: certificates, `ld.so.cache`, a `passwd` with one user. Never the whole folder: it holds Spillway's settings and the provider's keys |
-| `/agent`, brief, key | as in a container, same provider settings |
+| `/agent`, brief, instructions, key | as in a container, same provider settings |
 | folders the operator lists | read-only toolchains outside `/usr`, see [Toolchains](#toolchains-outside-usr) |
 | the gateway's socket, `spillway-env` | the way out, see Network; both read-only |
 | `/tmp`, the home folder | in memory |

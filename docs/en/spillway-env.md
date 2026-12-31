@@ -439,7 +439,7 @@ local one):
 
 ```toml
 [providers.example]
-command = ["/usr/local/bin/example-agent", "{model}", "{role}"]
+command = ["/usr/local/bin/example-agent", "{model}", "{role}", "{instructions}"]
 test = ["/usr/local/bin/example-agent", "--version"]   # optional
 quota = "40 requests a minute"                             # optional
 note = "Prompts are recorded"                              # optional
@@ -457,13 +457,24 @@ written, and nothing reads them. Each is one line of 200 characters at most, and
 `spillway-env` that does not know these keys, or `models`, refuses a file that has them: update it first.
 
 The program is an absolute path or a name of `/usr/local/bin`, `/usr/bin` or `/bin`; there is no
-shell. A whole argument `{model}` or `{role}` is replaced. The program gets:
+shell. A whole argument `{model}`, `{role}` or `{instructions}` is replaced. The program gets:
 
+- **its instructions**: `.spillway/agent-instructions.md`, the definition of the agent
+  (`.spillway/agents/<key>.md`), then the overlay of the project. `{instructions}` becomes the path of
+  a file that holds them, for a program that takes one (its system prompt, for example). Without that
+  argument, they come before the brief on the standard input;
 - the brief on its standard input, the workspace's worktree as current folder;
 - a cleared environment with `HOME`, `PATH`, `SPILLWAY_MODEL`, `SPILLWAY_AGENT_ROLE`,
   `SPILLWAY_AGENT_ATTEMPT`, `SPILLWAY_AGENT_REPORT`, `SPILLWAY_AGENT_SESSION`,
   `SPILLWAY_WORKSPACE_SLUG` and the Git identity of the model. Provider keys are the program's
   own business: Spillway passes none.
+
+The instructions are read on the default base branch: what a branch changes in them reaches no agent before its
+merge, not even the one that reviews it. The tools a definition lists are not enforced: only the provider's
+program and the isolation can do that. `agent start` answers `not_configured` when the overlay that the
+definition of the project declares is not there or cannot be read; a project without the definition of the
+agent gets a line in the log of the session. A `spillway-env` older than this argument passes
+`{instructions}` as it is: update it first.
 
 **The session** is detached: it goes on when the caller or its connection is gone. One per
 workspace (`busy`), and `workspace down` is refused with `busy` while it lives, forced or not: the
@@ -573,7 +584,7 @@ missing, until the operator has done this:
    ```toml
    [providers.example.container]
    program = "/opt/example-agent"           # the file or the folder of the program, seen at /agent
-   command = ["/agent/bin/example", "{model}", "{role}"]
+   command = ["/agent/bin/example", "{model}", "{role}", "{instructions}"]
    key = "EXAMPLE_API_KEY"                  # optional: the variable that gets the key
    key_file = "/etc/spillway/keys/example"  # readable by the agent account
    ```
@@ -587,7 +598,8 @@ missing, until the operator has done this:
    domains = ["api.example.com", "*.docs.example.com"]
    ```
 
-**What the agent has**: the worktree at `/workspace`, its program, its brief on standard input, its key,
+**What the agent has**: the worktree at `/workspace`, its program, its instructions (a
+read-only file) and its brief on standard input, its key,
 the variables listed above, `/tmp` and its home folder in memory. **What it does not have**: the Git data
 (no `git` command works), any other folder, the engine, a route to a network. HTTPS goes through the
 gateway (`HTTPS_PROXY`), port 443 of the listed names only. Each refusal ends up in `agent logs`.

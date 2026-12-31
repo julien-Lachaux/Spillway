@@ -1597,15 +1597,84 @@ export const agentReason: Record<string, string> = {
   "no definition": "Projet sans définition : rien n'est désactivé",
 };
 
+/** By what they do, for whoever chooses them. */
+export const agentGroups = [
+  { name: "Préparer", agents: ["project-lead", "lead-architect"] },
+  { name: "Développer", agents: ["dev-back", "dev-front", "fixer"] },
+  { name: "Tester", agents: ["qa-back", "qa-front"] },
+  { name: "Relire", agents: ["review-code", "review-security", "review-accessibility", "review-pr", "review-release"] },
+];
+
+export const agentPickerText = {
+  title: (project: string) => `Agents actifs de ${project}`,
+  lead: "Décochez un agent pour le désactiver. Spillway ouvre une pull request sur GitHub : le choix s'applique quand vous la fusionnez.",
+  automatic: (why: string) => `Choix de Spillway : ${why.charAt(0).toLowerCase()}${why.slice(1)}.`,
+  own: (active: boolean) => `Choix du projet. Spillway l'aurait ${active ? "activé" : "désactivé"}.`,
+  lost: {
+    "project-lead": "Plus aucun agent ne découpera le travail ni ne rédigera les consignes : vous écrirez chaque tâche.",
+    "qa-back": "Plus aucun agent dédié n'écrira les tests hors de l'interface.",
+    "qa-front": "Plus aucun agent dédié n'écrira les tests de l'interface, bout en bout compris.",
+    "review-code": "Les tâches arriveront à la publication sans relecture de code. Le contrôle exigé sur GitHub ne change pas : il vient de la CI du projet.",
+    "review-security": "Les tâches arriveront à la publication sans relecture de sécurité. Le contrôle exigé sur GitHub ne change pas : il vient de la CI du projet.",
+  } as Record<string, string>,
+  rules: (titles: string[]) =>
+    titles.length === 1 ? `Cette règle active ne démarrera plus : ${titles[0]}.` : `Ces règles actives ne démarreront plus : ${titles.join(", ")}.`,
+  unreviewedTitle: "Aucun agent ne relira plus le travail des autres.",
+  unreviewed: "Vous serez la seule relecture avant la publication d'une tâche.",
+  off: "Désactivés :",
+  offDetail: "Une tâche déjà confiée à un agent désactivé échoue avec la raison : elle n'est jamais donnée à un autre.",
+  on: "Activés :",
+  same: "Aucun changement pour l'instant.",
+  reset: "Revenir au choix de Spillway",
+  submit: "Ouvrir la pull request",
+  done: (number: number) => `Pull request n° ${number} ouverte : fusionnez-la pour changer les agents.`,
+  unchanged: "La branche par défaut a déjà ces agents : aucune pull request n'est nécessaire.",
+};
+
+export const agentOverlayText = {
+  title: (agent: string) => `Personnaliser : ${agent}`,
+  lead: "Vos consignes s'ajoutent au texte de Spillway, qui n'est jamais modifié. Elles sont relues dans une pull request, puis données à l'agent au début de chaque nouvelle session.",
+  inactive: "Cet agent est désactivé : vos consignes ne serviront qu'une fois l'agent activé.",
+  own: "Consignes du projet",
+  placeholder: "Par exemple : cherche un composant existant avant d'en écrire un.",
+  hint: "En texte ou en Markdown, 32 Ko au plus. N'y mettez aucun secret : ce texte part dans le dépôt.",
+  tooLarge: "Ces consignes dépassent 32 Ko : raccourcissez-les.",
+  given: "Texte de Spillway (non modifiable)",
+  givenHelp: "Il change seulement quand vous mettez Spillway à jour dans le projet. Vos consignes ne peuvent pas lever ses limites.",
+  restore: "Revenir au texte d'origine",
+  removes: "Vos consignes seront supprimées : l'agent suivra seulement le texte de Spillway.",
+  same: "Aucun changement pour l'instant.",
+  adds: "L'agent suivra le texte de Spillway, puis vos consignes.",
+  submit: "Ouvrir la pull request",
+  done: (number: number) => `Pull request n° ${number} ouverte : fusionnez-la pour changer les consignes.`,
+  unchanged: "La branche par défaut a déjà ces consignes : aucune pull request n'est nécessaire.",
+  elsewhere: "Le projet range ces consignes dans un autre fichier : modifiez-le à la main.",
+  notGiven: "La branche par défaut n'a pas ce fichier : lancez spillway-project sync dans le projet.",
+};
+
 export const agentsText = {
   title: "Agents",
-  lead: "Les agents se règlent dans le dépôt : agents.<nom>.enabled dans .spillway/project.toml. Une règle dit quand un agent démarre, elle ne l'active jamais.",
+  lead: "Spillway choisit les agents d'après la définition du projet. Vous pouvez en désactiver et leur ajouter vos consignes : chaque changement passe par une pull request.",
+  choose: "Choisir les agents actifs",
+  customise: "Personnaliser",
+  customiseName: (agent: string) => `Personnaliser : ${agent}`,
+  customised: "Personnalisé",
+  noGithub: "Ce projet n'a pas de dépôt sur GitHub : changez les agents dans les fichiers, à la main.",
+  reading: "Lecture des réglages sur GitHub…",
+  unread: "Les agents ne peuvent pas être changés tant que GitHub n'est pas lu.",
+  waiting: "Un choix d'agents attend sa revue : fusionnez ou fermez sa pull request avant d'en demander un autre.",
+  pending: (number: number) => `Pull request n° ${number} en attente de revue`,
+  pendingChoice: "Choix des agents actifs.",
+  pendingText: (agent: string) => `Consignes : ${agent}.`,
+  pendingRow: (number: number) => `En attente de revue, pull request n° ${number}`,
+  againName: "Vérifier à nouveau les pull requests des agents",
   undefined: "Ce projet n'a pas de définition : aucun agent n'est désactivé.",
   caption: (project: string) => `Agents de ${project}`,
-  columns: ["Agent", "Mission", "État", "Pourquoi", "Règles"],
+  columns: ["Agent", "Mission", "État", "Pourquoi", "Règles", "Consignes"],
   active: "Actif",
   inactive: "Désactivé",
-  file: (key: string) => `.claude/agents/spillway-${key}.md`,
+  file: (key: string, former: boolean) => (former ? `.claude/agents/spillway-${key}.md` : `.spillway/agents/${key}.md`),
+  former: "Les définitions des agents de ce projet sont encore dans .claude/agents. La prochaine mise à jour de Spillway dans ce projet (spillway-project upgrade) les passe dans .spillway/agents.",
   noClone: "Agents inconnus : aucun clone joignable pour lire la définition du projet.",
   failed: "Agents inconnus : la définition du projet n'a pas pu être lue.",
 };
@@ -2681,6 +2750,11 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   no_access: () => "GitHub ne montre pas ce dépôt à votre app. Ajoutez-le à son installation.",
   project_managed: (environment) =>
     `L'orchestrateur ${environment === "local" ? "de ce poste" : `de ${environment}`} gère ce projet : retirez-le-lui d'abord.`,
+  overlay_too_large: () => "Ces consignes dépassent 32 Ko : raccourcissez-les.",
+  overlay_hidden: (line) => `${line ? `La ligne ${line}` : "Une ligne"} contient un caractère invisible, que la revue ne montrerait pas : retirez-le.`,
+  overlay_secret: (line) => `${line ? `La ligne ${line}` : "Une ligne"} ressemble à un secret : retirez-le, ce texte part dans le dépôt.`,
+  overlay_changed: () => "Ces consignes ont changé sur GitHub depuis l'ouverture de cette fenêtre. Copiez votre texte, fermez, puis rouvrez pour partir de la version actuelle.",
+  overlay_elsewhere: () => "Le projet range ces consignes dans un autre fichier : modifiez-le à la main.",
   review_job_refused: () => "Un de ces jobs ne peut plus être exigé : la CI de la branche par défaut a changé. Relisez la CI, puis choisissez à nouveau.",
   /** Several environments are separated by commas. */
   half_moved: (environments) =>

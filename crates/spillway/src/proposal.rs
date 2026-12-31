@@ -110,8 +110,12 @@ fn push(
             )
         },
     )?;
+    // A file the change deletes is committed too.
+    let before: Vec<_> = present(folder, change.paths).collect();
     edit(folder)?;
-    commit(folder, branch, change)?;
+    let mut touched = before.clone();
+    touched.extend(present(folder, change.paths).filter(|p| !before.contains(p)));
+    commit(folder, branch, change, &touched)?;
     remote_git(
         &["push", "--quiet", "origin", "HEAD"],
         Some(folder),
@@ -119,12 +123,16 @@ fn push(
     )
 }
 
+fn present<'a>(folder: &'a Path, paths: &'a [&'a str]) -> impl Iterator<Item = &'a str> {
+    paths.iter().copied().filter(|p| folder.join(p).is_file())
+}
+
 /// The files of the change, committed on `branch`. It stays on this workstation: a failure here
 /// is not one of reaching GitHub.
-fn commit(folder: &Path, branch: &str, change: &Change<'_>) -> Result<(), Failure> {
+fn commit(folder: &Path, branch: &str, change: &Change<'_>, paths: &[&str]) -> Result<(), Failure> {
     let git = |args: &[&str]| tool("git", args, Some(folder));
     let mut add = vec!["add", "--"];
-    add.extend(change.paths.iter().filter(|p| folder.join(p).is_file()));
+    add.extend(paths);
     let signed = identity::options(folder)?;
     git(&["switch", "--quiet", "--create", branch])
         .and_then(|()| git(&add))
@@ -148,8 +156,14 @@ fn place(clone: &Path, path: &str) -> Result<(PathBuf, bool), Failure> {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
         Err(e) => Err(failed(format!("cannot read {path}: {e}"))),
     };
-    let there =
-        real(file.parent().unwrap_or(clone), Metadata::is_dir)? && real(&file, Metadata::is_file)?;
+    let mut folder = clone.to_path_buf();
+    for part in Path::new(path).parent().into_iter().flatten() {
+        folder.push(part);
+        if !real(&folder, Metadata::is_dir)? {
+            return Ok((file, false));
+        }
+    }
+    let there = real(&file, Metadata::is_file)?;
     Ok((file, there))
 }
 
@@ -169,6 +183,14 @@ pub fn write_file(clone: &Path, path: &str, text: &str) -> Result<(), Failure> {
     std::fs::create_dir_all(file.parent().unwrap_or(clone))
         .and_then(|()| std::fs::write(&file, text))
         .map_err(|e| failed(format!("cannot change {path}: {e}")))
+}
+
+pub fn delete_file(clone: &Path, path: &str) -> Result<(), Failure> {
+    let (file, there) = place(clone, path)?;
+    if !there {
+        return Ok(());
+    }
+    std::fs::remove_file(file).map_err(|e| failed(format!("cannot delete {path}: {e}")))
 }
 
 /// Change the definition of a clone, which may be newer than what was read before.
@@ -227,7 +249,27 @@ pub fn proposed(token: &Token, full: &str, number: u64) -> Result<Option<String>
 }
 
 fn found_at(token: &Token, full: &str, query: &str) -> Result<Option<String>, Failure> {
-    let path = format!("/repos/{full}/contents/{DEFINITION_PATH}{query}");
+    text_at(token, full, DEFINITION_PATH, query, MAX_BYTES)
+}
+
+/// A text file of the default branch, if it is there. `file` goes in an address as it is.
+pub fn text_of(
+    token: &Token,
+    full: &str,
+    file: &str,
+    max: usize,
+) -> Result<Option<String>, Failure> {
+    text_at(token, full, file, "", max)
+}
+
+fn text_at(
+    token: &Token,
+    full: &str,
+    file: &str,
+    query: &str,
+    max: usize,
+) -> Result<Option<String>, Failure> {
+    let path = format!("/repos/{full}/contents/{file}{query}");
     let answer = github::get(token, &path).map_err(failed)?;
     if answer.status == 404 {
         return Ok(None);
@@ -239,10 +281,10 @@ fn found_at(token: &Token, full: &str, query: &str) -> Result<Option<String>, Fa
     Some(&answer.body)
         .filter(|body| body["type"] == "file" && body["encoding"] == "base64")
         .and_then(|body| decode(body["content"].as_str()?))
-        .filter(|bytes| bytes.len() <= MAX_BYTES)
+        .filter(|bytes| bytes.len() <= max)
         .and_then(|bytes| String::from_utf8(bytes).ok())
         .map(Some)
-        .ok_or_else(|| failed(format!("{DEFINITION_PATH} is not a readable text file")))
+        .ok_or_else(|| failed(format!("{file} is not a readable text file")))
 }
 
 /// Base64 as GitHub writes it, on several lines.
@@ -280,14 +322,24 @@ fn request(full: &str, number: u64, title: String) -> Pending {
 
 /// The open pull request whose branch starts with `branch`. One from a fork is somebody else's.
 pub fn pending(token: &Token, full: &str, branch: &str) -> Result<Option<Pending>, Failure> {
+    let list = open_pulls(token, full)?;
+    Ok(first(full, &list, branch))
+}
+
+/// Among those of [`open_pulls`], the one whose branch starts with `branch`.
+pub fn first(full: &str, list: &[Value], branch: &str) -> Option<Pending> {
+    list.iter().find_map(|pull| waiting(full, pull, branch))
+}
+
+pub fn open_pulls(token: &Token, full: &str) -> Result<Vec<Value>, Failure> {
     let path = format!("/repos/{full}/pulls?state=open&per_page=100");
     let answer = github::get(token, &path).map_err(failed)?;
-    let list = answer
+    answer
         .body
         .as_array()
         .filter(|_| answer.status == 200)
-        .ok_or_else(|| failed(answer.why()))?;
-    Ok(list.iter().find_map(|pull| waiting(full, pull, branch)))
+        .cloned()
+        .ok_or_else(|| failed(answer.why()))
 }
 
 /// Refuse to go on while a change of this kind waits for its review.
@@ -346,7 +398,8 @@ mod tests {
             paths: &[DEFINITION_PATH],
         };
         // Nothing to commit.
-        let refused = commit(clone.path(), "spillway/agents-test", &change).unwrap_err();
+        let refused =
+            commit(clone.path(), "spillway/agents-test", &change, change.paths).unwrap_err();
         assert_eq!(refused.code, "git_commit_failed");
     }
 

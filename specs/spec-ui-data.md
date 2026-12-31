@@ -420,7 +420,17 @@ itself is used.
 | `github_repository_open` | `repository`, `page`: `settings`, `rules`, `access`, `rule` with its number in `rule`, or `pull` with the number of a pull request in `pull` | nothing; opens that page of GitHub in the browser |
 | `agent_mode` | `repository` | `{repository, isolation, image, needs_image, has_up_command, pending, modes}`: the mode on the default branch, the pull request that changes it and is still open (`{number, title, url}` or `null`), and the modes this version provides |
 | `agent_mode_change` | `repository`, `isolation`, `image` (optional, pinned by digest) | `{pull_request}`, `null` when the default branch already says so. Never writes the default branch |
+| `agent_choices` | `repository` | `{agents: [{key, active, automatic, why, customised}], former, pending, pending_texts}`: the agents on the default branch, whether their definitions are still in `.claude/agents/`, what Spillway would choose (`automatic`), and the open pull requests, of the choice (`{number, title, url}` or `null`) and of the instructions (by agent) |
+| `agent_choices_change` | `repository`, `active` (`{key: bool}`) | `{pull_request}`, `null` when nothing changes. An agent left out is not changed |
+| `agent_text` | `repository`, `agent` | `{provided, provided_path, project, project_path, elsewhere}`: the text of Spillway (`null` when it is not installed) and the one of the project; `elsewhere` when the definition keeps it outside `.spillway/overlays/` |
+| `agent_text_change` | `repository`, `agent`, `read` (what it was written from, optional), `content` (optional) | `{pull_request}`, `null` when nothing changes. Without `content`, the file of the project is deleted |
 
+- `agent_choices_change` and `agent_text_change` open a pull request the way `agent_mode_change` does, with
+  the same refusals and one waiting at a time (`change_pending`), for the choice and for each agent. The text
+  of Spillway is never written. Instructions are untrusted: refused above 32 KiB (`overlay_too_large`), with
+  characters that are not seen (`overlay_hidden`) or a secret (`overlay_secret`, whose subject is the line),
+  when they are no longer what was `read` (`overlay_changed`) or when they are kept elsewhere
+  (`overlay_elsewhere`). No link is followed, for a file or a parent folder.
 - `agent_mode` and `agent_mode_change` are [`spillway project mode`](../docs/en/projects.md#agent-mode):
   `github_not_linked`, `definition_missing`, `definition_refused`, `change_pending` (one at a time),
   `git_failed` (clone or push with the operator's Git access), `git_identity_missing` (neither Git
@@ -643,8 +653,8 @@ allows. With one, it is asked once each time the application is opened.
   key, until the process ends. For `git`, which starts `ssh`, the question is answered if it comes
   from a process below the `git` that was started.
 - Any step of a deployment may answer `git_key_locked`, for one resumed after a restart, and so do
-  the commands that push a change of the definition: `github_reviews_change`, the mode of the agents
-  and the brief of an existing project. The view asks for the passphrase there, then tries again.
+  the commands that push a change of the definition: `github_reviews_change`, the mode of the agents,
+  their choice, their instructions and the brief of an existing project. The view asks for the passphrase there, then tries again.
 - No private key reaches the view, nor is it read by the core.
 
 ### Address of a new environment

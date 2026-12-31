@@ -163,7 +163,8 @@ describe("the mode of the agents on the page of a project", () => {
     const button = await change();
     await waitFor(() => expect(described(button)).toBe("Le mode ne peut pas être changé tant que GitHub n'est pas lu."));
     expect(button.getAttribute("aria-disabled")).toBe("true");
-    expect(page.getByRole("link", { name: "Lier un compte GitHub" })).toBeTruthy();
+    const mode = within(document.querySelector<HTMLElement>(".summary")!);
+    expect(mode.getByRole("link", { name: "Lier un compte GitHub" })).toBeTruthy();
     expect(page.getByRole("button", { name: "Vérifier à nouveau le mode des agents" })).toBeTruthy();
     expect(await axeViolations()).toEqual([]);
   });

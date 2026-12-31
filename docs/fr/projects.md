@@ -145,6 +145,26 @@ commande demande une version de `spillway-env` qui fournit ce mode sur chaque en
 L'application de bureau fait de même depuis la page d'un projet (**Mode des agents**, **Changer**), avec le
 compte GitHub lié et votre propre accès Git.
 
+## Agents d'un projet
+
+Depuis la page d'un projet, l'application de bureau change aussi ses agents, par une seule pull request à la
+fois pour chacun de ces gestes :
+
+- **Choisir les agents actifs** active et désactive des agents. Le choix est `agents.<key>.enabled` dans
+  `.spillway/project.toml`, écrit seulement là où il diffère de
+  [ce que Spillway déduit](spillway-project.md). L'application dit d'abord ce qui est perdu : un relecteur
+  désactivé ne lit plus les pull requests, une règle qui vise l'agent ne démarre plus, et une tâche qui lui
+  est confiée échoue. Les vérifications exigées sur GitHub ne changent pas.
+- **Personnaliser** écrit les consignes du projet pour un agent, dans `.spillway/overlays/<key>.md`, à côté
+  du texte de Spillway, qui est montré et jamais modifié. **Revenir au texte d'origine** supprime ce fichier.
+
+Rien ne change avant la fusion, et Spillway ne fusionne jamais. Les consignes font au plus 32 Kio ; un texte
+qui semble contenir un secret, ou qui contient des caractères invisibles, est refusé. Quiconque lit le dépôt
+peut les lire. Une surcouche gardée à un autre chemin est montrée, et se change à la main.
+
+Une fois fusionnées, chaque nouvelle session de l'agent les reçoit après le texte de Spillway
+([comment](spillway-env.md#agents)).
+
 ## Clés de déploiement
 
 ```bash
@@ -153,4 +173,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: 8ad9397bff55b1a22a4869290baf387f6143d353 -->
+<!-- translates: 0e3d33d815a48e25efd04b52cc3b15d4db308f8f -->
