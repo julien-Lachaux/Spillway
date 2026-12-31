@@ -1104,6 +1104,7 @@ export const addressText = {
 
 export const workspaceText = {
   openUrl: "Ouvrir l'atelier",
+  removeDone: "Supprimer l'atelier",
   openUrlName: (slug: string) => `Ouvrir l'atelier ${slug} dans le navigateur`,
   remove: "Supprimer",
   createdBy: (when: string, by: string) => `${when} par ${by}`,
@@ -2904,10 +2905,63 @@ export const pullRequestState: Record<string, string> = {
   closed: "Fermée sans fusion",
 };
 
-/** The page of a branch on GitHub. */
+/** The branch of a workspace, its page on GitHub and its pull request. */
 export const branchText = {
+  title: "Pull request",
+  loading: "Lecture de la branche et de GitHub…",
+  unknown: "L'état de la branche n'a pas pu être lu.",
+  none: "Aucune pull request pour cette branche.",
+  ahead: (commits: number, base: string) => `${plural(commits, "commit", "commits")} de plus que ${base}.`,
+  pushed: "La branche est déjà sur GitHub.",
+  behind: "La branche n'est pas à jour sur GitHub : Spillway l'enverra.",
+  notPushed: "La branche n'est pas encore sur GitHub : Spillway l'enverra.",
+  notRead: "GitHub n'a pas dit si cette branche a déjà une pull request : si elle existe, Spillway la retrouvera.",
+  onBase: (base: string) => `Cet atelier travaille sur ${base} : une pull request part d'une autre branche.`,
+  wentOn: "Ce travail est dans la branche principale, mais la branche a changé depuis.",
+  moved: "La branche a changé depuis l'ouverture du récapitulatif. Rien n'a été envoyé.",
+  checkFailed:
+    "Le contrôle avant envoi du dépôt a échoué. Rien n'a été envoyé. Corrigez ce point dans l'atelier et commitez-le, puis relisez le récapitulatif.",
+  uncommitted: (files: number | null) =>
+    files === null
+      ? "Git n'a pas pu dire si tout est commité : ce qui ne l'est pas ne partira pas."
+      : files === 1
+        ? "1 fichier non commité ne partira pas."
+        : `${files} fichiers non commités ne partiront pas.`,
+  workflows: (changed: boolean | null) =>
+    changed
+      ? "Cette branche modifie les workflows GitHub (.github/workflows). Ils peuvent se lancer dès l'envoi, avec les secrets du dépôt : relisez-les avant."
+      : "Spillway n'a pas pu vérifier si cette branche modifie les workflows GitHub (.github/workflows). Ils peuvent se lancer dès l'envoi, avec les secrets du dépôt.",
+  create: "Créer une pull request…",
+  nothing: (base: string) => `Rien à proposer : aucun commit de plus que ${base}.`,
+  commitFirst: "Commitez d'abord votre travail dans l'atelier.",
+  byTask: "Une tâche travaille dans cet atelier : c'est elle qui publiera ce travail, une fois relu.",
+  unread: (names: string) =>
+    `Les tâches de ${names} n'ont pas pu être toutes lues : l'une d'elles travaille peut-être dans cet atelier.`,
+  seeTask: "Voir la tâche",
+  dialogTitle: "Créer la pull request ?",
+  leadPushed: "La branche est déjà sur GitHub. Spillway ouvre sa pull request.",
+  submit: "Créer la pull request",
+  commit: "Dernier commit",
+  unreviewed: "Aucune : aucune tâche n'a fait relire ce commit",
+  running: "Création de la pull request",
+  stopped: "La pull request n'est pas créée",
+  verify: "Contrôler les fichiers gérés par Spillway",
+  permission: "Donnez-lui la permission sur GitHub, ou créez la pull request vous-même : la branche y est déjà.",
+  permissions: "Régler les permissions",
+  compare: "Créer sur GitHub",
+  state: { draft: "Brouillon", open: "Ouverte", merged: "Fusionnée", closed: "Fermée" },
+  detail: {
+    draft: "Elle n'est pas encore prête à être relue. Sortez-la du brouillon sur GitHub.",
+    open: "Relisez-la et fusionnez-la sur GitHub : Spillway ne fusionne jamais.",
+    merged: "Ce travail est dans la branche principale : l'atelier ne sert plus. La branche reste.",
+    closed: "Elle a été fermée sans être fusionnée. Vous pouvez la rouvrir sur GitHub, ou en créer une autre.",
+  },
+  keeps: (files: number) =>
+    `${files === 1 ? "1 fichier non commité" : `${files} fichiers non commités`} dans l'atelier : commitez avant de le supprimer.`,
+  column: "Pull request",
   notThere: "(pas encore sur GitHub)",
   gone: "(supprimée de GitHub)",
+  noRequest: "Aucune",
 };
 
 /** Publishing the reviewed work of a task. */

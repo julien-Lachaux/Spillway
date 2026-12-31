@@ -10,6 +10,7 @@ import type {
   Activity,
   AgentMode,
   Assigned,
+  BranchPullRequest,
   Isolation,
   ModeChange,
   ApprovalResult,
@@ -77,6 +78,7 @@ import type {
   Trust,
   Wanted,
   Workspace,
+  WorkspaceBranch,
   Worktree,
 } from "./types";
 
@@ -199,6 +201,12 @@ export interface DataClient {
    * not linked or does not answer.
    */
   workspacesOnGithub(fresh: boolean): Promise<Record<string, OnGithub> | null>;
+  /** What a pull request of the branch of a workspace would hold. */
+  workspaceBranch(environment: string, slug: string): Promise<WorkspaceBranch>;
+  /** Sends `commit` and opens its pull request, or finds the one that is open. Its number. */
+  publishWorkspace(environment: string, slug: string, title: string, commit: string): Promise<number>;
+  /** As `publication`, for a workspace. */
+  workspacePublication(environment: string, slug: string): Promise<Publication | null>;
   /** What publishing a reviewed task would send. */
   publicationRecap(orchestrator: string, task: string): Promise<PublicationRecap>;
   /** From this workstation to GitHub. Answers at the end, with the number of the pull request. */
@@ -361,6 +369,8 @@ export interface FakeData {
   trust: Record<string, string[]>;
   /** By project. */
   agents: Record<string, ProjectAgents>;
+  /** By `<environment>/<slug>`: what differs from the made-up branch. */
+  branches: Record<string, Partial<WorkspaceBranch>>;
   /** By `<environment>/<slug>`. */
   on_github: Record<string, OnGithub> | null;
   runs: Record<string, Run[]>;
@@ -806,6 +816,44 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     });
   }
 
+  /** The pull requests opened from a workspace. */
+  const opened = new Map<string, BranchPullRequest>();
+  async function publishing(key: string, title: string): Promise<void> {
+    const stop = publicationStops[title];
+    for (const step of ["fetch", "verify", "push", "pull_request"] as const) {
+      publications.set(key, { step, failure: null });
+      await new Promise((next) => setTimeout(next, FAKE_STEP_MS));
+      if (stop?.step === step) {
+        publications.set(key, stop);
+        throw new CommandFailure(stop.failure!.code, stop.failure!.output.join(" "));
+      }
+    }
+    publications.delete(key);
+  }
+
+  function branchOf(environment: string, slug: string): WorkspaceBranch {
+    const workspace = reachable(environment).workspaces?.find((w) => w.slug === slug);
+    if (!workspace) throw new CommandFailure("unknown_workspace");
+    const tree = worktrees[environment]?.find((t) => t.workspace === slug);
+    return {
+      repository: `acme/${workspace.project.split("/").pop()}`,
+      base: "main",
+      branch: workspace.branch,
+      commit: "8d31e7c2".repeat(5),
+      subject: "Refuse an expired session at sign-in",
+      commits: 3,
+      files: 4,
+      added: 58,
+      removed: 9,
+      public: false,
+      release_key: true,
+      uncommitted: tree?.dirty_files ?? 0,
+      workflows: false,
+      pushed: tree?.ahead === 0,
+      ...all.branches?.[`${environment}/${slug}`],
+    };
+  }
+
   /** Whether each environment has its Git identity; the addresses are not kept. */
   const identities = new Map<string, IdentityStatus>();
   function identity(name: string): IdentityStatus {
@@ -1088,16 +1136,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     publishTask: async (orchestrator, id, title) => {
       const task = taskOf(orchestrator, id);
       const key = `${orchestrator}/${id}`;
-      const stop = publicationStops[title];
-      for (const step of ["fetch", "verify", "push", "pull_request"] as const) {
-        publications.set(key, { step, failure: null });
-        await new Promise((next) => setTimeout(next, FAKE_STEP_MS));
-        if (stop?.step === step) {
-          publications.set(key, stop);
-          throw new CommandFailure(stop.failure!.code, stop.failure!.output.join(" "));
-        }
-      }
-      publications.delete(key);
+      await publishing(key, title);
       task.pull_request = { number: 42, title, state: "open" };
       return 42;
     },
@@ -1108,10 +1147,23 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         return Object.fromEntries(
           listed.map(({ name, slug }) => {
             const ahead = worktrees[name]?.find((t) => t.workspace === slug)?.ahead ?? null;
-            return [`${name}/${slug}`, { branch: ahead !== null, pull_request: null }];
+            const pull_request = opened.get(`${name}/${slug}`) ?? null;
+            return [`${name}/${slug}`, { branch: pull_request !== null || ahead !== null, pull_request }];
           }),
         );
       }),
+    workspaceBranch: (environment, slug) => answer(() => branchOf(environment, slug)),
+    publishWorkspace: async (environment, slug, title) => {
+      const key = `${environment}/${slug}`;
+      const { commit } = branchOf(environment, slug);
+      await publishing(`workspace ${key}`, title);
+      opened.set(key, { number: 43, title, state: "open", commit });
+      for (const tree of worktrees[environment] ?? []) if (tree.workspace === slug) tree.ahead = 0;
+      if (all.on_github) all.on_github = { ...all.on_github, [key]: { branch: true, pull_request: opened.get(key)! } };
+      return 43;
+    },
+    workspacePublication: (environment, slug) =>
+      answer(() => publications.get(`workspace ${environment}/${slug}`) ?? null),
     publication: (orchestrator, task) => answer(() => publications.get(`${orchestrator}/${task}`) ?? null),
     syncTask: (orchestrator, id) =>
       answer(() => {

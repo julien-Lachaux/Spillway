@@ -86,6 +86,14 @@ checks its list of commands, its permissions, its content security policy and it
 - The name of a branch opens its page on GitHub, on the page of a workspace, on that of a task and in
   "Restes sans application". Where the name opens the workspace, "GitHub" is beside it. A branch that
   GitHub does not have says so, and one of another forge stays a text.
+- The page of a workspace says what became of the pull request of its branch (draft, open, merged or closed)
+  with a link to it, and so does the table of the workspaces of a project. For work done by hand, "Créer une
+  pull request…" opens one after a summary: the commits, the files that will not leave because no commit
+  has them, and a warning when the repository is public or the branch changes its GitHub workflows, which
+  may run with its secrets as soon as it is sent. Only the commit of the summary is sent, from this
+  workstation and with your access to GitHub; nothing had it reviewed, and Spillway never merges. When your
+  app may not open pull requests, "Créer sur GitHub" opens GitHub's own page. A task publishes its own work:
+  nothing is offered here until it is done or has failed.
 - A workspace has the tabs "Informations" and "Journaux". The page of an environment or a project
   checks a deploy key on request; the rotation command is shown, not run.
 - "Documentation" holds the guide and the glossary, in English and French: they are part of the

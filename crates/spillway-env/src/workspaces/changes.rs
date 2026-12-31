@@ -11,8 +11,12 @@ pub struct Changes {
     pub slug: String,
     /// The head of the worktree.
     pub commit: String,
+    /// The first line of its message: text of whoever wrote it.
+    pub subject: String,
     /// No uncommitted or untracked change.
     pub clean: bool,
+    /// The files with such a change, which no commit holds.
+    pub dirty_files: u32,
     /// How many commits the base does not have.
     pub commits: u64,
     /// Committed since the branch left its base.
@@ -39,13 +43,16 @@ pub async fn run(context: &Context<'_>, slug: &str, base: &str) -> Result<Output
         git.commit_of(&project.repo, base).await?
     };
     let commit = git.commit_of(&record.worktree, "HEAD").await?;
-    let clean = git.dirty_files(&record.worktree).await? == 0;
+    let subject = git.subject(&record.worktree, &commit).await?;
+    let dirty_files = git.dirty_files(&record.worktree).await?;
     let commits = git.count(&record.worktree, &base, &commit).await?;
     let files = git.numstat(&record.worktree, &base, &commit).await?;
     Ok(Output::Changes(Changes {
         slug: record.slug,
         commit,
-        clean,
+        subject,
+        clean: dirty_files == 0,
+        dirty_files,
         commits,
         files,
     }))

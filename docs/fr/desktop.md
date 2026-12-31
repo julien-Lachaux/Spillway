@@ -89,6 +89,15 @@ sa version.
 - Le nom d'une branche ouvre sa page sur GitHub, sur la page d'un atelier, sur celle d'une tâche et dans
   « Restes sans application ». Là où le nom ouvre l'atelier, « GitHub » est à côté. Une branche que GitHub
   n'a pas le dit, et celle d'une autre forge reste un texte.
+- La page d'un atelier dit ce qu'est devenue la pull request de sa branche (brouillon, ouverte, fusionnée ou
+  fermée), avec un lien vers elle, et la table des ateliers d'un projet aussi. Pour un travail fait à la main,
+  « Créer une pull request… » en ouvre une après un récapitulatif : les commits, les fichiers qui ne partiront
+  pas parce qu'aucun commit ne les contient, et un avertissement quand le dépôt est public ou que la
+  branche modifie ses workflows GitHub, qui peuvent se lancer avec ses secrets dès l'envoi. Seul le commit du
+  récapitulatif est envoyé, depuis ce poste et avec votre accès à GitHub ; personne ne l'a relu, et Spillway ne
+  fusionne jamais. Quand votre app n'a pas le droit d'ouvrir des pull requests, « Créer sur GitHub » ouvre la
+  page de GitHub. Une tâche publie elle-même son travail : rien n'est proposé ici avant qu'elle soit
+  terminée ou en échec.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
   une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
 - « Documentation » contient le guide et le glossaire, en anglais et en français : ils font partie de
@@ -128,8 +137,9 @@ l'essayer. L'application lit pour cela les environnements toutes les 2 minutes, 
 - Fermer la fenêtre laisse l'application en arrière-plan tant que l'icône est affichée. Sans l'icône, fermer
   quitte. **GNOME n'affiche pas d'icône sans une extension** (comme AppIndicator) ; sous Linux, l'icône demande
   aussi `libayatana-appindicator3`.
-- Quitter pendant qu'un agent travaille sur ce poste pose d'abord la question : le laisser finir (l'application
-  reste ouverte), ou l'arrêter et quitter. De même depuis le menu de l'icône. S'il ne peut pas être arrêté, la
+- Quitter pendant qu'une tâche est en cours pose d'abord la question, même si son agent n'a pas encore démarré :
+  la laisser finir (l'application reste ouverte), ou l'arrêter et quitter. De même depuis le menu de l'icône. Une
+  tâche qui vous attend (accord, décision, publication) ne demande rien. Si un agent ne peut pas être arrêté, la
   fenêtre dit pourquoi et vous laisse quand même quitter. Rien n'est demandé quand la session de l'ordinateur se ferme.
 - Relancer l'application ramène la fenêtre de celle qui tourne.
 - Sous Windows, l'application écrit son nom d'affichage dans le registre du compte courant, sans quoi le
@@ -368,4 +378,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 364830dc8bb114e1c66ac8558a3f404b8c8f4410 -->
+<!-- translates: e46064275f341da324788e5a5ae8c29b0d7ebf65 -->
