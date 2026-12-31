@@ -2581,6 +2581,26 @@ fn test_runs_take_turns_and_leave_with_their_workspace() {
     assert!(!m.path(HERE).exists());
 }
 
+/// Its supervisor has nothing at work that could be ended in its place.
+#[test]
+fn a_test_run_that_waits_for_its_turn_ends_with_its_workspace() {
+    let m = Machine::workstation(&format!("[runs]\nimage = \"{NODE}\"\n"), "sleep 30");
+    let folder = m.path("home/.local/state/spillway/tests");
+    fs::create_dir_all(&folder).unwrap();
+    let turn = fs::File::create(folder.join("turn.lock")).unwrap();
+    turn.lock().unwrap();
+    let args = json!({"slug": "demo-feat", "base": "main"});
+    data(&m.rpc("workspace.tests-start", args));
+    let down = json!({"slug": "demo-feat", "force": true});
+    data(&m.rpc("workspace.down", down));
+    turn.unlock().unwrap();
+    // More than the time between two looks at the turn.
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    assert!(!folder.join("demo-feat").exists());
+    assert!(!m.path("engine/created-a").exists());
+    turn.try_lock().unwrap();
+}
+
 #[test]
 fn a_project_with_e2e_tests_passes_only_when_they_passed_too() {
     let m = Machine::new();

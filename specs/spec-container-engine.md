@@ -389,7 +389,8 @@ runner and has no `runq-remote`. A runner always comes first. The runs of the ru
 - **Same plan as an agent** (section 7.2: gateway, no route, read-only root, no capability, limits, pinned
   image never pulled), with `Purpose::Tests`. Objects `tests-<slug>` and `tests-<slug>_gateway`, labelled
   `io.spillway.kind=run` and `io.spillway.run=<slug>`, not for the workspace: the audit of its application would
-  refuse a checkout that is not its worktree. `workspace.down` removes them by itself.
+  refuse a checkout that is not its worktree. `workspace.down` removes them by itself, after
+  it ended the run and its supervisor, one that waits for its turn included.
 - **A checkout of the tested commit**, detached, in the folder of the run and removed with it: what an agent
   left uncommitted, a `.env` or a key is not in it. `HOME` is a folder of the run, not memory: the cache of a
   package manager does not fit there.
