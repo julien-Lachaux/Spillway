@@ -63,6 +63,8 @@ A reinstalled machine has a new host key: remove the environment, then add it ag
 | `workspace_not_ready` | The app did not answer in time: read **Journaux**. |
 | `posture_violation` | A container takes more than it may. The message names it: see [what is refused](../spillway-env.md#what-a-workspaces-containers-may-not-take). |
 | `worktree_dirty` | There is uncommitted work: commit it in the workspace, then delete again. |
+| `not_all_merged` | The workspace has a commit that the merged pull request does not have: send it, or delete the workspace alone if you do not need it. |
+| `not_merged` | The last pull request of the branch is not merged: merge it, or delete the workspace alone. |
 | `worktree_in_use` | The branch is already checked out elsewhere: use that workspace, or another branch. |
 | `busy` | An agent or another command is at work there: wait, or stop the agent. |
 | `project_requires_newer` | The project pins a newer Spillway: [update `spillway-env`](../install.md#update) there. |

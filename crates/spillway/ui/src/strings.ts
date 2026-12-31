@@ -196,6 +196,7 @@ export const text = {
   noGroup: "Aucun",
   noPin: "Non définie",
   noUpCommand: "Sans commande de démarrage",
+  workspacesNotRead: (names: string) => `Ateliers inconnus, aucune donnée reçue : ${names}.`,
   repositoriesNotRead: (names: string) => `Répertoires inconnus, aucune donnée reçue : ${names}.`,
   unknownProject: "Ce projet n'est pas connu.",
   allProjectsBack: "Tous les projets",
@@ -233,17 +234,14 @@ export const text = {
   filterProject: "Projet",
   allEnvironments: "Tous les environnements",
   allProjects: "Tous les projets",
-  workspaceCount: (count: number) => `${count} atelier${count > 1 ? "s" : ""}`,
-  noMatch: "Aucun atelier ne correspond à ces filtres.",
-  notRead: (names: string) => `Ateliers inconnus, aucune donnée reçue : ${names}.`,
   leftovers: "Restes sans application",
-  leftoverColumns: ["Quoi", "Environnement", "Projet · branche ou adresse", "État"],
+  leftoverColumns: ["Quoi", "Projet · branche ou adresse", "État"],
   leftoverWorktree: "Worktree",
   leftoverRoute: "URL",
   leftoverOrphan: "Sans atelier",
-  noLeftover: "Aucun reste.",
   leftoversTable: "Tableau des restes",
   leftoversUnchecked: (names: string) => `Non vérifiés, ils ne répondent pas : ${names}.`,
+  leftoversNotRead: "Restes sans application non vérifiés : l'environnement ne répond pas.",
   noUrl: "Pas d'URL",
   containers: (running: number, total: number) => `${running}/${total} conteneurs`,
   indicators: "Indicateurs",
@@ -344,17 +342,6 @@ export const text = {
   relaunchName: (slug: string) => `Relancer le démarrage de ${slug}`,
   restarted: (slug: string) => `Atelier ${slug} démarré.`,
   deleteName: (slug: string) => `Supprimer ${slug}`,
-  newWorkspace: "Nouvel atelier",
-  create: "Créer l'atelier",
-  creating: "Création en cours, cela peut prendre plusieurs minutes…",
-  workspaceCreated: "Atelier créé.",
-  branchName: "Branche",
-  baseBranch: "Branche de départ (facultatif)",
-  baseHint: "La branche par défaut du dépôt si rien n'est saisi.",
-  noWorkspaceTarget: "Aucun environnement joignable n'a de dépôt cloné : un atelier part d'un dépôt.",
-  workspaceProjectGone: "Aucun environnement joignable n'a plus le projet choisi. Choisissez-en un autre, ou attendez.",
-  workspaceEnvironmentGone: "L'environnement choisi ne répond plus, ou n'a plus ce projet. Choisissez-en un autre, ou attendez.",
-  full: (used: number, limit: number) => `Limite atteinte sur cet environnement : ${used}/${limit} ateliers.`,
   probe: "Tester",
   probeName: (address: string) => `Tester ${address}`,
   probing: "Test en cours…",
@@ -487,7 +474,6 @@ export const text = {
   goTo: (section: string) => `Aller à ${section}`,
   actionName: {
     palette: "Ouvrir la palette de commandes",
-    "workspace-new": "Nouvel atelier",
     "task-new": "Nouvelle tâche",
     help: "Aide sur les raccourcis",
     "context-help": "Ouvrir ou fermer l'aide de cet écran",
@@ -741,7 +727,6 @@ export const overviewText = {
   see: {
     environment: "Voir l'environnement",
     versions: "Voir les versions",
-    workspaces: "Voir les ateliers",
     workspace: "Voir l'atelier",
     task: "Voir la tâche",
     project: "Voir le projet",
@@ -1206,7 +1191,7 @@ export const emptyText = {
   runners: { title: "Aucun runner", why: "Ajoutez un environnement avec le rôle Runner pour déporter les runs des environnements dev." },
   repositories: { title: "Aucun répertoire sur cet environnement", why: "Déployez un projet depuis l'écran Projets pour le cloner ici." },
   runs: { title: "Aucun run", why: "Les runs que les ateliers confient à ce runner apparaîtront ici." },
-  workspaces: { title: "Aucun atelier", why: "Un atelier regroupe le worktree d'une branche, son application lancée et son URL." },
+  workspaces: { title: "Aucun atelier", why: "Un atelier regroupe le worktree d'une branche, son application lancée et son URL. Une tâche crée le sien." },
   groups: { title: "Aucun groupe", why: "Un groupe réunit plusieurs dépôts d'un même produit, par exemple un front, un back et une bibliothèque, avec un contexte commun." },
   members: { title: "Aucun projet", why: "Ce groupe ne contient encore aucun projet." },
   projects: { title: "Aucun projet", why: "Créez un dépôt depuis zéro, ou liez un dépôt GitHub existant. Spillway ajoute le dossier .spillway/ de départ puis le clone sur l'environnement choisi." },
@@ -1224,8 +1209,6 @@ export const listText = {
   revokedOn: (environments: string) => `Clé révoquée sur ${environments}`,
   createProject: "Créer un projet",
   linkRepository: "Lier un dépôt existant",
-  slotFootnote: (full: string) =>
-    `Un atelier arrêté ou en échec occupe un emplacement tant qu'il n'est pas supprimé. ${full} : limite atteinte.`,
 };
 
 export const runnerText = {
@@ -1305,7 +1288,7 @@ export const deployText = {
     `${repository} est cloné sur ${environment}${started ? " et son premier atelier tourne" : ""}.`,
   noWorkspace: "Aucun atelier n'est démarré.",
   undecided: (fields: string[]) =>
-    `Il reste à décider dans la définition du projet : ${fields.join(", ")}. Une fois la définition complétée et fusionnée, créez le premier atelier.`,
+    `Il reste à décider dans la définition du projet : ${fields.join(", ")}. Une fois la définition complétée et fusionnée, choisissez « Déployer sur un environnement » sur la page du projet : le premier atelier démarre.`,
   assigned: ({ orchestrator, already }: Assigned) => {
     if (orchestrator === null) return "Ce poste n'a pas d'orchestrateur : aucun ne gère encore ce projet.";
     const where = orchestrator === "local" ? "de ce poste" : `de ${orchestrator}`;
@@ -1336,13 +1319,8 @@ export const deployText = {
 };
 
 export const formText = {
-  workspaceLead: "Un atelier = un worktree, l'application en conteneurs et une route, pour une branche.",
   taskLead: "Une tâche confie un travail à un agent, sur une branche et un atelier dédiés.",
   environmentLead: "Un environnement porte des ateliers : ce poste, ou un serveur distant joint en SSH.",
-  slots: (environment: string, used: number | null, limit: number | null) =>
-    used === null || limit === null ? environment : `${environment} · ${used}/${limit} ateliers`,
-  branchHint: "Le worktree et la route portent le nom de la branche.",
-  branchPlaceholder: "feat/ma-fonctionnalite",
   titlePlaceholder: "Ex. : Validation du formulaire d'inscription",
   instructionsPlaceholder: "Décrivez le résultat attendu, les contraintes, les tests à écrire.",
   environmentHint: "Indépendant de l'endroit où tourne l'orchestrateur.",
@@ -2338,6 +2316,19 @@ export const agentModeText = {
   againName: "Vérifier à nouveau le mode des agents",
 };
 
+export const mergedText = {
+  remove: "Supprimer les ateliers fusionnés",
+  title: (count: number) => (count > 1 ? `Supprimer ${count} ateliers fusionnés ?` : "Supprimer l'atelier fusionné ?"),
+  detail:
+    "L'application, ses volumes et le worktree de chacun sont supprimés. Les branches sont conservées. Un atelier qui a du travail non commité ou non fusionné est gardé.",
+  heading: "Leur pull request est fusionnée :",
+  confirm: (count: number) => (count > 1 ? `Supprimer ${count} ateliers` : "Supprimer 1 atelier"),
+  item: (branch: string, environment: string, number: number) => `${branch} sur ${environment}, pull request n° ${number}`,
+  removed: (count: number) => (count > 1 ? `${count} ateliers supprimés.` : "1 atelier supprimé."),
+  kept: (count: number) => (count > 1 ? `${count} ateliers gardés` : "1 atelier gardé"),
+  why: (branch: string, environment: string, reason: string) => `${branch} sur ${environment} : ${reason}`,
+};
+
 /** By code of the core. A code that is not here is shown as it is. */
 export const failureText: Record<string, (subject: string | null) => string> = {
   invalid_request: () => "La demande est mal formée : vérifiez ce qui est saisi.",
@@ -2367,6 +2358,9 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   workspace_not_ready: () => "L'atelier n'est pas devenu prêt à temps. Ses journaux disent où il en est.",
   interrupted: () => "L'opération a été interrompue avant la fin.",
   worktree_dirty: () => "Le worktree contient des changements non enregistrés : validez-les ou écartez-les d'abord.",
+  not_merged: () => "Sa dernière pull request n'est pas fusionnée.",
+  not_all_merged: () => "Son dernier commit n'est pas celui qui a été fusionné.",
+  not_on_github: () => "Son dépôt n'est pas sur GitHub.",
   worktree_in_use: () => "Ce worktree sert encore à un atelier.",
   repo_in_use: () => "Ce projet sert encore à un atelier.",
   unsupported_url: () => "Cette adresse de dépôt n'est pas acceptée.",

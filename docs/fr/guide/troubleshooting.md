@@ -63,6 +63,8 @@ Une machine réinstallée a une nouvelle clé d'hôte : retirez l'environnement,
 | `workspace_not_ready` | L'application n'a pas répondu à temps : lisez **Journaux**. |
 | `posture_violation` | Un conteneur prend plus que permis. Le message le nomme : voir [ce qui est refusé](../spillway-env.md#ce-que-les-conteneurs-dun-workspace-ne-peuvent-pas-prendre). |
 | `worktree_dirty` | Il reste du travail non commité : commitez-le dans l'atelier, puis supprimez de nouveau. |
+| `not_all_merged` | L'atelier a un commit que la pull request fusionnée n'a pas : envoyez-le, ou supprimez l'atelier seul si vous n'en avez pas besoin. |
+| `not_merged` | La dernière pull request de la branche n'est pas fusionnée : fusionnez-la, ou supprimez l'atelier seul. |
 | `worktree_in_use` | La branche est déjà extraite ailleurs : utilisez cet atelier, ou une autre branche. |
 | `busy` | Un agent ou une autre commande y est à l'œuvre : attendez, ou arrêtez l'agent. |
 | `project_requires_newer` | Le projet épingle un Spillway plus récent : [mettez à jour `spillway-env`](../install.md#mise-à-jour) sur cette machine. |
@@ -73,4 +75,4 @@ Une machine réinstallée a une nouvelle clé d'hôte : retirez l'environnement,
 - Sur l'environnement, `spillway-env environment check` dit ce qui ne va pas et
   `spillway-env workspace logs <slug>` donne les journaux.
 - **Journal** liste ce que les agents ont fait.
-<!-- translates: 0f120c5c816db2538601ab3b7bcc8b6946f51649 -->
+<!-- translates: 16a0c1d38ac2df738443c8c8a9da8ac49affdb0a -->

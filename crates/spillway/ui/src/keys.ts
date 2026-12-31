@@ -3,7 +3,7 @@
 import { sections, type Section } from "./route";
 
 /** The actions with a key of their own, outside `g`. */
-export type OwnAction = "palette" | "workspace-new" | "task-new" | "help" | "context-help";
+export type OwnAction = "palette" | "task-new" | "help" | "context-help";
 export type Action = `go:${Section}` | OwnAction;
 
 const letters: Record<Section, string> = {
@@ -11,7 +11,6 @@ const letters: Record<Section, string> = {
   environments: "e",
   groups: "r",
   projects: "p",
-  workspaces: "s",
   runners: "u",
   orchestrator: "o",
   notifications: "n",
@@ -24,7 +23,6 @@ const letters: Record<Section, string> = {
 export const actions: Action[] = [
   ...sections.map((screen): Action => `go:${screen}`),
   "palette",
-  "workspace-new",
   "task-new",
   "help",
   "context-help",
@@ -33,7 +31,6 @@ export const actions: Action[] = [
 export const defaultKeys = Object.fromEntries([
   ...sections.map((screen) => [`go:${screen}`, letters[screen]]),
   ["palette", "/"],
-  ["workspace-new", "n"],
   ["task-new", "t"],
   ["help", "?"],
   ["context-help", "h"],

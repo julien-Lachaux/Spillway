@@ -7,7 +7,6 @@ const sections: [string, string, string][] = [
   ["e", "environments", "Environnements"],
   ["r", "groups", "Groupes"],
   ["p", "projects", "Projets"],
-  ["s", "workspaces", "Ateliers"],
   ["u", "runners", "Runners"],
   ["o", "orchestrator", "Orchestrateur"],
   ["n", "notifications", "Notifications"],
@@ -34,6 +33,21 @@ test("the sidebar reaches every section and names the current one", async ({ pag
 test("an unknown address leads to the overview", async ({ page }) => {
   await open(page, "#/nothing/%E0%A4%A");
   await expect(title(page)).toHaveText("Aperçu");
+});
+
+test("the old addresses of the list of the workspaces lead to the projects", async ({ page }) => {
+  for (const hash of ["#/workspaces", "#/workspaces/new"]) {
+    await open(page, hash);
+    await expect(title(page)).toHaveText("Projets");
+    await expect(menu(page).locator("[aria-current='page']")).toContainText("Projets");
+  }
+});
+
+test("a workspace leads back to its project", async ({ page }) => {
+  await open(page, "#/workspaces/local%2Fdemo-site-fix-login");
+  await page.getByRole("navigation", { name: "Fil d'Ariane" }).getByRole("link", { name: "demo-site" }).press("Enter");
+  await expect(title(page)).toHaveText("demo-site");
+  await expect(title(page)).toBeFocused();
 });
 
 test("goes from a list to a detail and back, and follows the history", async ({ page }) => {
@@ -73,10 +87,6 @@ test("filters the lists", async ({ page }) => {
   await choose(page, page.getByLabel("État", { exact: true }), "En échec");
   await expect(page.getByRole("status").filter({ hasText: "1 tâche" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Export the list" })).toBeVisible();
-
-  await show(page, "Ateliers");
-  await choose(page, page.getByLabel("Projet"), "demo-lib");
-  await expect(page.getByRole("status").filter({ hasText: "1 atelier" })).toBeVisible();
 
   await show(page, "Journal");
   await choose(page, page.getByLabel("Environnement", { exact: true }), "dev-server-1");

@@ -176,6 +176,8 @@ export interface DataClient {
   removeEnvironment(name: string): Promise<void>;
   /** `workspace.down`, never with `force`. */
   workspaceDown(environment: string, slug: string): Promise<void>;
+  /** Refused unless GitHub and the environment, asked again, say that all of its work is merged. */
+  workspaceDownMerged(environment: string, slug: string): Promise<void>;
   /** `environment.check`. */
   checkEnvironment(environment: string): Promise<void>;
   /** `environment.request-roles`; `true` when the environment has not applied it yet. */
@@ -509,8 +511,8 @@ export const publicationStops: Record<string, Publication> = {
 
 /**
  * Fake data. A Rust test checks that it still matches the contract types. The start of a branch
- * named `*slow*` takes `stepMs` per step; that of a branch named `*broken*` fails at its
- * containers.
+ * named `*slow*`, or of a workspace that failed, takes `stepMs` per step; that of a branch named
+ * `*broken*` fails at its containers.
  */
 export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataClient {
   // A copy: the actions change it.
@@ -897,10 +899,10 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
 
   const wait = () => new Promise((done) => setTimeout(done, stepMs));
 
-  /** `up`, step by step, for the branches that ask for it; else at once. */
+  /** `up`, step by step, for the branches that ask for it and after a failure; else at once. */
   async function start(found: Workspace): Promise<string> {
     const broken = found.branch.includes("broken");
-    if (broken || found.branch.includes("slow")) {
+    if (broken || found.branch.includes("slow") || found.state === "failed") {
       for (const step of ["worktree", "containers", "route"] as const) {
         Object.assign(found, { state: "starting", step, error: null });
         await wait();
@@ -915,39 +917,37 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     return found.slug;
   }
 
+  const branchesOnGithub = (): Record<string, OnGithub> | null => {
+    if (all.on_github !== undefined) return all.on_github;
+    const listed = environments.flatMap(({ name, workspaces }) => (workspaces ?? []).map(({ slug }) => ({ name: name!, slug })));
+    const merged = { number: 12, title: "Export the list", state: "merged", commit: "4f2c9ab0".repeat(5) } as const;
+    return Object.fromEntries(
+      listed.map(({ name, slug }) => {
+        const ahead = worktrees[name]?.find((t) => t.workspace === slug)?.ahead ?? null;
+        const request = opened.get(`${name}/${slug}`) ?? null;
+        return [`${name}/${slug}`, { branch: request !== null || ahead !== null, pull_request: slug === "demo-site-feat-export" ? merged : request }];
+      }),
+    );
+  };
+  const workspaceDown = (name: string, slug: string) =>
+    act(name, (environment) => {
+      const worktree = worktrees[name]?.find((t) => t.workspace === slug);
+      if (worktree && worktree.dirty_files !== 0) throw new CommandFailure("worktree_dirty");
+      const left = environment.workspaces?.filter((w) => w.slug !== slug);
+      if (!left || left.length === environment.workspaces!.length) throw new Error("unknown_workspace");
+      environment.workspaces = left;
+      all.projects = all.projects.map((p) => ({
+        ...p,
+        workspaces: p.workspaces.filter((w) => w.environment !== name || w.workspace.slug !== slug),
+      }));
+    });
   return {
     ...settings,
     startWorkspace: async ({ environment: name, project, branch }) => {
       const found = await answerHeld(() => {
-        const environment = reachable(name);
-        const workspaces = (environment.workspaces ??= []);
-        const known = workspaces.find((w) => w.project === project && w.branch === branch);
-        if (known) return known;
-        if (!environment.repositories?.some((r) => r.project === project)) {
-          throw new Error("unknown_repo");
-        }
-        if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.startsWith("-")) {
-          throw new Error("invalid_branch");
-        }
-        const limit = environment.info?.limits.max_workspaces;
-        if (limit !== undefined && workspaces.length >= limit) throw new Error("limit_reached");
-        const slug = `${project}-${branch}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-        const made: Workspace = {
-          slug,
-          project,
-          branch,
-          worktree: `/home/agent/spillway/${project}/worktrees/${slug}`,
-          url: `https://${slug}.dev.example.com`,
-          state: "starting",
-          step: "worktree",
-          error: null,
-          containers: { running: 1, total: 1 },
-          warnings: [],
-          created_at: new Date().toISOString(),
-          created_by: "operator",
-        };
-        workspaces.push(made);
-        return made;
+        const known = reachable(name).workspaces?.find((w) => w.project === project && w.branch === branch);
+        if (!known) throw new Error("unknown_workspace");
+        return known;
       });
       return start(found);
     },
@@ -1095,14 +1095,12 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         if (at < 0) throw new Error("unknown_environment");
         environments.splice(at, 1);
       }),
-    workspaceDown: (name, slug) =>
-      act(name, (environment) => {
-        const worktree = worktrees[name]?.find((t) => t.workspace === slug);
-        if (worktree && worktree.dirty_files !== 0) throw new CommandFailure("worktree_dirty");
-        const left = environment.workspaces?.filter((w) => w.slug !== slug);
-        if (!left || left.length === environment.workspaces!.length) throw new Error("unknown_workspace");
-        environment.workspaces = left;
-      }),
+    workspaceDown,
+    workspaceDownMerged: async (name, slug) => {
+      if (branchesOnGithub()?.[`${name}/${slug}`]?.pull_request?.state !== "merged") throw new CommandFailure("not_merged");
+      if (worktrees[name]?.find((t) => t.workspace === slug)?.ahead) throw new CommandFailure("not_all_merged");
+      return workspaceDown(name, slug);
+    },
     checkEnvironment: (name) => act(name, () => {}),
     stopTask: (orchestrator, task) =>
       changeTask(orchestrator, task, ["waiting", "running", "review"], {
@@ -1132,18 +1130,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       task.pull_request = { number: 42, title, state: "open" };
       return 42;
     },
-    workspacesOnGithub: () =>
-      answer(() => {
-        if (all.on_github !== undefined) return all.on_github;
-        const listed = environments.flatMap(({ name, workspaces }) => (workspaces ?? []).map(({ slug }) => ({ name: name!, slug })));
-        return Object.fromEntries(
-          listed.map(({ name, slug }) => {
-            const ahead = worktrees[name]?.find((t) => t.workspace === slug)?.ahead ?? null;
-            const pull_request = opened.get(`${name}/${slug}`) ?? null;
-            return [`${name}/${slug}`, { branch: pull_request !== null || ahead !== null, pull_request }];
-          }),
-        );
-      }),
+    workspacesOnGithub: () => answer(branchesOnGithub),
     workspaceBranch: (environment, slug) => answer(() => branchOf(environment, slug)),
     publishWorkspace: async (environment, slug, title) => {
       const key = `${environment}/${slug}`;

@@ -18,7 +18,7 @@ export const Open: StoryObj = {
     setup: () => ({
       open: ref(true),
       entries: [
-        { category: "Actions", label: "Nouvel atelier", href: "#/workspaces/new", keys: "n" },
+        { category: "Actions", label: "Nouvelle tâche", href: "#/tasks/new", keys: "t" },
         { category: "Navigation", label: "Environnements", href: "#/environments", keys: "g e" },
         { category: "Navigation", label: "Projets", href: "#/projects", keys: "g p" },
         { category: "Projets", label: "demo-site", href: "#/projects/demo-site" },

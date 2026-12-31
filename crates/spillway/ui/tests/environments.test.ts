@@ -54,7 +54,7 @@ describe("the workstation without its own spillway-env", () => {
 
   it.each([
     ["#/projects", "Projets"],
-    ["#/workspaces", "Ateliers"],
+    ["#/projects/demo-site", "demo-site"],
   ])("is not among what could not be read, on %s", async (hash, title) => {
     const screen = mount(fakeClient(withoutLocal()), hash);
     await screen.findByRole("heading", { level: 1, name: title });
