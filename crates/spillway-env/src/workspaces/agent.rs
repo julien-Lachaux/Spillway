@@ -51,10 +51,10 @@ const MAX_STATE_BYTES: u64 = 64 * 1024;
 const MAX_REPORT_BYTES: u64 = 4096;
 /// Time a session has to end once asked, before it is killed.
 const STOP_GRACE: Duration = Duration::from_secs(5);
-const STOP_WAIT: Duration = Duration::from_secs(10);
+pub(super) const STOP_WAIT: Duration = Duration::from_secs(10);
 /// The same for a container, which may still be starting.
 const CONTAINER_STOP_WAIT: Duration = Duration::from_secs(60);
-const POLL: Duration = Duration::from_millis(50);
+pub(super) const POLL: Duration = Duration::from_millis(50);
 
 /// Exit statuses of a provider's command that say more than "it failed".
 const GAVE_UP: i32 = 3;

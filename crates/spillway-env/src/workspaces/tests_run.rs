@@ -12,7 +12,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use spillway_common::envelope::{ContractError, ErrorCode};
@@ -20,7 +20,7 @@ use spillway_common::request::{Actor, Request};
 use spillway_common::workspace::WorkspaceState;
 use spillway_engine::WorkspaceNames;
 
-use super::agent::{end_processes, lock_soon, now, MARKER};
+use super::agent::{end_processes, lock_soon, now, MARKER, POLL, STOP_WAIT};
 use super::approval::{self, Hook};
 use super::declared;
 use super::exec::{self, Spec};
@@ -315,12 +315,44 @@ pub fn show(context: &Context<'_>, slug: &str, tail: u32) -> Result<Output, Cont
     status(&Files::new(context.store.dir(), slug), slug, tail as usize)
 }
 
-/// End what runs and remove the files of a removed workspace.
+/// End the run of a workspace, its supervisor included: once this returns, nothing of it writes in
+/// its folder. Its container is removed by [`forget`].
+pub async fn end(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
+    let files = Files::new(context.store.dir(), slug);
+    let started = Instant::now();
+    // It may not have said its number yet, or be leaving by itself: look again until it is gone.
+    while files.supervised() {
+        if let Some(run) = files.load()?.filter(|r| r.finished_at.is_none()) {
+            if let Some(supervisor) = run.supervisor {
+                end_supervised(&run.marker, supervisor);
+            }
+        }
+        if started.elapsed() > STOP_WAIT {
+            return Err(runtime("the tests of the workspace did not stop"));
+        }
+        tokio::time::sleep(POLL).await;
+    }
+    Ok(())
+}
+
+/// Held first, so that it starts nothing more and keeps its number, which names its session.
+fn end_supervised(marker: &str, supervisor: i32) {
+    #[cfg(unix)]
+    {
+        use rustix::process::{kill_process, Pid, Signal};
+        if let Some(pid) = Pid::from_raw(supervisor) {
+            let _ = kill_process(pid, Signal::STOP);
+            end_processes(marker, Some(supervisor));
+            let _ = kill_process(pid, Signal::KILL);
+        }
+    }
+    #[cfg(not(unix))]
+    end_processes(marker, Some(supervisor));
+}
+
+/// Remove what the run of a removed workspace leaves, once it is ended ([`end`]).
 pub async fn forget(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
     let files = Files::new(context.store.dir(), slug);
-    if let Some(run) = files.load()?.filter(|r| r.finished_at.is_none()) {
-        end_processes(&run.marker, run.supervisor.filter(|_| files.supervised()));
-    }
     tests_here::forget(context, slug, &files.dir).await?;
     match fs::remove_dir_all(&files.dir) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => {

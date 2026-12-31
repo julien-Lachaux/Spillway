@@ -72,6 +72,9 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
     // Read once: what is checked for approval is what runs.
     let definition = present.then(|| project::definition(&record.worktree));
 
+    // Before anything is removed: a run still writes, and starts containers.
+    tests_run::end(context, slug).await?;
+
     record.state = WorkspaceState::Removing;
     record.step = None;
     record.error = None;
