@@ -17,7 +17,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 106] = [
+pub const COMMANDS: [&str; 109] = [
     "list_environments",
     "attention",
     "notices",
@@ -43,6 +43,9 @@ pub const COMMANDS: [&str; 106] = [
     "task_approve",
     "task_review",
     "workspaces_on_github",
+    "workspace_branch",
+    "workspace_publish",
+    "workspace_publication",
     "task_publication_recap",
     "task_publish",
     "task_publication",
@@ -205,6 +208,16 @@ struct ApproveTask {
     task: String,
     repository: Option<String>,
     passphrase: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PublishWorkspace {
+    environment: String,
+    slug: String,
+    title: String,
+    /// The commit the operator was shown.
+    commit: String,
 }
 
 #[derive(Deserialize)]
@@ -836,6 +849,8 @@ impl<F: Fleet> App<F> {
             "workspace_down"
             | "workspace_down_merged"
             | "workspace_open"
+            | "workspace_branch"
+            | "workspace_publication"
             | "containers"
             | "logs" => {
                 let a: Workspace = arguments(args)?;
@@ -845,9 +860,17 @@ impl<F: Fleet> App<F> {
                         result(self.workspace_down_merged(&a.environment, &a.slug))
                     }
                     "workspace_open" => result(self.workspace_open(&a.environment, &a.slug)),
+                    "workspace_branch" => result(self.workspace_branch(&a.environment, &a.slug)),
+                    "workspace_publication" => {
+                        result(Ok(self.workspace_publication(&a.environment, &a.slug)))
+                    }
                     "containers" => result(self.containers(&a.environment, &a.slug)),
                     _ => result(self.logs(&a.environment, &a.slug)),
                 }
+            }
+            "workspace_publish" => {
+                let a: PublishWorkspace = arguments(args)?;
+                result(self.workspace_publish(&a.environment, &a.slug, &a.title, &a.commit))
             }
             "workspaces_on_github" => {
                 let a: Fresh = arguments(args)?;

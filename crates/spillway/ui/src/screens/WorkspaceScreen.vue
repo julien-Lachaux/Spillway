@@ -8,6 +8,7 @@ import PageHeader from "../components/PageHeader.vue";
 import ActionButton from "../components/ActionButton.vue";
 import AddressLink from "../components/AddressLink.vue";
 import BranchLink from "../components/BranchLink.vue";
+import WorkspacePullRequest from "../components/WorkspacePullRequest.vue";
 import OpenButton from "../components/OpenButton.vue";
 import RestartButton from "../components/RestartButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
@@ -25,7 +26,7 @@ import { environmentReason, workspaceReason } from "../failure";
 import { dateTime } from "../format";
 import { useGithub } from "../github";
 import { useLoad } from "../load";
-import { executionEnvironment } from "../model";
+import { atWork, executionEnvironment } from "../model";
 import { href } from "../route";
 import { useRemoval, useWaiting } from "../approvals";
 import { approvalText, containerStateText, text, workspaceState, workspaceText } from "../strings";
@@ -46,13 +47,15 @@ const github = useGithub();
 const waitingFor = useWaiting();
 /** Its commands that will not be launched. */
 const waiting = computed(() => waitingFor(props.environment.name, props.workspace.slug));
-const linked = computed(() =>
-  props.tasks.items.find(
+/** The task at work in it first: one that is over may have left it to another. */
+const linked = computed(() => {
+  const all = props.tasks.items.filter(
     (t) =>
       t.task.workspace === props.workspace.slug &&
       executionEnvironment(t) === props.environment.name,
-  ),
-);
+  );
+  return all.find(atWork) ?? all[0];
+});
 const shown = ref<"information" | "logs">(props.part === "logs" || props.workspace.state === "failed" ? "logs" : "information");
 
 // Computed, so that reading the environments again does not ask for all of these again.
@@ -126,6 +129,15 @@ const lines = computed(() =>
     <p><TechnicalDetail :words="workspace.error.message" /></p>
   </template>
   <StartSteps :workspace="workspace" :has-up="hasUp" />
+  <WorkspacePullRequest
+    v-if="environment.status === 'ok'"
+    :key="`${environment.name}/${workspace.slug}`"
+    :client="client"
+    :environment="environment.name"
+    :workspace="workspace"
+    :task="linked && atWork(linked) ? linked : null"
+    :unread="tasks.missing"
+  />
   <TabGroup
     v-model="shown"
     :label="text.tabsLabel(workspace.slug)"
