@@ -306,7 +306,7 @@ pub async fn supervise(context: &Context<'_>, id: &str) -> Result<(), ContractEr
         label: &label,
         hook: &|name| Hook::Rule(name.into()),
     };
-    let done = tests_run::execute(context, &files, &mut run, leader, &place).await;
+    let done = tests_run::execute(context, &files, &mut run, leader, &place, None).await;
     end_processes(&run.marker, leader);
     remove_tree(&Git::new(context.machine)?, &project.repo, &files).await;
     done?;

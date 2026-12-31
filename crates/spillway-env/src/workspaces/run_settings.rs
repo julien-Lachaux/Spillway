@@ -74,7 +74,7 @@ pub async fn show(
     })))
 }
 
-async fn template(
+pub(super) async fn template(
     git: &Git<'_>,
     project: &Project,
     commit: &str,

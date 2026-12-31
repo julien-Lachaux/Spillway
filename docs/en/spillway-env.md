@@ -700,6 +700,30 @@ and the `outcome`:
 | `timeout`, `cancelled` | status 124 or 130 without that line |
 | `error` | `runq-remote` or the runner failed (refused request, any status without the runner's end line), or the run was lost |
 
+### The tests without a runner
+
+On a workstation with no runner attached (`SPILLWAY_RUNNER` not set, no `runq-remote`), `workspace tests-start`
+runs the same commands in a container of that machine. A runner always comes first once there is one, and a
+remote environment never does this. The runs of the rules still need a runner.
+
+Needed once:
+
+1. an image in the definition, at the base branch: `runs.image`, else `agents.image`, pinned by digest, with
+   the tools of the project in it;
+2. that image and the one of the gateway on the machine: nothing is pulled by itself. The error names the one
+   that is missing, for example `podman pull <image>`;
+3. the domain names that `runs.prepare` and the tests reach, such as the registry of a package manager, in
+   `egress.toml` ([agents in containers](#agents-in-containers)).
+
+Each run has a checkout of its own at the tested commit, removed at its end: `runs.prepare` first, then the
+commands, with `runs.env` and `runs.env_template` as on a runner. One run at a time for the whole machine, the
+others wait for their turn. The limits are those of an agent (`SPILLWAY_AGENT_CPUS`, `_MEMORY`, `_PIDS`), and a
+command is stopped after 3 hours. The output is there once a command has ended.
+
+**What the container does not have**: the files that Git does not know (`.env`, keys), the Git data (no `git`
+command works), any other folder, the application of the workspace, the engine, and a route to a network
+other than the listed names. End-to-end tests must start what they test.
+
 ## Runs of the rules
 
 Used by the orchestrator for the [rules](orchestrator.md#rules) of a project:

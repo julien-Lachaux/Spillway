@@ -58,9 +58,10 @@ through four steps:
    **Déployer sur un environnement** on the page of the project: the first workspace starts.
 
 The project then goes to the orchestrator chosen in **Configuration > Orchestrateur**, this computer by
-default. If that is not possible, the deployment is still done: the application says why and offers
-**Confier à nouveau à l'orchestrateur**. After you leave this screen, use
-[`spillway orchestrator assign`](../orchestrator.md#client-commands).
+default. If this computer's does not run, choose **Démarrer l'orchestrateur et lui confier le projet**. If
+something else prevents it, the deployment is still done: the application says why and offers **Confier à
+nouveau à l'orchestrateur**. After you leave this screen, the page of the project shows
+[what is missing](tasks.md#what-a-task-needs), with **Confier**.
 
 A failed step can be retried alone: the steps already done are kept. A deployment that stopped is
 listed in **Déploiements incomplets**, to be resumed or abandoned.

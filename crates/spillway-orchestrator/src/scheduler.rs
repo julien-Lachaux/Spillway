@@ -11,6 +11,7 @@ use std::sync::{Mutex, PoisonError};
 
 use jiff::{SignedDuration, Timestamp};
 use serde_json::{json, Value};
+use spillway::environments::LOCAL;
 use spillway_common::envelope::ErrorCode;
 use spillway_common::environment::{EnvironmentInfo, Role};
 use spillway_common::repository::{Repository, RepositoryList};
@@ -563,10 +564,10 @@ impl Scheduler<'_> {
             }
             // Where agents can read the orchestrator's key and state, no top level runs
             // without the operator having said so for this task.
-            let shared = info
-                .roles
-                .as_ref()
-                .is_some_and(|r| r.contains(&Role::Orchestrator) && r.contains(&Role::Dev));
+            // This one runs on `local`, whatever its roles say.
+            let shared = info.roles.as_ref().is_some_and(|r| {
+                r.contains(&Role::Dev) && (environment == LOCAL || r.contains(&Role::Orchestrator))
+            });
             let by_default = matches!(
                 pick.level_5,
                 Some(Level5::ProjectDefault | Level5::RoleDefault)

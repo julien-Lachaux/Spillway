@@ -57,9 +57,10 @@ ensuite par quatre étapes :
    request, puis choisissez **Déployer sur un environnement** sur la page du projet : le premier atelier démarre.
 
 Le projet va ensuite à l'orchestrateur choisi dans **Configuration > Orchestrateur**, celui de ce poste
-par défaut. Si ce n'est pas possible, le déploiement reste terminé : l'application dit pourquoi et propose
-**Confier à nouveau à l'orchestrateur**. Une fois cet écran quitté, utilisez
-[`spillway orchestrator assign`](../orchestrator.md#commandes-du-client).
+par défaut. Si celui de ce poste ne tourne pas, choisissez **Démarrer l'orchestrateur et lui confier le
+projet**. Si autre chose l'empêche, le déploiement reste terminé : l'application dit pourquoi et propose
+**Confier à nouveau à l'orchestrateur**. Une fois cet écran quitté, la page du projet montre
+[ce qui manque](tasks.md#ce-quil-faut-à-une-tâche), avec **Confier**.
 
 Une étape en échec se relance seule : les étapes terminées sont gardées. Un déploiement interrompu
 apparaît dans **Déploiements incomplets**, où il se reprend ou s'abandonne.
@@ -96,4 +97,4 @@ La page d'un projet dit quand sa définition manque ou garde des points à déci
 
 Pour confier un travail à un agent, créez une [tâche](tasks.md) : elle a son propre
 [atelier](workspaces.md), où un seul agent travaille à la fois.
-<!-- translates: 260ccfa7d1aaa717f0e64ea301fae68013ee41b3 -->
+<!-- translates: 0f8ae698d5fe65b471e50010d568f5c2ae8d1ff5 -->

@@ -829,7 +829,8 @@
         "demo-lib",
         "demo-site"
       ],
-      "stopped": []
+      "stopped": [],
+      "own": true
     },
     {
       "environment": "dev-server-1",
@@ -837,7 +838,8 @@
       "since": "2026-12-23T06:30:00Z",
       "version": "0.1.0",
       "projects": [],
-      "stopped": []
+      "stopped": [],
+      "own": false
     },
     {
       "environment": "dev-server-2",
@@ -845,7 +847,8 @@
       "since": null,
       "version": null,
       "projects": [],
-      "stopped": []
+      "stopped": [],
+      "own": false
     }
   ],
   "activity": [

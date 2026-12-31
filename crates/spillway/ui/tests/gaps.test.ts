@@ -96,7 +96,7 @@ describe("a new task", () => {
 
   it("cannot be created when no orchestrator runs", async () => {
     mount(fakeClient({ orchestrators: [] }), "#/tasks/new");
-    expect(await page.findByText(/Aucun orchestrateur en marche/)).toBeTruthy();
+    expect(await page.findByRole("region", { name: "Avant de lancer une tâche" })).toBeTruthy();
     expect(page.queryByRole("button", { name: "Créer la tâche" })).toBeNull();
   });
 });
@@ -132,7 +132,7 @@ describe("the place of a project's orchestrator", () => {
     mount(fakeClient({ orchestrators } as never), "#/orchestrator/projects");
     const title = await page.findByRole("heading", { name: "Aucun projet confié à un orchestrateur" });
     const empty = within(title.closest<HTMLElement>(".empty")!);
-    expect(empty.getByText("Un projet est confié à un orchestrateur quand il est déployé.")).toBeTruthy();
+    expect(empty.getByText("Démarrez un orchestrateur, puis confiez-lui un projet depuis la page de ce projet.")).toBeTruthy();
     await userEvent.setup().click(empty.getByRole("link", { name: "Aller aux projets" }));
     expect(await page.findByRole("link", { name: "demo-site" })).toBeTruthy();
   });

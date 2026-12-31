@@ -37,6 +37,8 @@ export function tauriClient(invoke: Invoke): DataClient {
     notices: () => call("notices"),
     projects: () => call("projects"),
     orchestrators: () => call("orchestrators"),
+    startOrchestrator: () => call("orchestrator_start"),
+    stopOrchestrator: () => call("orchestrator_stop"),
     tasks: () => call("tasks"),
     localNow: () => call("local_now"),
     activity: () => call("activity"),
@@ -47,6 +49,8 @@ export function tauriClient(invoke: Invoke): DataClient {
     modelMatrix: () => call("model_matrix"),
     desktop: () => call("desktop"),
     testNotification: () => call("notification_test"),
+    quitShown: () => call("quit_shown"),
+    quit: (stop) => call("quit", { stop }),
     createTask: ({ type, ...task }) => call("task_create", { ...task, task_type: type }),
     moveProject: (project, from, to) => call("project_move", { project, from, to }),
     stopProject: (orchestrator, project, stopTasks) =>
