@@ -219,7 +219,7 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
           :done="text.removed(workspace.slug)"
           :confirm="removal(environment, workspace.slug)"
           hold
-          :action="() => client.workspaceDown(environment, workspace.slug)"
+          :action="() => client.workspaceDownMerged(environment, workspace.slug)"
         />
       </p>
       <p v-if="canCreate && !task && branch && !isBase && branch.commits !== 0" class="publish-actions">

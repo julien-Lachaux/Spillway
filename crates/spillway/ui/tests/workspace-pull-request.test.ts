@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeClient, type FakeData } from "../src/data/client";
 import fake from "../src/data/fake.json";
 import type { BranchPullRequest, OnGithub, WorkspaceBranch } from "../src/data/types";
+import { CommandFailure } from "../src/failure";
 import { axeViolations } from "./axe";
 import { mount, unmountAll } from "./mount";
 
@@ -162,6 +163,22 @@ describe("the pull request of a workspace", () => {
       const shown = await card({ ...merged, ...branch({ uncommitted }) });
       expect(within(shown).queryByRole("button", { name: /Supprimer l'atelier/ })).toBeNull();
     }
+  });
+
+  it("deletes it only after the core has checked again that nothing would be lost", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({ on_github: { [KEY]: pull("merged") } });
+    // A commit made since the page was read.
+    const down = vi.spyOn(client, "workspaceDownMerged").mockRejectedValue(new CommandFailure("not_all_merged"));
+    const unchecked = vi.spyOn(client, "workspaceDown");
+    const shown = await card({}, client);
+    within(shown).getByRole("button", { name: /Supprimer l'atelier/ }).click();
+    const dialog = await page.findByRole("alertdialog");
+    expect(down).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: /Supprimer l'atelier/ }));
+    expect(await within(shown).findByText(/Son dernier commit n'est pas celui qui a été fusionné/)).toBeTruthy();
+    expect(down).toHaveBeenCalledWith("local", "demo-lib-docs-readme");
+    expect(unchecked).not.toHaveBeenCalled();
   });
 
   it("shows where it is, or what stopped it, when the operator comes back", async () => {
