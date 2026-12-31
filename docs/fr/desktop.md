@@ -42,8 +42,11 @@ sa version.
   Les tâches sont un onglet d'« Orchestrateur » ; « Activité » s'atteint par la palette.
 - Les flèches en haut du menu reviennent d'un écran et avancent de nouveau ; les écrans de détail indiquent la
   section à laquelle ils appartiennent.
-- Un nouvel atelier, une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
+- Une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
   « Annuler » ou Échap revient en arrière.
+- Les ateliers n'ont pas de section à eux : la page d'un projet liste les siens, celle d'un environnement ceux
+  qu'il porte. Une tâche crée son atelier. « Supprimer les ateliers fusionnés » supprime ceux dont la pull
+  request est fusionnée et qui ne contiennent rien d'autre.
 - Un écran sur un environnement qui ne répond pas, ou qui parle un autre contrat, le dit au-dessus de son
   contenu, avec ce qu'il faut faire.
 - Ce qui vous attend a la couleur de ce qui vous est demandé, sur l'aperçu et dans les notifications : rouge
@@ -55,8 +58,8 @@ sa version.
   par la version du client.
 - La palette range par catégories les actions, les écrans, les environnements, les projets, les ateliers, les tâches
   et la documentation ; taper le nom d'une catégorie montre tout ce qu'elle contient.
-- Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
-  `t` pour une nouvelle tâche, `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
+- Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `t` pour une nouvelle tâche,
+  `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
   `Ctrl` et la molette, `Ctrl +` et `Ctrl −` agrandissent ou réduisent l'affichage sur tous les écrans, `Ctrl 0` revient à 100 %.
   `Alt ←`, `Alt →` et `F5` reviennent en arrière, avancent et relisent les données. Les flèches se déplacent dans le « ⋯ » d'une ligne.
 - En haut du menu se trouvent retour, avance et « Actualiser », puis « Chercher ou agir », qui ouvre la palette.
@@ -69,7 +72,7 @@ sa version.
   matrice en choisit un, il n'y a pas de choix manuel. Une tâche de niveau 5 peut être validée dès sa
   création. Une tâche qui attend le niveau le plus haut peut être validée, ou passée au niveau du dessous.
   Sur un orchestrateur distant, valider demande la [clé opérateur](#approuver-des-commandes).
-- « Aperçu » mène à un nouvel atelier ou une nouvelle tâche et montre l'orchestrateur de chaque projet.
+- « Aperçu » mène à une nouvelle tâche et montre l'orchestrateur de chaque projet.
   « Journal » filtre par environnement, projet, agent, type et gravité. Il montre les tentatives des agents,
   les passages des règles, et ce qui a changé dans les ateliers, les environnements et les projets. Ces
   derniers changements sont constatés par cette application quand elle lit les environnements : un changement
@@ -85,6 +88,18 @@ sa version.
   prend à la fois ; « Seuils d'alerte » peut donner à un environnement ses propres seuils. « Affichage »
   règle le zoom de toute la fenêtre, de 80 à 200 %, et sa couleur principale parmi sept ; les deux sont gardés
   au prochain démarrage. Un état que l'on confondrait avec la couleur choisie change la sienne ; le logo reste rose.
+- Le nom d'une branche ouvre sa page sur GitHub, sur la page d'un atelier, sur celle d'une tâche et dans
+  « Restes sans application ». Là où le nom ouvre l'atelier, « GitHub » est à côté. Une branche que GitHub
+  n'a pas le dit, et celle d'une autre forge reste un texte.
+- La page d'un atelier dit ce qu'est devenue la pull request de sa branche (brouillon, ouverte, fusionnée ou
+  fermée), avec un lien vers elle, et la table des ateliers d'un projet aussi. Pour un travail fait à la main,
+  « Créer une pull request… » en ouvre une après un récapitulatif : les commits, les fichiers qui ne partiront
+  pas parce qu'aucun commit ne les contient, et un avertissement quand le dépôt est public ou que la
+  branche modifie ses workflows GitHub, qui peuvent se lancer avec ses secrets dès l'envoi. Seul le commit du
+  récapitulatif est envoyé, depuis ce poste et avec votre accès à GitHub ; personne ne l'a relu, et Spillway ne
+  fusionne jamais. Quand votre app n'a pas le droit d'ouvrir des pull requests, « Créer sur GitHub » ouvre la
+  page de GitHub. Une tâche publie elle-même son travail : rien n'est proposé ici avant qu'elle soit
+  terminée ou en échec.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
   une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
 - « Documentation » contient le guide et le glossaire, en anglais et en français : ils font partie de
@@ -100,9 +115,11 @@ sa version.
 ## Fraîcheur des données
 
 La fenêtre relit tout chaque minute tant qu'elle est visible, et aussitôt quand vous y revenez après
-plus de 30 secondes. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture est en haut, et le menu a un bouton
-« Actualiser » pour relire tout de suite. Les réglages ne sont pas relus : un changement fait dans leurs fichiers
-hors de l'application apparaît après l'action suivante, ou au prochain démarrage.
+plus de 30 secondes. Les ateliers, l'orchestrateur et les tâches du poste, qui ne demandent aucune connexion,
+sont relus toutes les 5 secondes, et à chaque retour dans la fenêtre : ce qui y a changé apparaît sans attendre
+la minute. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture complète est en haut, et
+le menu a un bouton « Actualiser » pour relire tout de suite. Ce bouton relit aussi les réglages et les
+fournisseurs de modèles, qui sont relus chaque minute tant que « Configuration » est ouverte.
 
 ## Alertes, icône et arrière-plan
 
@@ -266,6 +283,8 @@ lui faut les programmes cités ci-dessus et la webview du système :
 - Windows : le runtime WebView2, inclus dans Windows 11 et dans Windows 10 à jour.
 - Linux : WebKitGTK 4.1, dans le paquet `webkit2gtk4.1` sous Fedora et `libwebkit2gtk-4.1-0` sous Debian ou Ubuntu.
 
+Les licences des logiciels qu'elle contient sont dans `THIRD-PARTY-LICENSES.txt`, dans la même release.
+
 Comparez le fichier à `checksums.txt`, que couvre sa [signature minisign](releases.md), avec
 [minisign](https://jedisct1.github.io/minisign/) 2 ou plus récent et les trois fichiers dans un même dossier. Sous
 Linux, avec le nom de votre fichier :
@@ -357,4 +376,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: ac8e96ce82591067ce1b7a60d138540757bdbb3d -->
+<!-- translates: 3264ae81474fa4740c79cde2353fd09e329cb544 -->

@@ -1,7 +1,8 @@
-import { shallowRef } from "vue";
+import { computed } from "vue";
 
 import type { DataClient } from "./data/client";
 import type { ModelMatrix } from "./data/types";
+import { useLoad } from "./load";
 
 /** The highest level of the matrix, the one that needs the operator's validation. */
 export function topOf(matrix: ModelMatrix): number {
@@ -24,10 +25,6 @@ export function topByDefault(matrix: ModelMatrix, project: string, agent: string
 
 /** `undefined` while it is read, `null` when there is none that can be used. */
 export function useMatrix(client: DataClient) {
-  const matrix = shallowRef<ModelMatrix | null>();
-  client.modelMatrix().then(
-    (read) => (matrix.value = read.levels.length && !read.problem ? read : null),
-    () => (matrix.value = null),
-  );
-  return matrix;
+  const read = useLoad(() => client.modelMatrix());
+  return computed(() => (read.value && (!read.value.levels.length || read.value.problem) ? null : read.value));
 }

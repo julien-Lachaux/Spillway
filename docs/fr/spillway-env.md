@@ -186,7 +186,9 @@ spillway-env route remove <host or URL>
 (`repo`, `branch`, `base`, `slug`, `force`, `project`, `container`, `tail`, `path`, `probe`, `address`).
 
 `up` crée le worktree, lance la commande `workspace.up` de `.spillway/project.toml` (une liste argv, lancée depuis le
-worktree sans shell), contrôle les conteneurs, écrit la route et attend l'URL. L'appeler de nouveau relance la commande. La
+worktree sans shell), contrôle les conteneurs, écrit la route et attend l'URL. L'appeler de nouveau relance la commande,
+sans rien arrêter avant : la commande doit remplacer ce qui tourne déjà, par exemple avec
+`podman compose up --detach --build --force-recreate`, sinon l'application peut garder son ancien code. La
 commande reçoit `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`, `SPILLWAY_EDGE_NETWORK`,
 `SPILLWAY_RUNNER` (vide sans runner) et `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, dans un groupe dont le
 [contexte partagé](#groupes-et-contexte-partagé) est cloné `SPILLWAY_GROUP_CONTEXT` (son dossier, à monter en lecture seule :
@@ -443,7 +445,8 @@ son rapport et son journal : les deux sont ce qu'elle dit, pas une preuve.
 `agent logs` donne les dernières lignes de la sortie standard et d'erreur (200 par défaut, 5000 au plus ; les 2 à 4 derniers Mio
 sont gardés), telles quelles : **non fiables**.
 
-`workspace changes` donne le `commit` de tête, si le worktree est `clean`, le nombre de `commits` que `base` n'a pas
+`workspace changes` donne le `commit` de tête et son `subject`, si le worktree est `clean`, le nombre de `dirty_files` dont
+le travail n'est dans aucun commit, le nombre de `commits` que `base` n'a pas
 (`origin/<base>` quand le clone l'a), et les `files` commités depuis que la branche l'a quittée, avec les lignes `added` et
 `removed` (`null` pour un fichier binaire). Il ne récupère rien.
 
@@ -1053,4 +1056,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: a7b6f2fad9dff3ef97031ea000f39495885a9540 -->
+<!-- translates: 713a137bb50849e659fecdfbc4323c5af10063a5 -->

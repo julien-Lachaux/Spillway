@@ -1,83 +1,122 @@
 import userEvent from "@testing-library/user-event";
-import { within } from "@testing-library/dom";
+import { screen as page, within } from "@testing-library/dom";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
 import { webLink } from "../src/url";
-import { axeViolations } from "./axe";
-import { choose, mount, unmountAll } from "./mount";
+import { mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
-async function open(client = fakeClient()) {
-  const screen = mount(client, "#/workspaces");
-  await screen.findByRole("region", { name: "Restes sans application" });
+async function open(hash: string, client = fakeClient()) {
+  const screen = mount(client, hash);
+  await screen.findByRole("heading", { level: 1 });
   await expect.poll(() => screen.queryByText("Chargement…"), { timeout: 20_000 }).toBeNull();
   return screen;
 }
-const rows = (screen: Awaited<ReturnType<typeof open>>) =>
-  within(screen.getByRole("region", { name: "Ateliers" })).getAllByRole("row").slice(1);
-const row = (_: unknown, slug: string) =>
-  document.querySelector(`th a[href$="%2F${slug}"]`)!.closest("tr") as HTMLElement;
+const row = (slug: string) => document.querySelector(`th a[href$="%2F${slug}"]`)!.closest("tr") as HTMLElement;
 
-describe("the workspaces screen", () => {
-  it("lists every workspace with its environment, worktree and URL", async () => {
-    const screen = await open();
-    expect(rows(screen)).toHaveLength(6);
-    const first = row(screen, "demo-site-fix-login");
-    expect(first.textContent).toContain("local");
+describe("the old addresses of the list of the workspaces", () => {
+  it.each(["#/workspaces", "#/workspaces/", "#/workspaces/new"])("%s leads to the projects", async (hash) => {
+    const screen = mount(fakeClient(), hash);
+    expect(await screen.findByRole("heading", { level: 1, name: "Projets" })).toBeTruthy();
+    expect(page.queryByRole("dialog")).toBeNull();
+    const current = document.querySelector("#sidebar [aria-current=page]")!;
+    expect(current.textContent).toContain("Projets");
+  });
+
+  it("are in neither the sidebar nor the palette, where each workspace stays", async () => {
+    const user = userEvent.setup();
+    const screen = await open("#/overview");
+    expect(within(screen.getByRole("navigation", { name: "Sections" })).queryByRole("link", { name: /^Ateliers/ })).toBeNull();
+    await user.keyboard("{Control>}k{/Control}");
+    await user.type(await page.findByRole("combobox"), "atelier");
+    const found = page.getAllByRole("option").map((o) => o.textContent);
+    expect(found.some((o) => o!.includes("demo-site-fix-login"))).toBe(true);
+    // The page of the documentation.
+    expect(found.filter((o) => /^(Nouvel atelier|Ateliers)/.test(o!))).toEqual(["Ateliers"]);
+  });
+});
+
+describe("the page of a workspace", () => {
+  it("belongs to its project, which its breadcrumb leads to", async () => {
+    const screen = await open("#/workspaces/local%2Fdemo-site-fix-login");
+    const crumbs = within(screen.getByRole("navigation", { name: "Fil d'Ariane" }));
+    expect(crumbs.getByRole("link", { name: "demo-site" }).getAttribute("href")).toBe("#/projects/demo-site");
+    expect(document.querySelector("#sidebar [aria-current=page]")!.textContent).toContain("Projets");
+  });
+
+  it("belongs to the projects when it is not known", async () => {
+    const screen = await open("#/workspaces/local%2Fnowhere");
+    const crumbs = within(screen.getByRole("navigation", { name: "Fil d'Ariane" }));
+    expect(crumbs.getByRole("link", { name: "Projets" }).getAttribute("href")).toBe("#/projects");
+  });
+});
+
+describe("the workspaces of a project and of an environment", () => {
+  it("are listed on the project, with their environment", async () => {
+    await open("#/projects/demo-site");
+    expect(row("demo-site-fix-login").textContent).toContain("local");
+    expect(row("demo-site-feat-search").textContent).toContain("dev-server-1");
+    expect(document.querySelector('th a[href$="demo-lib-docs-readme"]')).toBeNull();
+  });
+
+  it("are listed on the environment, with their worktree and their URL", async () => {
+    await open("#/environments/local");
+    const first = row("demo-site-fix-login");
     // The branch names the workspace, over its project; its path is on its page.
     expect(first.querySelector("th a")?.textContent).toBe("fix/login");
     expect(first.querySelector("th")?.textContent).toContain("demo-site");
     expect(first.textContent).not.toContain("/worktrees/");
     expect(first.textContent).toContain("Opérateur");
-    expect(first.textContent).toContain("2 fichiers non commités");
+    await expect.poll(() => row("demo-site-fix-login").textContent).toContain("2 fichiers non commités");
     expect(first.textContent).toContain("1 commit non poussé");
-    expect(first.querySelector('a[target="_blank"]')?.getAttribute("href")).toBe(
+    expect([...first.querySelectorAll('a[target="_blank"]')].map((a) => a.getAttribute("href"))).toEqual([
+      "https://github.com/acme/demo-site/tree/fix/login",
       "https://demo-site-fix-login.dev.example.com",
-    );
-    expect(row(screen, "demo-lib-docs-readme").textContent).toContain("Pas d'URL");
-    expect(row(screen, "demo-api-feat-tokens").textContent).toMatch(/périmé/i);
-    expect(screen.getByText(/aucune donnée reçue : dev-server-3, dev-server-4/)).toBeTruthy();
+    ]);
+    expect(row("demo-lib-docs-readme").textContent).toContain("Pas d'URL");
   });
 
-  it("filters by environment and project, by keyboard or pointer", async () => {
-    const user = userEvent.setup();
-    const screen = await open();
-    await choose(user, screen.getByRole("combobox", { name: "Environnement" }), "dev-server-1");
-    expect(rows(screen)).toHaveLength(3);
-    await choose(user, screen.getByRole("combobox", { name: "Projet" }), "demo-api");
-    expect(rows(screen)).toHaveLength(1);
-    expect(screen.getByText("1 atelier")).toBeTruthy();
-    await choose(user, screen.getByRole("combobox", { name: "Environnement" }), "local");
-    expect(screen.getByText("Aucun atelier ne correspond à ces filtres.")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Aucun résultat" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
-    expect(rows(screen).length).toBeGreaterThan(1);
-  });
-
-  it("lists what was left without an application, but never the clone", async () => {
-    const screen = await open();
-    const left = screen.getByRole("region", { name: "Restes sans application" });
+  it("come with what was left without an application, but never the clone", async () => {
+    const screen = await open("#/environments/dev-server-1");
+    const left = await screen.findByRole("region", { name: "Restes sans application" });
+    expect(left.textContent).toContain("1 worktree, 1 URL");
     expect(left.textContent).toContain("spike/cache");
     expect(left.textContent).toContain("demo-old.dev.example.com");
     expect(left.textContent).not.toContain("/demo-site/repo");
-    expect(screen.getByText(/ils ne répondent pas : dev-server-2/)).toBeTruthy();
   });
 
-  it("shows the last known worktrees of a silent environment, with when they were read", async () => {
-    const screen = mount(fakeClient(), "#/workspaces");
-    const left = await screen.findByRole("region", { name: "Tableau des restes" });
+  it("are the last known ones on a silent environment, with when they were read", async () => {
+    const screen = await open("#/environments/dev-server-2");
+    const left = await screen.findByRole("region", { name: "Restes sans application" });
+    expect(left.textContent).toContain("ils ne répondent pas : dev-server-2");
     expect(left.textContent).toContain("demo-api-fix-headers");
     expect(left.textContent).toContain("Périmé : lu le");
-    const row = (await screen.findByRole("link", { name: "feat/tokens" })).closest("tr")!;
-    expect(row.textContent).toContain("3 fichiers non commités");
-    expect(row.textContent).toContain("Périmé : lu le");
+    expect(row("demo-api-feat-tokens").textContent).toContain("3 fichiers non commités");
+    expect(row("demo-api-feat-tokens").textContent).toContain("Périmé : lu le");
+  });
+
+  it("name the environments that never answered, rather than look complete", async () => {
+    let screen = await open("#/projects/demo-site");
+    expect(screen.getByText("Ateliers inconnus, aucune donnée reçue : dev-server-3, dev-server-4.")).toBeTruthy();
+    unmountAll();
+    const environments = structuredClone(await fakeClient().listEnvironments());
+    for (const environment of environments) if (environment.workspaces) environment.workspaces = [];
+    screen = await open("#/projects/demo-site", fakeClient({ environments }));
+    expect(screen.getByText(/^Ateliers inconnus/)).toBeTruthy();
+    expect(screen.queryByText("Aucun atelier")).toBeNull();
+  });
+
+  it("say that what was left could not be looked for", async () => {
+    const client = { ...fakeClient(), listRoutes: () => Promise.reject(new Error("unreachable")) };
+    const screen = await open("#/environments/local", client);
+    expect(await screen.findByText(/^Restes sans application non vérifiés/)).toBeTruthy();
   });
 
   it("copies a URL and says so", async () => {
     const user = userEvent.setup();
-    const screen = await open();
+    const screen = await open("#/projects/demo-site");
     const url = "https://demo-site-fix-login.dev.example.com";
     await user.click(screen.getByRole("button", { name: `Copier l'adresse ${url}`, hidden: true }));
     expect(await navigator.clipboard.readText()).toBe(url);
@@ -110,19 +149,4 @@ describe("the workspaces screen", () => {
       expect(webLink(bad), bad).toBeNull();
     }
   });
-
-  it("has no violation that axe can see without a browser", async () => {
-    await open();
-    expect(await axeViolations()).toEqual([]);
-  });
-});
-
-it("says which environments have no slot left, and counts the leftovers", async () => {
-  const data = fakeClient();
-  const environments = await data.listEnvironments();
-  const local = environments[0]!;
-  local.info!.limits.max_workspaces = local.workspaces!.length;
-  const screen = mount(fakeClient({ environments }), "#/workspaces");
-  expect(await screen.findByText(/local : limite atteinte\./)).toBeTruthy();
-  expect(await screen.findByText(/\d+ worktrees?, \d+ URLs?/)).toBeTruthy();
 });

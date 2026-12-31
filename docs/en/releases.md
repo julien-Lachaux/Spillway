@@ -16,12 +16,16 @@ A file for Linux x86_64 has no suffix. The others end with their target:
 `-aarch64-unknown-linux-gnu`, `-x86_64-pc-windows-msvc.exe` or `-aarch64-pc-windows-msvc.exe`.
 `scripts/release/assets.sh` is the list. There is no build for macOS.
 
+`THIRD-PARTY-LICENSES.txt`, one for every system, holds the [licences of the
+dependencies](#the-licences-of-the-dependencies).
+
 CI builds the release; **the operator signs it on their workstation**. The secret key and
 its passphrase never go to GitHub: not in the repository, not in a secret, not in a job.
 
 | Who | Does |
 | --- | --- |
 | CI, `release native` (read-only) | builds on each of the four systems, with a pinned toolchain: the desktop application with the view embedded, the binaries for ARM64 Linux and those for Windows; checks them as below. Also runs on a pull request to `main` |
+| CI, `dependency-audit` (read-only) | writes `THIRD-PARTY-LICENSES.txt`. Runs on every pull request |
 | CI, `release build` (read-only) | checks the tag, builds the Linux x86_64 binaries with a pinned toolchain on Ubuntu 24.04, checks that the binaries answer the version and run with the glibc of Debian 13, writes the `checksums.txt` of all the files |
 | CI, `release draft` (can write releases) | creates a **draft** release with those files |
 | Operator | checks and signs the draft, then publishes it |
@@ -31,6 +35,24 @@ A draft is invisible to `install`, `self-update` and `spillway-project`.
 Releases are **immutable** (repository setting): once published, a release keeps its files and its
 tag for good. Nothing can be added either, so everything, the signature included, is uploaded to
 the draft. Only the title, the notes and the pre-release and latest marks can still change.
+
+## The licences of the dependencies
+
+Most licences, MIT and BSD among them, ask that their text goes with the programs.
+`scripts/release/licences.ts` writes them all in one file, from the lock files: the crates linked
+into the programs on every target, the Rust standard library, the npm packages of the view and its
+fonts. Never edit the file by hand. To read it, with the Rust toolchain and Node 24:
+
+```bash
+(cd crates/spillway/ui && npm ci --omit=dev --ignore-scripts)
+node scripts/release/licences.ts THIRD-PARTY-LICENSES.txt
+```
+
+CI fails when a dependency has no text, or when an npm package of the view is under a licence that the
+script does not allow (`.github/deny.toml` is the list for the crates). A package without a text of
+its own takes the one of a package of the same repository. If there is none, copy the text of its
+authors, from their repository or an earlier version of the package, to
+`scripts/release/licences/<package>.txt`.
 
 ## Once
 

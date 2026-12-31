@@ -199,7 +199,9 @@ arguments have the same names (`repo`, `branch`, `base`, `slug`, `force`, `proje
 
 `up` creates the worktree, runs the project's `workspace.up` command of
 `.spillway/project.toml` (an argv list, run from the worktree without a shell), audits the
-containers, writes the route and waits for the URL. Calling it again runs the command again.
+containers, writes the route and waits for the URL. Calling it again runs the command again,
+without stopping anything first: the command must replace what already runs, for example with
+`podman compose up --detach --build --force-recreate`, or the application may keep its old code.
 The command receives `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`,
 `SPILLWAY_EDGE_NETWORK`, `SPILLWAY_RUNNER` (empty without a runner) and
 `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, in a group whose
@@ -479,7 +481,8 @@ runs under the same account as its report and log: both are what it says, not pr
 `agent logs` gives the last lines of standard output and error (200 by default, 5000 at most;
 the last 2 to 4 MiB are kept), as they are: **untrusted**.
 
-`workspace changes` gives the head `commit`, whether the worktree is `clean`, how many `commits`
+`workspace changes` gives the head `commit` and its `subject`, whether the worktree is `clean`, how many
+`dirty_files` hold work that no commit has, how many `commits`
 `base` does not have (`origin/<base>` when the clone has it), and the `files` committed since the
 branch left it, with `added` and `removed` lines (`null` for a binary file). It fetches nothing.
 

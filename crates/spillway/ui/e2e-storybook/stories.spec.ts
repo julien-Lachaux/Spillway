@@ -56,6 +56,14 @@ for (const { id, title, name, tags } of all.filter(({ type }) => type === "story
     await show(page, id);
     const found = await axeViolations(page);
     expect(found.filter((violation) => !(isScreen(title) ? SKIP_LINK : PAGE_RULES).test(violation))).toEqual([]);
+    // Chromium at times first draws a text that is between two pixels one pixel higher, and leaves
+    // it there. Laid out again, the page is always drawn the same; the focus stays.
+    await page.evaluate(() => {
+      const { body } = document;
+      body.style.zoom = "1.01";
+      void body.offsetTop;
+      body.style.zoom = "";
+    });
     await expect(page).toHaveScreenshot(`${id}.png`, { fullPage: true, maxDiffPixels: 100 });
   });
 }

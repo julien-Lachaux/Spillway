@@ -376,7 +376,9 @@ fn no_action_reaches_a_silent_or_incompatible_environment() {
             setup.fleet.silence("dev-1");
         }
         setup.fleet.world().sent.clear();
-        for (command, args) in actions().into_iter().chain(publications()) {
+        let args = json!({"environment": "dev-1", "slug": "a"});
+        let merged = [("workspace_down_merged", args)];
+        for (command, args) in actions().into_iter().chain(publications()).chain(merged) {
             assert_eq!(setup.code(command, args), code, "{command}");
         }
         assert!(setup.fleet.world().sent.is_empty(), "nothing was sent");
@@ -2719,4 +2721,81 @@ fn a_page_of_the_documentation_is_opened_by_its_name() {
         assert_eq!(s.code("documentation_open", refused), "invalid_request");
     }
     assert_eq!(s.fleet.world().opened.len(), 1);
+}
+
+#[test]
+fn the_workstation_alone_is_read_between_two_collections() {
+    let setup = setup();
+    // Nothing was collected: the first collection says what is wrong, if anything.
+    assert_eq!(setup.run("local_now", json!({})), Value::Null);
+    assert!(setup.fleet.sent("workspace.list").is_empty());
+
+    setup.fleet.answer("local", "status", status_of(&["demo"]));
+    let waiting = json!({"tasks": [a_task("waiting", Value::Null)]});
+    setup.fleet.answer("local", "task.list", waiting.clone());
+    setup.run("tasks", json!({}));
+    setup.fleet.world().sent.clear();
+
+    let now = setup.run("local_now", json!({}));
+    assert_eq!(now["tasks"][0]["orchestrator"], "local");
+    assert_eq!(now["tasks"][0]["task"]["state"], "waiting");
+    assert_eq!(now["orchestrator"]["projects"], json!(["demo"]));
+    assert!(now["workspaces"][0].is_object());
+    let asked_elsewhere = || {
+        setup
+            .fleet
+            .world()
+            .sent
+            .iter()
+            .any(|(e, _, _)| e != "local")
+    };
+    assert!(!asked_elsewhere());
+    // Nothing moved: what was collected still holds.
+    setup.run("tasks", json!({}));
+    assert!(!asked_elsewhere());
+
+    let running = json!({"tasks": [a_task("running", Value::Null)]});
+    setup.fleet.answer("local", "task.list", running);
+    let now = setup.run("local_now", json!({}));
+    assert_eq!(now["tasks"][0]["task"]["state"], "running");
+    // The next reading never gives the state before.
+    let tasks = setup.run("tasks", json!({}));
+    assert_eq!(tasks["items"][0]["task"]["state"], "running");
+    assert!(asked_elsewhere());
+}
+
+#[test]
+fn a_workstation_that_did_not_answer_says_nothing_of_now() {
+    let setup = setup();
+    setup.fleet.silence("local");
+    setup.run("list_environments", json!({}));
+    assert_eq!(setup.run("local_now", json!({})), Value::Null);
+}
+
+#[test]
+fn a_workstation_without_an_orchestrator_is_not_asked_for_tasks() {
+    let setup = setup();
+    let mut info = sample()["info"].clone();
+    info["roles"] = json!(["dev"]);
+    setup.fleet.answer("local", "environment.info", info);
+    setup.run("list_environments", json!({}));
+    let now = setup.run("local_now", json!({}));
+    assert_eq!(now["tasks"], Value::Null);
+    assert_eq!(now["orchestrator"], Value::Null);
+    assert!(setup.fleet.sent("task.list").is_empty());
+}
+
+#[test]
+fn a_task_that_waits_for_something_else_is_read_again() {
+    let setup = setup();
+    let review = |reason: &str| json!({"tasks": [a_task("review", json!(reason))]});
+    setup.fleet.answer("local", "task.list", review("reviewer"));
+    setup.run("tasks", json!({}));
+    // The same state: only what it waits for differs.
+    setup
+        .fleet
+        .answer("local", "task.list", review("publication"));
+    setup.run("local_now", json!({}));
+    let tasks = setup.run("tasks", json!({}));
+    assert_eq!(tasks["items"][0]["task"]["waiting_reason"], "publication");
 }

@@ -17,7 +17,7 @@ const menu = (folded: boolean) => () => ({
       { screen: "overview", label: "Vue d’ensemble", keys: "g v" },
       { screen: "environments", label: "Environnements", keys: "g e", current: true },
       { screen: "projects", label: "Projets", keys: "g p", state: "is-hovered" },
-      { screen: "workspaces", label: "Ateliers", keys: "g a", state: "is-focused" },
+      { screen: "runners", label: "Runners", keys: "g u", state: "is-focused" },
     ],
   }),
   template: `<nav class="sidebar ${folded ? "folded" : ""}" ${folded ? 'style="--sidebar-now: 60px"' : ""} aria-label="Sections"><ul>

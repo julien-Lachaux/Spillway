@@ -86,6 +86,15 @@ test("grids follow the width of the content, not of the window", async ({ page }
   expect(await overflows(page)).toEqual([]);
 });
 
+test("a long review stays in a block as wide as its card", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, "#/tasks/local%2Ft-2");
+  const card = page.locator("section", { has: page.locator("#task-review") });
+  const [outer, inner] = [(await card.boundingBox())!, (await card.locator("pre").boundingBox())!];
+  expect(inner.width).toBeGreaterThan(outer.width * 0.9);
+  expect(outer.height).toBeLessThan(600);
+});
+
 test("the actions of an environment are in sight in a small window", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 600 });
   await open(page, "#/environments");
@@ -108,7 +117,7 @@ test("the actions of an environment are in sight in a small window", async ({ pa
 
 // A size container must not become the frame of what floats inside it.
 test("the menu of a row stays beside its button", async ({ page }) => {
-  await open(page, "#/workspaces");
+  await open(page, "#/projects/demo-site");
   const menu = page.locator(".row-menu").first();
   await menu.locator("summary").click();
   const button = (await menu.locator("summary").boundingBox())!;

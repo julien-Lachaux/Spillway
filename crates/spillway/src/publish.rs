@@ -15,6 +15,7 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 use spillway_common::repository::{Repository, RepositoryList};
 use spillway_common::request::Actor;
+use spillway_common::workspace::Workspace;
 use spillway_routing::plain;
 
 use crate::client::{self, Environment};
@@ -326,7 +327,7 @@ fn push_failure(failure: Failure) -> Failure {
 }
 
 /// `github` answers with a text: the network, or GitHub.
-fn github_failure(refused: &str, why: String) -> Failure {
+pub fn github_failure(refused: &str, why: String) -> Failure {
     let code = if why.starts_with(github::UNREACHABLE) {
         "github_unreachable"
     } else if why.starts_with("GitHub answered 403") {
@@ -355,6 +356,82 @@ fn title(chosen: Option<&str>, task: &Value) -> Result<String, Failure> {
         )));
     }
     Ok(title)
+}
+
+/// A commit on its way from the environment that holds its branch to GitHub.
+struct Sent<'a> {
+    on: &'a Environment,
+    repository: &'a Repository,
+    /// `owner/name`.
+    slug: &'a str,
+    branch: &'a str,
+    commit: &'a str,
+}
+
+impl Sent<'_> {
+    /// Fetch the branch, compare it, check the commit and push it by its id. The token to open its
+    /// pull request with.
+    fn send(
+        &self,
+        work: &Work,
+        told: Option<&dyn Fn(&str)>,
+        report: &mut dyn FnMut(Step),
+    ) -> Result<github::Token, Failure> {
+        let dir = &self.repository.dir;
+        let safe_dir = dir.starts_with('/')
+            && dir
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c));
+        if !safe_dir {
+            return Err(failed("the environment names an unexpected folder"));
+        }
+        let (url, ssh) = match &self.on.remote {
+            None => (dir.clone(), None),
+            Some(named) => {
+                let folder = environments::folder().map_err(failed)?;
+                let pin = transport::Pin {
+                    name: named.name.clone(),
+                    file: environments::key_file(&folder, &named.name),
+                    learn: false,
+                };
+                let ssh = transport::git_ssh(&pin).map_err(failed)?;
+                (format!("{}:{dir}", named.address), Some(ssh))
+            }
+        };
+        let reference = format!("refs/heads/{}", self.branch);
+        let fetch = [
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--no-recurse-submodules",
+            "--",
+            &url,
+            &reference,
+        ];
+        work.git(ssh.as_deref(), &fetch)
+            .map_err(|f| coded("publication_fetch_failed", f.message))?;
+
+        report(Step::Verify);
+        if work.git(None, &["rev-parse", "FETCH_HEAD"])? != self.commit {
+            return Err(coded(
+                "publication_moved",
+                "the branch moved since it was reviewed or shown: nothing was pushed",
+            ));
+        }
+
+        report(Step::Push);
+        if !work.own_clone {
+            work.check(self.commit, told)?;
+        }
+        // Before anything is sent: without it, no pull request could be opened.
+        let token = linked()?;
+        let forge = format!("git@github.com:{}.git", self.slug);
+        let target = if work.own_clone { "origin" } else { &forge };
+        let spec = format!("{}:{reference}", self.commit);
+        let push = ["push", "--quiet", "--no-recurse-submodules", target, &spec];
+        work.push(&push)?;
+        Ok(token)
+    }
 }
 
 /// Send the reviewed commit of a task to GitHub and open its pull request. `report` hears of each
@@ -400,59 +477,14 @@ pub fn publish(
         None => Work::temporary(branch)?,
     };
 
-    let dir = &repository.dir;
-    let safe_dir = dir.starts_with('/')
-        && dir
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c));
-    if !safe_dir {
-        return Err(failed("the environment names an unexpected folder"));
-    }
-    let (url, ssh) = match &on.remote {
-        None => (dir.clone(), None),
-        Some(named) => {
-            let folder = environments::folder().map_err(failed)?;
-            let pin = transport::Pin {
-                name: named.name.clone(),
-                file: environments::key_file(&folder, &named.name),
-                learn: false,
-            };
-            let ssh = transport::git_ssh(&pin).map_err(failed)?;
-            (format!("{}:{dir}", named.address), Some(ssh))
-        }
+    let sent = Sent {
+        on: &on,
+        repository: &repository,
+        slug,
+        branch,
+        commit,
     };
-    let reference = format!("refs/heads/{branch}");
-    let fetch = [
-        "fetch",
-        "--quiet",
-        "--no-tags",
-        "--no-recurse-submodules",
-        "--",
-        &url,
-        &reference,
-    ];
-    work.git(ssh.as_deref(), &fetch)
-        .map_err(|f| coded("publication_fetch_failed", f.message))?;
-
-    report(Step::Verify);
-    if work.git(None, &["rev-parse", "FETCH_HEAD"])? != commit {
-        return Err(coded(
-            "publication_moved",
-            "the branch moved since it was reviewed: nothing was pushed",
-        ));
-    }
-
-    report(Step::Push);
-    if !work.own_clone {
-        work.check(commit, choice.told)?;
-    }
-    // Before anything is sent: without it, no pull request could be opened.
-    let token = linked()?;
-    let forge = format!("git@github.com:{slug}.git");
-    let target = if work.own_clone { "origin" } else { &forge };
-    let spec = format!("{commit}:{reference}");
-    let push = ["push", "--quiet", "--no-recurse-submodules", target, &spec];
-    work.push(&push)?;
+    let token = sent.send(&work, choice.told, report)?;
 
     report(Step::PullRequest);
     let base = repository.default_branch.as_deref().unwrap_or("main");
@@ -469,6 +501,75 @@ pub fn publish(
         repository: slug.into(),
         number,
     })
+}
+
+/// Whether Git takes this name for a branch, and nothing else can be read in it.
+fn is_branch(name: &str) -> bool {
+    let mut command = Command::new("git");
+    programs::quiet(&mut command);
+    let known = command
+        .args(["check-ref-format", &format!("refs/heads/{name}")])
+        .stdin(Stdio::null())
+        .status();
+    !name.starts_with('-') && known.is_ok_and(|s| s.success())
+}
+
+/// Send the branch of a workspace, filled by hand, and open its pull request, or find the one that
+/// is open. `commit` is the one the operator was shown: nothing else is sent. Answers its number.
+pub fn publish_workspace(
+    on: &Environment,
+    slug: &str,
+    title: &str,
+    commit: &str,
+    actor: &Actor,
+    report: &mut dyn FnMut(Step),
+) -> Result<u64, Failure> {
+    report(Step::Fetch);
+    let title = self::title(Some(title), &Value::Null)?;
+    let read = |command| on.read(command, Map::new(), actor);
+    let workspaces = read("workspace.list")
+        .and_then(|mut data| {
+            let all = data.get_mut("workspaces").map(Value::take);
+            client::typed::<Vec<Workspace>>(all.unwrap_or_default())
+        })
+        .map_err(|p| of(&on.name, &p))?;
+    let workspace = workspaces
+        .into_iter()
+        .find(|w| w.slug == slug)
+        .ok_or_else(|| coded("unknown_workspace", "the environment has no such workspace"))?;
+    let repository = read("repo.list")
+        .and_then(client::typed::<RepositoryList>)
+        .map_err(|p| of(&on.name, &p))?
+        .repositories
+        .into_iter()
+        .find(|r| r.project == workspace.project)
+        .ok_or_else(|| failed("the environment does not say where this project comes from"))?;
+    let github = self::slug(&repository)?;
+    let base = repository.default_branch.as_deref().unwrap_or("main");
+    let branch = workspace.branch.as_str();
+    // Never a branch that pull requests protect, nor work that a task has reviewed.
+    if [base, "main", "master"].contains(&branch) || branch.starts_with("task/") {
+        return Err(coded(
+            "invalid_state",
+            "no pull request is opened from a main branch, and a task publishes its own",
+        ));
+    }
+    if !is_branch(branch) || !plain_word(slug) {
+        return Err(failed("the environment names an unexpected branch"));
+    }
+    let sent = Sent {
+        on,
+        repository: &repository,
+        slug: github,
+        branch,
+        commit,
+    };
+    let token = sent.send(&Work::temporary(slug)?, None, report)?;
+
+    report(Step::PullRequest);
+    let (number, _) = github::open_pull_request(&token, github, branch, base, &title, "")
+        .map_err(|why| github_failure("pull_request_refused", why))?;
+    Ok(number)
 }
 
 /// The number of the task's pull request, and what GitHub says of it now.
@@ -547,6 +648,16 @@ mod tests {
             "github/acme/demo/more",
         ] {
             assert_eq!(on_github(refused), None, "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_branch_is_a_name_git_takes() {
+        for good in ["fix", "feat/a-b", "feat/é#1"] {
+            assert!(is_branch(good), "{good:?}");
+        }
+        for bad in ["", "-x", "a b", "a:b", "a..b", "../x", "a/", "a\n"] {
+            assert!(!is_branch(bad), "{bad:?}");
         }
     }
 

@@ -222,6 +222,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `containers`, `logs` | `environment`, `slug` | usage, lines | `workspace.stats`, `workspace.logs` |
 | `orchestrators` | | processes and per-project place | orchestrator `status` |
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
+| `local_now` | | `{workspaces, orchestrator, tasks}` of the workstation alone, each `null` when it did not say; `null` when the workstation did not answer the last collection, or before the first | `workspace.list`, orchestrator `status`, `task.list`, without any connection |
 | `activity` | | events, newest first | orchestrator `event.list` |
 | `journal` | | `{items, missing, unreadable: [{environment, lines}]}`: 2000 lines at most, newest first; each is `{environment, at}` with an `entry`, an `event` or a `pass`. `unreadable`: how many attempt lines the environment or this client could not read | `journal.export`, database, orchestrator `rule.runs` |
 | `configuration` | | thresholds, shortcuts, providers, `unanswered` (environments that gave none), `welcome`, `defaults`, `notifications`, `version` (the client's) | client settings, `provider.list` |
@@ -246,6 +247,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | --- | --- | --- |
 | `workspace_up` | `environment`, `project`, `branch`, `base?` | `workspace.up`; answers with the slug |
 | `workspace_down` | `environment`, `slug` | `workspace.down`, never with `force` |
+| `workspace_down_merged` | `environment`, `slug` | `workspace.down`, never with `force`, for a workspace whose work is merged. GitHub and the environment are asked at that moment, never what was shown: refused with `not_on_github`, `not_merged`, `not_all_merged` (its commit, from `workspace.changes`, is not the last one of the merged pull request) or `worktree_dirty` |
 | `workspace_open` | `environment`, `slug` | `workspace.show`, then opens its URL in the browser |
 | `worktree_remove` | `environment`, `path` | `worktree.remove`, never with `force` |
 | `route_remove` | `environment`, `address` | `route.remove` |
@@ -261,6 +263,10 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_approve` | `orchestrator`, `task`, `repository?`, `passphrase?` | `task.approve` by `operator`: the highest level of the workstation's matrix when the task waits for an approval, else the level of the task. At a remote orchestrator, under the operator account, for `repository` (`owner/name`): the one the view showed, required there |
 | `task_lower_level` | `orchestrator`, `task`, `level` | `task.lower-level` |
 | `task_review` | `orchestrator`, `task` | `task.review` |
+| `workspaces_on_github` | `fresh?` | what GitHub has of the branch of each workspace, by `<environment>/<slug>`: `{branch, pull_request}`, `pull_request` being `null` or `{number, title, state, commit}`: the open one of this branch, else the last one; `state` is `draft`, `open`, `merged` or `closed`, `commit` its last commit (compare it before acting on a merge: a branch may have gone on). No entry for a repository of another forge, or one GitHub refuses; `null` when GitHub is not linked or does not answer. Kept for a minute, unless `fresh` (the operator asks for a reading) or an action was done since |
+| `workspace_branch` | `environment`, `slug` | what a pull request of its branch would hold: the fields of `task_publication_recap`, the `subject` of the last commit, `uncommitted` (files that no commit holds; `null`: some, number not known), `workflows` (the commits change `.github/workflows`; `null`: not known) and `pushed` (GitHub has this commit; `null`: it cannot be asked) |
+| `workspace_publish` | `environment`, `slug`, `title`, `commit` | for work done by hand, that no task reviewed: the same steps as `task_publish`, from the same temporary repository. `commit` is the one of `workspace_branch`; if the branch has another one, nothing is sent (`publication_moved`). Never from the default branch, `main`, `master` or a `task/` branch (`invalid_state`). Finds a pull request already open; answers with its number |
+| `workspace_publication` | `environment`, `slug` | as `task_publication` |
 | `task_publication_recap` | `orchestrator`, `task` | what would be sent: repository and whether it is public, branch, base, reviewed commit, counts from `workspace.changes`, and `release_key`: whether this workstation can check the signature of a pinned version |
 | `task_publish` | `orchestrator`, `task`, `title`, `commit` | as `spillway task publish`, without a clone; `commit` is the one of the recap, and another reviewed commit is refused (`publication_outdated`); `publication_check_unavailable` is a fault of the workstation, `publication_check_failed` of the work; answers with the number of the pull request |
 | `task_publication` | `orchestrator`, `task` | `null`, or `{step, failure}` of the last publication since the application started; `step` is `fetch`, `verify`, `push` or `pull_request`, `failure` is `{code, subject, output[]}` |
@@ -374,7 +380,7 @@ itself is used.
 
 ### Overview, journal and deploy keys
 
-- **Overview**: links to a new workspace and a new task, and one card per project an orchestrator
+- **Overview**: links to a new task, and one card per project an orchestrator
   manages, with its place and its tasks by state.
 - **Journal**: filters by environment, project, agent, type and severity. A line is an
   attempt, a pass of a rule or an event the workstation observed ("Who records what"). The severity
@@ -512,7 +518,7 @@ itself is used.
 - **Messages**: what an action did is said for 4.5 seconds. A failure stays where the action is; if
   its screen was left, it is alerted for 9 seconds. A message can be closed, and stays while the
   pointer or the focus is on it.
-- **Keys**: `n` new workspace, `t` new task, `?` Configuration > Raccourcis clavier, `/` and
+- **Keys**: `t` new task, `?` Configuration > Raccourcis clavier, `/` and
   `Ctrl K` the palette. The configuration changes all but `Ctrl K`. A default already given to
   another action by the operator leaves its own action without a key.
 - **First launch**: the screen opens in place of the overview when the client starts with no
@@ -529,6 +535,10 @@ itself is used.
   it. Reads of one environment pass the same gate, unless the curve is already in memory.
 - `list_environments`, `attention`, `projects`, `tasks` and the other commands that need every
   environment share one collection for 5 seconds; an action drops it.
+- `local_now` asks the workstation only, whatever the age of that collection, and drops it when a
+  workspace or the state of a task differs. The view asks it every 5 seconds while it is visible and
+  no action runs, shows the progress of the tasks, and reads everything again when more than that
+  moved.
 - A command that reads every environment also runs `environment.check`: it only reports.
 - An environment that does not answer shows the last known state. One that answers shows nothing
   old: what it did not say is unknown.
@@ -536,8 +546,9 @@ itself is used.
 - At most 500 tasks are read per orchestrator; beyond, it is named in `missing`.
 - Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
   `[thresholds]`, `[shortcuts]`, `[welcome]`, `[notifications]`, `[approvals]`). A threshold is from 1 to 100. A key is one character:
-  a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`,
-  `task-new`, `help` and `context-help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
+  a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`
+  (an action that is gone, still accepted from an older file), `task-new`, `help` and `context-help`; none is
+  used twice. `[welcome]` has `closed` (boolean) and `skipped`
   (among `environment`, `github`, `project`), and `step` (one of them) until it is closed; it is written only once it differs from the default, as
   `[notifications]` is, so that a client without it still reads the file.
 - A provider that was not tested has `responds: null`.

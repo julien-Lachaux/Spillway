@@ -458,6 +458,33 @@ export interface PublicationRecap {
   release_key: boolean;
 }
 
+/** The branch of a workspace, against the default branch and GitHub. */
+export interface WorkspaceBranch extends PublicationRecap {
+  /** The first line of the message of the last commit; empty when not known. */
+  subject: string;
+  /** Files that no commit holds: they are not sent. `null`: some, their number is not known. */
+  uncommitted: number | null;
+  /** The commits change a GitHub workflow; `null`: not known. */
+  workflows: boolean | null;
+  /** GitHub has this commit already; `null`: it cannot be asked. */
+  pushed: boolean | null;
+}
+
+/** What GitHub has of the branch of a workspace. */
+export interface OnGithub {
+  branch: boolean;
+  /** Of those opened from this branch, the open one, else the last one. */
+  pull_request: BranchPullRequest | null;
+}
+
+export interface BranchPullRequest {
+  number: number;
+  title: string;
+  state: "draft" | "open" | "merged" | "closed";
+  /** Its last commit. */
+  commit: string;
+}
+
 export interface TrackedTask {
   orchestrator: string;
   task: Task;
@@ -477,6 +504,13 @@ export interface Orchestrator {
   projects: string[];
   /** Those of `projects` that were stopped, alone. */
   stopped: string[];
+}
+
+/** What moves by itself on this workstation; `null`: it did not say. */
+export interface LocalNow {
+  workspaces: Workspace[] | null;
+  orchestrator: Orchestrator | null;
+  tasks: TrackedTask[] | null;
 }
 
 export interface Activity {

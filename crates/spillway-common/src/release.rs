@@ -22,6 +22,10 @@ pub const UNSUFFIXED_TARGET: &str = "x86_64-unknown-linux-gnu";
 /// Where root puts the public half of the release key, from `/`. No key is compiled in.
 pub const KEY_FILE: &str = "etc/spillway/release.pub";
 
+/// The licences of what the binaries are built with, for every target: they ask to be handed over
+/// with them.
+pub const LICENCES: &str = "THIRD-PARTY-LICENSES.txt";
+
 /// Largest release key file read.
 pub const MAX_KEY: u64 = 4096;
 

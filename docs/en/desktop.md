@@ -39,8 +39,10 @@ checks its list of commands, its permissions, its content security policy and it
   Tasks are a tab of "Orchestrateur"; "Activité" is reached from the palette.
 - The arrows at the top of the menu go back one screen and forward again; detail screens show the section
   they belong to.
-- A new workspace, a new task and a new environment are dialogs over their list; "Annuler" or
-  Escape goes back.
+- A new task and a new environment are dialogs over their list; "Annuler" or Escape goes back.
+- Workspaces have no section of their own: the page of a project lists its own, the page of an environment
+  those it holds. A task creates its workspace. "Supprimer les ateliers fusionnés" removes those whose
+  pull request is merged and that hold nothing else.
 - A screen about an environment that does not answer, or speaks another contract, says so above
   its content, with what to do.
 - What waits for you has the colour of what it asks for, on the overview and in the notifications: red for a
@@ -52,8 +54,8 @@ checks its list of commands, its permissions, its content security policy and it
   tasks, and ends with the client's version.
 - The palette lists actions, screens, environments, projects, workspaces, tasks and documentation by
   category; typing the name of a category shows all it holds.
-- Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `n` for a new workspace,
-  `t` for a new task, `h` for the help of the screen, `?` for the list of keys, where all but `Ctrl K` can be changed.
+- Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `t` for a new task,
+  `h` for the help of the screen, `?` for the list of keys, where all but `Ctrl K` can be changed.
   `Ctrl` and the wheel, `Ctrl +` and `Ctrl −` zoom in and out from any screen, `Ctrl 0` goes back to 100 %.
   `Alt ←`, `Alt →` and `F5` go back, forward and read the data again. The arrows move inside a row's "⋯".
 - At the top of the menu are back, forward and "Actualiser", then "Chercher ou agir", which opens the palette.
@@ -66,7 +68,7 @@ checks its list of commands, its permissions, its content security policy and it
   matrix picks one, there is no manual choice. A level 5 task can be validated as it is created. A
   task that waits for the highest level can be approved, or moved to the level below. On a remote
   orchestrator, approving asks for the [operator key](#approving-commands).
-- "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
+- "Aperçu" leads to a new task and shows each project's orchestrator. "Journal"
   filters by environment, project, agent, type and severity. It shows the
   attempts of the agents, the passes of the rules, and what changed in workspaces, environments and
   projects. Those last changes are noticed by this application when it reads the environments: one made
@@ -82,6 +84,17 @@ checks its list of commands, its permissions, its content security policy and it
   takes at once; "Seuils d'alerte" can give an environment thresholds of its own. "Affichage" zooms the
   whole window, from 80 to 200 %, and sets its main colour among seven; the next start keeps both. A state
   that would be taken for the colour chosen changes its own; the logo stays pink.
+- The name of a branch opens its page on GitHub, on the page of a workspace, on that of a task and in
+  "Restes sans application". Where the name opens the workspace, "GitHub" is beside it. A branch that
+  GitHub does not have says so, and one of another forge stays a text.
+- The page of a workspace says what became of the pull request of its branch (draft, open, merged or closed)
+  with a link to it, and so does the table of the workspaces of a project. For work done by hand, "Créer une
+  pull request…" opens one after a summary: the commits, the files that will not leave because no commit
+  has them, and a warning when the repository is public or the branch changes its GitHub workflows, which
+  may run with its secrets as soon as it is sent. Only the commit of the summary is sent, from this
+  workstation and with your access to GitHub; nothing had it reviewed, and Spillway never merges. When your
+  app may not open pull requests, "Créer sur GitHub" opens GitHub's own page. A task publishes its own work:
+  nothing is offered here until it is done or has failed.
 - A workspace has the tabs "Informations" and "Journaux". The page of an environment or a project
   checks a deploy key on request; the rotation command is shown, not run.
 - "Documentation" holds the guide and the glossary, in English and French: they are part of the
@@ -97,9 +110,11 @@ checks its list of commands, its permissions, its content security policy and it
 ## How fresh the data is
 
 The window reads everything again every minute while it is visible, and at once when you come back to it
-after more than 30 seconds. What is shown stays until the answer, and the time of the last reading is at the top,
-and the menu has an "Actualiser" button to read at once. The settings are not read again: a change made to their
-files outside the application shows after the next action, or at the next start.
+after more than 30 seconds. The workspaces, the orchestrator and the tasks of the workstation, which need no
+connection, are read every 5 seconds, and each time you come back to the window: what changed there shows
+without waiting for the minute. What is shown stays until the answer, the time of the last full reading is at
+the top, and the menu has an "Actualiser" button to read at once. The settings and the model providers are read
+again by that button, and every minute while "Configuration" is open.
 
 ## Alerts, icon and background
 
@@ -268,6 +283,8 @@ needs the programs listed above and the system's webview:
 - Windows: the WebView2 runtime, part of Windows 11 and of up-to-date Windows 10.
 - Linux: WebKitGTK 4.1, in the package `webkit2gtk4.1` on Fedora and `libwebkit2gtk-4.1-0` on
   Debian or Ubuntu.
+
+The licences of the software it holds are in `THIRD-PARTY-LICENSES.txt`, in the same release.
 
 Check the file against `checksums.txt`, whose [minisign signature](releases.md) covers it, with
 [minisign](https://jedisct1.github.io/minisign/) 2 or later and the three files in one folder. On

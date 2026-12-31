@@ -1,4 +1,4 @@
-import { choose, expect, open, test } from "./fixtures";
+import { expect, open, test } from "./fixtures";
 
 test("a deploy key is checked from the keyboard", async ({ page }) => {
   await open(page, "#/projects/demo-api");
@@ -15,17 +15,6 @@ test("the tabs of a workspace are reached and changed with the keyboard", async 
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Journaux" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("heading", { level: 2, name: "Journaux" })).toBeVisible();
-});
-
-test("the filters of the workspaces are cleared from the keyboard", async ({ page }) => {
-  await open(page, "#/workspaces");
-  const environment = page.getByLabel("Environnement", { exact: true });
-  await choose(page, environment, "local");
-  await choose(page, page.getByLabel("Projet", { exact: true }), "demo-api");
-  await page.getByRole("button", { name: "Effacer les filtres" }).focus();
-  await page.keyboard.press("Enter");
-  await expect(environment).toBeFocused();
-  await expect(environment).toHaveText("Tous les environnements");
 });
 
 test("walks the orchestrator tabs with the keyboard", async ({ page }) => {
@@ -50,7 +39,7 @@ test("shows each project's orchestrator on the overview", async ({ page }) => {
   await page.goto("/#/overview");
   const section = page.getByRole("region", { name: "Orchestrateur" });
   await expect(section.getByRole("link", { name: "demo-site" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Nouvel atelier" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Nouvelle tâche" })).toBeVisible();
 });
 
 test("moves between the configuration rubrics by the keyboard", async ({ page }) => {

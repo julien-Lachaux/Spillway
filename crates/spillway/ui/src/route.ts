@@ -18,9 +18,10 @@ export const screens = [
   "docs",
 ] as const;
 export type Screen = (typeof screens)[number];
-/** The sections of the sidebar. Tasks are a tab of the orchestrator; activity is in the palette. */
-export type Section = Exclude<Screen, "tasks" | "activity">;
-export const sections = screens.filter((s): s is Section => s !== "tasks" && s !== "activity");
+/** The sections of the sidebar. Tasks are a tab of the orchestrator; activity is in the palette; a
+ * workspace is reached from its project or its environment. */
+export type Section = Exclude<Screen, "workspaces" | "tasks" | "activity">;
+export const sections = screens.filter((s): s is Section => s !== "workspaces" && s !== "tasks" && s !== "activity");
 /** Screens outside the sections: the first launch, and the three things it asks for; a new group; and
  * what waits for the approval of the operator. */
 export const places = ["approvals", "welcome", "add-environment", "new-project", "new-group", "link-github"] as const;
@@ -46,6 +47,8 @@ export function href(screen: Place, item?: string, part?: string): string {
 export function parse(hash: string): Route {
   const [, name, item, part = null] = hash.split("/");
   const screen: Place = [...places, ...followed].find((p) => p === name) ?? screens.find((s) => s === name) ?? "overview";
+  // The list of the workspaces and its form are gone, not their old addresses: the projects show them.
+  if (screen === "workspaces" && (!item || item === "new")) return { screen: "projects", item: null, part: null };
   try {
     return { screen, item: item ? decodeURIComponent(item) : null, part };
   } catch {

@@ -21,10 +21,9 @@ const lines: JournalLine[] = [
 ];
 
 describe("the overview", () => {
-  it("leads to a new workspace and a new task, and shows each project's orchestrator", async () => {
+  it("leads to a new task, and shows each project's orchestrator", async () => {
     const screen = mount(fakeClient(), "#/overview");
     const link = (name: string) => screen.findByRole("link", { name });
-    expect((await link("Nouvel atelier")).getAttribute("href")).toBe("#/workspaces/new");
     expect((await link("Nouvelle tâche")).getAttribute("href")).toBe("#/tasks/new");
     const section = screen.getByRole("region", { name: "Orchestrateur" });
     expect(within(section).getByRole("link", { name: "demo-site" })).toBeTruthy();

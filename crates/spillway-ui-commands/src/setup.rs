@@ -412,7 +412,7 @@ impl<F: Fleet> App<F> {
             .collect())
     }
 
-    fn listed(&self, name: &str) -> Result<Environment, CommandError> {
+    pub(crate) fn listed(&self, name: &str) -> Result<Environment, CommandError> {
         Environment::listed(&self.config, name)
             .map_err(|e| CommandError::new("local_data", e))?
             .ok_or_else(|| invalid(format!("no environment is named '{name}'")))

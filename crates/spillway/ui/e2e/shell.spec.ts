@@ -154,13 +154,13 @@ test("the first launch opens with the symbol and the font of the brand", async (
 });
 
 test("a dialog covers the cells of a table that stay in place", async ({ page }) => {
-  await open(page, "#/workspaces");
+  await open(page, "#/projects/demo-site");
   const cell = page.getByRole("row", { name: /fix\/login/ }).getByRole("button").last();
   const { x, y, width, height } = (await cell.boundingBox())!;
   const onTop = () =>
     page.evaluate(([left, top]) => !!document.elementFromPoint(left, top)?.closest("table"), [x + width / 2, y + height / 2] as const);
   expect(await onTop()).toBe(true);
-  await page.getByRole("link", { name: "Nouvel atelier" }).click();
+  await page.keyboard.press("t");
   await expect(page.getByRole("dialog")).toBeVisible();
   expect(await onTop()).toBe(false);
 });
@@ -193,10 +193,10 @@ test("the bell opens with the keyboard and gives the focus back", async ({ page 
   await expect(title(page)).toBeFocused();
 });
 
-test("n opens a new workspace, ? the shortcuts, and the palette both", async ({ page }) => {
+test("t opens a new task, ? the shortcuts, and the palette both", async ({ page }) => {
   await open(page, "#/overview");
-  await page.keyboard.press("n");
-  await expect(title(page)).toHaveText("Nouvel atelier");
+  await page.keyboard.press("t");
+  await expect(title(page)).toHaveText("Nouvelle tâche");
   // A form is a dialog, where the shortcuts are not heard.
   await page.keyboard.press("Escape");
   await expect(title(page)).toHaveText("Aperçu");
@@ -204,9 +204,9 @@ test("n opens a new workspace, ? the shortcuts, and the palette both", async ({ 
   await expect(page.getByRole("heading", { level: 2, name: "Raccourcis clavier" })).toBeFocused();
 
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox").fill("nouvel atelier");
+  await page.getByRole("combobox").fill("nouvelle tâche");
   await page.keyboard.press("Enter");
-  await expect(title(page)).toHaveText("Nouvel atelier");
+  await expect(title(page)).toHaveText("Nouvelle tâche");
 });
 
 test("a message stays over the next screen, then leaves", async ({ page }) => {

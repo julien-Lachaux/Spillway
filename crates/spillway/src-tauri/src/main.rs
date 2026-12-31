@@ -67,12 +67,14 @@ commands! {
     projects();
     orchestrators();
     tasks();
+    local_now();
     activity();
     journal();
     configuration();
     save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, environment_thresholds: Option<Value>, shortcuts: Option<Value>, welcome: Option<Value>, notifications: Option<Value>, defaults: Option<Value>, ssh_agent: Option<bool>);
     workspace_up(environment: String, project: String, branch: String, base: Option<String>);
     workspace_down(environment: String, slug: String);
+    workspace_down_merged(environment: String, slug: String);
     workspace_open(environment: String, slug: String);
     worktree_remove(environment: String, path: String);
     route_remove(environment: String, address: String);
@@ -83,6 +85,10 @@ commands! {
     task_retry(orchestrator: String, task: String);
     task_approve(orchestrator: String, task: String, repository: Option<String>, passphrase: Option<String>);
     task_review(orchestrator: String, task: String);
+    workspaces_on_github(fresh: Option<bool>);
+    workspace_branch(environment: String, slug: String);
+    workspace_publish(environment: String, slug: String, title: String, commit: String);
+    workspace_publication(environment: String, slug: String);
     task_publication_recap(orchestrator: String, task: String);
     task_publish(orchestrator: String, task: String, title: String, commit: String);
     task_publication(orchestrator: String, task: String);
