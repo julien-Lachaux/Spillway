@@ -252,7 +252,7 @@ describe("the settings of an environment", () => {
 
   it.each([
     ["not listed", []],
-    ["silent", [{ environment: "local", state: "unknown" as const, since: null, version: null, projects: [], stopped: [] }]],
+    ["silent", [{ environment: "local", state: "unknown" as const, since: null, version: null, projects: [], stopped: [], own: false }]],
   ])("asks a confirmation to remove an orchestrator that is %s", async (_, orchestrators) => {
     const environments = structuredClone(fake.environments) as unknown as EnvironmentSnapshot[];
     environments[0]!.info!.roles = ["sensei", "dev", "orchestrator"];

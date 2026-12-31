@@ -234,6 +234,8 @@ pub struct Runs {
     pub prepare: Vec<String>,
     pub env: BTreeMap<String, String>,
     pub env_template: Option<String>,
+    /// `None` too while it is to be decided.
+    pub image: Option<String>,
 }
 
 pub fn runs(text: &str) -> Result<Runs, ContractError> {
@@ -263,6 +265,10 @@ pub fn runs(text: &str) -> Result<Runs, ContractError> {
             .filter_map(|(name, value)| Some((name.clone(), string(value)?)))
             .collect(),
         env_template: runs.get("env_template").and_then(string),
+        image: runs
+            .get("image")
+            .and_then(string)
+            .filter(|image| image != definition::TO_BE_DECIDED),
     })
 }
 

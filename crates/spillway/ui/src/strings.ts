@@ -110,7 +110,7 @@ export const waitingReason: Record<NonNullable<Task["waiting_reason"]>, string> 
   no_environment: "aucun environnement",
   limit: "limite atteinte",
   no_model: "aucun modèle",
-  runner: "le runner",
+  runner: "de quoi lancer les tests",
   operator: "une décision de l'opérateur",
   environment_unreachable: "environnement injoignable",
   reviewer: "le relecteur",
@@ -398,7 +398,7 @@ export const text = {
   activeOrchestrator: "Actif",
   orchestratorRuns: (where: string, since: string | null, running: number) =>
     `${where}${since ? ` depuis ${since}` : ""}. ${running} tâche${running > 1 ? "s" : ""} en cours.`,
-  processNote: "Le processus du poste ne tourne que tant que le poste est allumé. Le service d'un environnement distant continue sans le poste.",
+  processNote: "Le processus du poste, démarré par Spillway, s'arrête quand vous quittez Spillway. Le service d'un environnement distant continue sans le poste.",
   retryTaskName: "Relancer la tâche",
   retryBlocked: "Son atelier n'est pas en marche : relancez d'abord l'atelier.",
   approveLevel5: "Valider le niveau 5",
@@ -613,7 +613,6 @@ export const text = {
   groupColumns: ["Groupe", "Projets", "Ateliers", "Contexte partagé"],
   ungrouped: "Hors groupe :",
   newTask: "Nouvelle tâche",
-  noTaskTarget: "Aucun orchestrateur en marche ne gère de projet.",
   taskTargetGone: "Le projet choisi ne peut plus recevoir de tâche : son orchestrateur ne le gère plus ou ne répond pas. Choisissez-en un autre, ou attendez.",
   targetName: (project: string, orchestrator: string) => `${project} (orchestrateur ${orchestrator})`,
   taskTitle: "Titre",
@@ -1197,8 +1196,8 @@ export const emptyText = {
   projects: { title: "Aucun projet", why: "Créez un dépôt depuis zéro, ou liez un dépôt GitHub existant. Spillway ajoute le dossier .spillway/ de départ puis le clone sur l'environnement choisi." },
   clones: { title: "Aucun clone", why: "Aucun environnement lu ne porte de clone de ce projet." },
   tasks: { title: "Aucune tâche", why: "Une tâche confie un travail à un agent sur une branche. Créez-en une, ou liez-la à une carte Trello." },
-  orchestrated: { title: "Aucun projet confié à un orchestrateur", why: "Un projet est confié à un orchestrateur quand il est déployé." },
-  processes: { title: "Aucun processus", why: "Aucun orchestrateur ne tourne." },
+  orchestrated: { title: "Aucun projet confié à un orchestrateur", why: "Démarrez un orchestrateur, puis confiez-lui un projet depuis la page de ce projet." },
+  processes: { title: "Aucun processus", why: "Aucun orchestrateur ne tourne. Celui de ce poste se démarre ci-dessus." },
   rules: { title: "Aucune règle", why: "Les règles sont définies dans le dossier .spillway/ de chaque projet. Créez ou liez un projet pour en voir." },
   journal: { title: "Aucun événement", why: "Le journal se remplit dès qu'un environnement, un atelier ou une tâche entre en jeu." },
   activity: { title: "Aucun événement", why: "Ce que font les agents et les orchestrateurs apparaîtra ici." },
@@ -1240,6 +1239,97 @@ export const orchestratorText = {
   agreeMove: "Arrêter ces tâches avant la bascule. Elles repassent « en attente » et reprendront sous le nouvel orchestrateur.",
   agreeStop: "Arrêter ces tâches. Elles repassent « en attente » et reprendront quand l'orchestrateur sera relancé.",
   one: "Un seul orchestrateur peut être actif par projet : en passer un en marche arrête l'autre. Le choix de l'environnement d'exécution de chaque tâche est indépendant.",
+};
+
+/** The orchestrator of this workstation. */
+export const ownOrchestratorText = {
+  title: "Orchestrateur de ce poste",
+  about: "Il distribue les tâches aux agents. Il tourne tant que Spillway est ouvert, fenêtre réduite comprise, et s'arrête quand vous quittez Spillway.",
+  stay: "Restez près de ce poste pendant qu'il travaille. Il n'est pas relancé tout seul à la prochaine ouverture.",
+  first: "Au premier démarrage, Spillway télécharge son programme s'il manque.",
+  elsewhere: "Il a été démarré hors de Spillway (terminal ou service) : arrêtez-le là où vous l'avez lancé.",
+  absent: "Spillway n'est pas installé sur ce poste : utilisez l'orchestrateur d'un environnement distant.",
+  silent: "Ce poste ne répond pas.",
+  since: (at: string) => `Démarré le ${at}.`,
+  start: "Démarrer",
+  startName: "Démarrer l'orchestrateur de ce poste",
+  started: "L'orchestrateur de ce poste est démarré.",
+  stop: "Arrêter",
+  stopName: "Arrêter l'orchestrateur de ce poste",
+  stopped: "L'orchestrateur de ce poste est arrêté.",
+  stopTitle: "Arrêter l'orchestrateur de ce poste ?",
+  stopDetail: "Aucune tâche ne sera distribuée et aucune règle ne se déclenchera jusqu'au prochain démarrage. Les agents déjà lancés finissent leur session : leur travail est repris au prochain démarrage.",
+  atWork: "Tâches en cours",
+};
+
+/** Quitting while agents work on this workstation. */
+export const quitText = {
+  title: (tasks: number) => (tasks > 1 ? "Des tâches sont en cours" : "Une tâche est en cours"),
+  detail: (tasks: number) =>
+    tasks > 1
+      ? "Si vous quittez Spillway maintenant, elles n'avancent plus. Laissez-les finir, ou arrêtez-les avant de quitter."
+      : "Si vous quittez Spillway maintenant, elle n'avance plus. Laissez-la finir, ou arrêtez-la avant de quitter.",
+  heading: (tasks: number) => (tasks > 1 ? "Tâches en cours" : "Tâche en cours"),
+  finish: "Laisser finir",
+  finishDetail: "« Laisser finir » garde Spillway ouvert : quittez-le une fois le travail fini.",
+  stop: "Arrêter et quitter",
+  stopDetail:
+    "« Arrêter et quitter » arrête les agents de ce poste : les tâches reprennent au prochain démarrage de l'orchestrateur. Sur un autre environnement, un agent déjà au travail finit sa session.",
+  stopping: "Arrêt en cours…",
+  anyway: "Quitter quand même",
+};
+
+/** What a project needs before one of its tasks can start. */
+export const readyText = {
+  title: "Avant de lancer une tâche",
+  lead: (project: string) => `Ce qu'il faut pour que les agents travaillent sur ${project}.`,
+  state: { done: "Prêt", todo: "À faire", unknown: "Inconnu", note: "À savoir" },
+  orchestrator: {
+    name: "Un orchestrateur en marche",
+    local: "Celui de ce poste. Il tourne tant que Spillway est ouvert.",
+    remote: (environment: string) => `Celui de ${environment}, choisi dans la configuration.`,
+    see: "Voir l'environnement",
+  },
+  assigned: {
+    name: "Le projet confié à l'orchestrateur",
+    about: "Rien ne démarre pour autant : une tâche se crée à la main et les règles restent inactives.",
+    stopped: "Ce projet a été arrêté dans son orchestrateur.",
+    noRepository: "Impossible d'ici : aucun clone de ce projet sur un environnement qui répond n'a de dépôt GitHub.",
+    give: "Confier",
+    giveName: (project: string) => `Confier ${project} à l'orchestrateur`,
+    given: "Le projet est confié à l'orchestrateur.",
+    startFirst: "Démarrez d'abord l'orchestrateur.",
+    see: "Voir les projets de l'orchestrateur",
+  },
+  matrix: {
+    name: "Une matrice de modèles",
+    about: "Le fichier routing.toml dit quels modèles servent à chaque niveau.",
+    remote: "L'orchestrateur distant applique sa copie, que ce poste ne lit pas.",
+    see: "Écrire la matrice",
+  },
+  provider: {
+    name: "Un fournisseur de modèles configuré",
+    about: "Sur un environnement où le projet est cloné.",
+    unknown: "Il se lit une fois le projet confié à un orchestrateur en marche.",
+    see: "Voir les fournisseurs",
+  },
+  agents: {
+    name: "Les agents autorisés sur un environnement",
+    about: "En mode Standard, le dépôt doit être déclaré fiable. En mode Sandbox ou Conteneur, rien à faire.",
+    seeMode: "Changer le mode des agents",
+  },
+  runner: {
+    name: "De quoi lancer les tests",
+    about: "Aucun runner n'est rattaché aux environnements de ce projet. S'il déclare des tests, ses tâches attendront avant la relecture.",
+    here: "Sans runner, ce poste lance les tests du projet dans un conteneur, un run à la fois. Il faut une image déclarée par le projet (runs.image) et déjà présente sur ce poste.",
+    see: "Voir les runners",
+  },
+  noProject: { title: "Aucun projet", why: "Une tâche porte sur un projet : créez-en un ou liez un dépôt existant." },
+  unlisted: "Un projet manque dans la liste ? Aucun orchestrateur en marche ne le gère.",
+  toProjects: "Ouvrir sa page pour le lui confier",
+  isolate: (level: number) =>
+    `Au niveau ${level}, cette tâche sera refusée : la machine est partagée et ce projet est en mode Standard, même fiable. Passez-le en Sandbox ou en Conteneur.`,
+  isolateFrom: (level: number) => `Aucun modèle d'un niveau inférieur n'a de fournisseur configuré : la tâche montera au niveau ${level}.`,
 };
 
 export const notificationText = {
@@ -1290,7 +1380,7 @@ export const deployText = {
   undecided: (fields: string[]) =>
     `Il reste à décider dans la définition du projet : ${fields.join(", ")}. Une fois la définition complétée et fusionnée, choisissez « Déployer sur un environnement » sur la page du projet : le premier atelier démarre.`,
   assigned: ({ orchestrator, already }: Assigned) => {
-    if (orchestrator === null) return "Ce poste n'a pas d'orchestrateur : aucun ne gère encore ce projet.";
+    if (orchestrator === null) return "";
     const where = orchestrator === "local" ? "de ce poste" : `de ${orchestrator}`;
     return already
       ? `L'orchestrateur ${where} gère déjà un projet de ce nom : rien n'y change.`
@@ -1298,6 +1388,8 @@ export const deployText = {
   },
   notAssigned: "Aucun orchestrateur ne gère encore ce projet.",
   assignAgain: "Confier à nouveau à l'orchestrateur",
+  startAndAssign: "Démarrer l'orchestrateur et lui confier le projet",
+  startDetail: "Celui de ce poste tourne tant que Spillway est ouvert.",
   seeProjects: "Voir les projets",
   guide: "Ajouter un projet",
   keyTitle: "Ajoutez la clé de déploiement",
@@ -2383,6 +2475,11 @@ export const failureText: Record<string, (subject: string | null) => string> = {
     `L'orchestrateur choisi pour un nouveau projet${name ? ` (${name})` : ""} n'existe plus. Choisissez-en un autre dans la configuration.`,
   orchestrator_elsewhere: (name) =>
     `Le projet est cloné sur ce poste, que l'orchestrateur choisi${name ? ` (${name})` : ""} ne peut pas joindre.`,
+  orchestrator_stopped: (name) =>
+    `L'orchestrateur ${!name || name === "local" ? "de ce poste" : `de ${name}`} ne tourne pas : démarrez-le, puis confiez-lui le projet.`,
+  orchestrator_failed: () => "L'orchestrateur n'a pas démarré.",
+  orchestrator_not_ours: () =>
+    "Cet orchestrateur n'a pas été démarré par Spillway : arrêtez-le là où vous l'avez lancé (Ctrl C dans son terminal, ou « spillway-orchestrator service remove »).",
   orchestrator_silent: (name) =>
     `${name ?? "Un environnement"} ne répond pas : il gère peut-être déjà ce projet. Réessayez quand il répond.`,
   orchestrator_unconfigured: (name) =>

@@ -59,7 +59,8 @@ checks its list of commands, its permissions, its content security policy and it
   `Ctrl` and the wheel, `Ctrl +` and `Ctrl −` zoom in and out from any screen, `Ctrl 0` goes back to 100 %.
   `Alt ←`, `Alt →` and `F5` go back, forward and read the data again. The arrows move inside a row's "⋯".
 - At the top of the menu are back, forward and "Actualiser", then "Chercher ou agir", which opens the palette.
-- "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
+- "Orchestrateur" starts and stops the one of this workstation, which runs until the application quits. It
+  has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
 - A reviewed task has a "Publier…" button. A window sums up what will be sent (repository, branch,
   commits, reviewed commit) and says when the repository is public. The page then follows the
@@ -134,6 +135,10 @@ it. The application reads the environments every 2 minutes for that, window clos
 - Closing the window leaves the application in the background while the icon is shown. Without the
   icon, closing quits. **GNOME shows no icon without an extension** (such as AppIndicator); on Linux
   the icon also needs `libayatana-appindicator3`.
+- Quitting while a task is under way asks first, even when its agent has not started yet: let it finish (the
+  application stays open), or stop it and quit. The same from the menu of the icon. A task that waits for you
+  (approval, decision, publication) asks nothing. If an agent cannot be stopped, the window says why and still
+  lets you quit. Nothing asks when the session of the computer ends.
 - Launching the application again brings back the window of the one that runs.
 - On Windows, the application writes its display name in the registry of the current account, without
   which the system drops its alerts. There is no uninstaller: after deleting the application, remove

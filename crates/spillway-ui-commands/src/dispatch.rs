@@ -17,7 +17,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 109] = [
+pub const COMMANDS: [&str; 111] = [
     "list_environments",
     "attention",
     "notices",
@@ -127,10 +127,12 @@ pub const COMMANDS: [&str; 109] = [
     "groups",
     "group_save",
     "group_sync",
+    "orchestrator_start",
+    "orchestrator_stop",
 ];
 
-/// The commands the shell answers itself: they are about the desktop it runs on.
-pub const SHELL_COMMANDS: [&str; 2] = ["desktop", "notification_test"];
+/// The commands the shell answers itself: they are about the application itself and its desktop.
+pub const SHELL_COMMANDS: [&str; 4] = ["desktop", "notification_test", "quit", "quit_shown"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -815,6 +817,13 @@ impl<F: Fleet> App<F> {
             "group_sync" => {
                 let a: SyncGroup = arguments(args)?;
                 result(self.group_sync(&a.environment, &a.group, &a.context))
+            }
+            "orchestrator_start" | "orchestrator_stop" => {
+                let Nothing {} = arguments(args)?;
+                match command {
+                    "orchestrator_start" => result(self.orchestrator_start()),
+                    _ => result(self.orchestrator_stop()),
+                }
             }
             "worktree_remove" => {
                 let a: OfWorktree = arguments(args)?;

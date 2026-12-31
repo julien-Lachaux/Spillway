@@ -14,6 +14,7 @@ publication. Le poste les publie (plus bas).
 | Commande | Ce qu'elle fait |
 | --- | --- |
 | `serve` | Tourne jusqu'à son arrêt. Le seul processus qui écrit l'état. Refuse de tourner en root. |
+| `serve --attached` | Pareil, jusqu'à la fermeture de son entrée standard : l'application de bureau le démarre ainsi, pour qu'il s'arrête avec elle. |
 | `service install\|remove\|status` | `serve` comme service utilisateur systemd. |
 | `rpc` | Lit une requête JSON sur stdin, écrit une ligne de résultat JSON. |
 | `version` | Nom, version et contrats, sur une ligne de JSON. |
@@ -21,7 +22,8 @@ publication. Le poste les publie (plus bas).
 
 `spillway-orchestrator service install` fait tourner `serve` comme service utilisateur systemd (sans root), qui démarre
 avec la session et redémarre après un échec ; `service remove` et `service status`. Sur un serveur,
-`loginctl enable-linger` le garde en marche sans session ouverte.
+`loginctl enable-linger` le garde en marche sans session ouverte. Sur le poste, démarrez-le plutôt depuis
+l'[application](desktop.md) : il ne travaille alors jamais sans personne devant.
 
 ## Requêtes
 
@@ -169,7 +171,7 @@ Toutes les 5 secondes, la tâche la plus ancienne d'abord :
   Passé le délai, elle est arrêtée.
 - **Une session qui dit `done`** est suivie des tests du projet (`workspace.tests-start`, `tests-show`), si sa branche de
   base en déclare. Ils doivent passer : un run rouge est un échec, et le `fixer` reçoit la fin de la sortie. Un runner
-  injoignable, une commande ou une approbation manquante, ou des fichiers non commités font attendre la tâche (`runner`,
+  injoignable, une commande, une image ou une approbation manquante, ou des fichiers non commités font attendre la tâche (`runner`,
   `operator`) ; elle ne passe jamais à la suite.
 - **Une tentative terminée** est inscrite au journal (`finish`). Un travail réussi passe en `review` ; tout le reste fait
   une nouvelle tentative, jusqu'à `max_attempts` depuis le dernier `task.retry`. Après un quota ou une erreur du
@@ -357,4 +359,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 2d0216ad311a138f1d73e3da4b09b692e39b601b -->
+<!-- translates: e305850e30b167ab5013cd8bba8a5b8eec09a686 -->

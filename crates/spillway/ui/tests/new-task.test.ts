@@ -5,6 +5,7 @@ import { createApp, h, nextTick, reactive, type App } from "vue";
 
 import { performKey } from "../src/actions";
 import { fakeClient } from "../src/data/client";
+import type { Configuration } from "../src/data/types";
 import { linked } from "../src/model";
 import NewTaskScreen from "../src/screens/NewTaskScreen.vue";
 import { choose } from "./mount";
@@ -15,13 +16,15 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+const preferred = { ...(await fakeClient().configuration()), defaults: { orchestrator: "", execution: "dev-server-1" } };
+
 /** The form alone, so that what it is given can arrive after it opened. */
 async function form() {
   const client = fakeClient();
   const orchestrators = await client.orchestrators();
   const environments = await client.listEnvironments();
   const projects = (await client.projects()).map((p) => linked(p, environments));
-  const given = reactive({ client, orchestrators, projects: [] as typeof projects, defaultEnvironment: "" });
+  const given = reactive({ client, orchestrators, projects: [] as typeof projects, configuration: null as Configuration | null });
   const root = document.body.appendChild(document.createElement("div"));
   app = createApp({ render: () => h(NewTaskScreen, given) });
   app.provide(performKey, async (action: () => Promise<void>) => action());
@@ -34,7 +37,7 @@ describe("the preferred environment of a new task", () => {
   it("is selected when the configuration and the projects are read after the form opened", async () => {
     const { given, projects, field } = await form();
     expect(field.textContent).toContain("Automatique");
-    given.defaultEnvironment = "dev-server-1";
+    given.configuration = preferred;
     await nextTick();
     expect(field.textContent).toContain("Automatique");
     given.projects = projects;
@@ -45,7 +48,7 @@ describe("the preferred environment of a new task", () => {
   it("is found for a project of a group, which the orchestrator names without it", async () => {
     const { given, projects, field } = await form();
     given.projects = projects.map((p) => ({ ...p, id: `site/${p.id}` }));
-    given.defaultEnvironment = "dev-server-1";
+    given.configuration = preferred;
     await nextTick();
     expect(field.textContent).toContain("dev-server-1");
   });
@@ -58,7 +61,7 @@ describe("the preferred environment of a new task", () => {
     await choose(user, field, "Automatique");
     await choose(user, field, "dev-server-1");
     await choose(user, field, "Automatique");
-    given.defaultEnvironment = "dev-server-1";
+    given.configuration = preferred;
     given.projects = [...projects];
     await nextTick();
     expect(field.textContent).toContain("Automatique");

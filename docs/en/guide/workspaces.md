@@ -38,6 +38,12 @@ On a remote environment, the application asks for the passphrase of your operato
 [the operator key](../desktop.md#approving-commands). On this computer, no key is asked, so an approval
 does not stop an agent that runs under your account.
 
+## Start it again
+
+**Redémarrer**, on the page of the workspace, runs its start command again: for example after a change
+by hand, when the application only reads its files at its start. The address may stop answering
+meanwhile. Your files do not change.
+
 ## When the start fails
 
 The page of the workspace opens on **Journaux**. Fix the cause, then choose **Relancer le démarrage**.

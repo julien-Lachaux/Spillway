@@ -14,6 +14,7 @@ use crate::errors::ErrorLog;
 use crate::news::Ended;
 use crate::publication::{OnGithubBySlug, Publications};
 use crate::reads::Tasks;
+use crate::serving::Serving;
 use crate::setup::Ongoing;
 use crate::{snapshots, CommandError, Fleet, SshFleet};
 
@@ -96,6 +97,8 @@ pub struct App<F: Fleet = SshFleet> {
     pub(crate) reviewed: Mutex<Vec<Shown>>,
     /// One change of a mode at a time: two would share a clone, and open two pull requests.
     pub(crate) mode_change: Mutex<()>,
+    /// The orchestrator of the workstation, when this application started it.
+    pub(crate) serving: Mutex<Option<Serving>>,
     pub(crate) errors: ErrorLog,
 }
 
@@ -125,6 +128,7 @@ impl<F: Fleet> App<F> {
             followed: Mutex::default(),
             reviewed: Mutex::default(),
             mode_change: Mutex::default(),
+            serving: Mutex::default(),
             errors: ErrorLog::beside(database),
         })
     }

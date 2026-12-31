@@ -19,7 +19,8 @@ test("the main button of a dialog does not move when a scrollbar appears", async
   const short = await measure(400);
   // The scrollbar does take some room, or this proves nothing.
   expect(short.bar).toBeGreaterThan(5);
-  const tall = await measure(1400);
+  // The form has the steps before a task above it: high enough for both.
+  const tall = await measure(2000);
   expect([short.scrolls, tall.scrolls]).toEqual([true, false]);
   expect(short.x).toBe(tall.x);
 });
