@@ -10,6 +10,11 @@ async function holdAndConfirm(page: Page) {
   await page.keyboard.down("Enter");
   await expect(dialog(page)).toBeVisible();
   await page.keyboard.up("Enter");
+  await confirm(page);
+}
+
+/** The question starts on the answer that changes nothing. */
+async function confirm(page: Page) {
   await expect(dialog(page).getByRole("button", { name: "Annuler" })).toBeFocused();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
@@ -95,16 +100,15 @@ test("removes the merged workspaces of a project after a question that lists the
   await open(page, "#/projects/demo-site");
   const remove = button(page, "Supprimer les ateliers fusionnés");
   await remove.focus();
-  await page.keyboard.down("Enter");
-  await expect(dialog(page)).toBeVisible();
-  await page.keyboard.up("Enter");
+  await page.keyboard.press("Enter");
   await expect(dialog(page).getByRole("listitem")).toHaveText(["feat/export sur dev-server-1, pull request n° 12"]);
   expect(await axeViolations(page)).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("link", { name: "feat/export", exact: true })).toBeVisible();
 
   await remove.focus();
-  await holdAndConfirm(page);
+  await page.keyboard.press("Enter");
+  await confirm(page);
   await expect(page.getByText("1 atelier supprimé.")).toBeVisible();
   await expect(page.getByRole("link", { name: "feat/export", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "fix/login", exact: true })).toBeVisible();

@@ -8,8 +8,8 @@ import { fakeClient, type FakeData } from "../../src/data/client";
 import type { Accent } from "../../src/display";
 import { scenario, type Scenario } from "./scenarios";
 
-/** What the operator does: presses a button or a link of that name, holds one, or fills a field. */
-export type Gesture = string | RegExp | { held: string } | { field: string; value: string };
+/** What the operator does: presses a button or a link of that name, or fills a field. */
+export type Gesture = string | RegExp | { field: string; value: string };
 
 export const parameters = {
   layout: "fullscreen",
@@ -59,10 +59,6 @@ export function screen(name: string, hash: string, options: Options = {}): Story
             return found;
           }, WAIT);
           await userEvent.click(target);
-        } else if ("held" in gesture) {
-          // As a screen reader does, which cannot hold: the question comes at once.
-          (await window.findByRole("button", { name: gesture.held }, WAIT)).click();
-          await window.findByRole("alertdialog", {}, WAIT);
         } else {
           const field = await window.findByLabelText(gesture.field, {}, WAIT);
           await userEvent.clear(field);

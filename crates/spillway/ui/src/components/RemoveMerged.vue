@@ -56,7 +56,7 @@ async function remove(): Promise<void> {
     :label="mergedText.remove"
     :done="() => (removed ? mergedText.removed(removed) : '')"
     :confirm="confirm"
-    hold
+    tone="danger"
     :action="remove"
   />
   <BaseBanner v-if="kept.length" class="kept" severity="warning" role="status">

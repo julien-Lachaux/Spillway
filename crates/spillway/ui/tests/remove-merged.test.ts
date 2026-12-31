@@ -22,11 +22,8 @@ const on_github = {
 };
 
 async function ask(user: ReturnType<typeof userEvent.setup>) {
-  (await page.findByRole("button", { name: NAME })).focus();
-  await user.keyboard("[Enter>]");
-  const dialog = await page.findByRole("alertdialog", {}, { timeout: 2000 });
-  await user.keyboard("[/Enter]");
-  return dialog;
+  await user.click(await page.findByRole("button", { name: NAME }));
+  return page.findByRole("alertdialog");
 }
 
 describe("removing the merged workspaces of a project", () => {
