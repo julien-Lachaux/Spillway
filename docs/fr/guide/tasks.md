@@ -76,4 +76,37 @@ jamais : relisez-la et fusionnez-la sur GitHub.
 
 **Arrêter la tâche** met fin à la session de l'agent et garde l'atelier. **Relancer la tâche** fait une
 nouvelle tentative.
-<!-- translates: 4c889cddf0868ea49473104c76c638928b40b1b7 -->
+
+## Fournisseurs de modèles
+
+Un fournisseur passe par trois états, que montre « Configuration > Fournisseurs de modèles » :
+
+- **installé** : son programme est sur l'environnement ;
+- **connecté** : sa commande de test répond, donc le compte ou la clé de l'outil est accepté ;
+- **déclaré à Spillway** : il est dans le `providers.toml` de l'environnement, avec la commande à lancer. Seul un
+  fournisseur déclaré reçoit des tâches. Se connecter à un outil dans un terminal ne le déclare pas.
+
+La page liste les fournisseurs déclarés, et les outils connus qu'elle trouve sans qu'ils soient déclarés. « Ajouter un
+fournisseur » part d'un outil connu (Claude Code, OpenCode avec NVIDIA ou avec Gemini) ou de toute autre commande. Ces
+points de départ ne sont que dans la fenêtre : les programmes de Spillway ne nomment aucun outil.
+
+- **Avant toute écriture**, la commande, le test et les lignes exactes du fichier sont montrés.
+- **Ce que l'agent peut faire** en mode standard, où rien ne l'isole du compte :
+  - Claude Code reçoit une commande limitée : il lit et modifie les fichiers de l'atelier, lit l'historique Git, et lance
+    `git add` et `git commit`. Tout le reste est refusé, y compris les tests du projet : Spillway les lance après
+    l'agent. Cela évite les erreurs, ce n'est pas un mur : un commit lance les hooks Git du projet. Tous les rôles ont la
+    même commande, donc un relecteur pourrait aussi modifier un fichier.
+  - OpenCode lance n'importe quelle commande sans demander (`--auto`). Il n'a pas d'option pour le limiter, seulement
+    son propre fichier de configuration, que celui d'un projet peut assouplir.
+  - Pour en donner plus, changez la commande. La fenêtre prévient quand l'agent peut tout lancer. Une
+    [sandbox ou un conteneur](../projects.md#mode-des-agents) limite n'importe quel outil, et l'agent y est libre.
+- **Le nom** du fournisseur est celui de [`routing.toml`](../model-routing.md#le-fichier). La page signale un modèle dont le
+  fournisseur n'est déclaré nulle part, et un fournisseur sans modèle.
+- **La clé** ne sert qu'aux agents en sandbox ou en conteneur. Sur le poste, la fenêtre l'envoie à `spillway-env`, qui
+  l'écrit dans un fichier que seul le compte peut lire. L'agent la reçoit dans la variable que vous nommez, et peut donc
+  la lire : prenez une clé limitée, que vous pouvez révoquer. En mode standard, l'outil utilise sa propre connexion.
+- **Sur un environnement distant**, le fichier est à root. La fenêtre donne les lignes à coller et la commande qui
+  enregistre la clé, puis vérifie le résultat. Elle ne demande jamais la clé.
+
+Le test tourne hors de la sandbox : il ne prouve pas que l'outil y marche.
+<!-- translates: d74d8006e30061b0511d16e14e9a5a02926a848e -->

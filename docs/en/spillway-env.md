@@ -401,6 +401,10 @@ spillway-env agent show|stop <slug>
 spillway-env agent logs <slug> [--tail <n>]
 spillway-env workspace changes <slug> --base <ref>
 spillway-env provider check [--test] [--provider <name>]
+spillway-env provider show
+spillway-env provider set <name> --from <file|-> [--dry-run] --actor operator
+spillway-env provider set-key <name> --actor operator     # the key on standard input
+spillway-env provider remove <name> --actor operator
 ```
 
 Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 KiB at most),
@@ -439,11 +443,18 @@ command = ["/usr/local/bin/example-agent", "{model}", "{role}", "{instructions}"
 test = ["/usr/local/bin/example-agent", "--version"]   # optional
 quota = "40 requests a minute"                             # optional
 note = "Prompts are recorded"                              # optional
+
+[providers.example.models]                                 # optional
+"example/large@2026-01-01" = "large-1"
 ```
+
+`models` gives, by identifier of the matrix, the name the tool knows the model by: `{model}` becomes that
+name. A model that is not there is passed as the matrix writes it. `SPILLWAY_MODEL` stays the identifier of
+the matrix.
 
 `quota` and `note` are words of the operator about the provider: the desktop app shows them as
 written, and nothing reads them. Each is one line of 200 characters at most, and never a secret. A
-`spillway-env` that does not know these keys refuses a file that has them: update it first.
+`spillway-env` that does not know these keys, or `models`, refuses a file that has them: update it first.
 
 The program is an absolute path or a name of `/usr/local/bin`, `/usr/bin` or `/bin`; there is no
 shell. A whole argument `{model}`, `{role}` or `{instructions}` is replaced. The program gets:
@@ -490,6 +501,34 @@ branch left it, with `added` and `removed` lines (`null` for a binary file). It 
 unless `--test`, which runs its `test` command; with `--provider`, only that provider's; the tests
 run side by side, and one that takes more than 40 seconds does not respond), with its
 `quota` and `note` when the file has them.
+
+`provider show` describes them, with the domain names of `egress.toml`. No key is ever shown: only whether
+the agent account can read its file. Over RPC, `look_for` is a list of programs to find, which are not run.
+
+**Changing them.** On a local environment, `provider set` writes one provider and leaves the other lines and
+the comments of the file as they are. It reads one JSON object, from a file or from standard input:
+
+```bash
+spillway-env provider set example --from - --actor operator <<'JSON'
+{"command": ["~/bin/example-agent", "--model", "{model}"],
+ "test": ["~/bin/example-agent", "status"],
+ "models": {"example/large@2026-01-01": "large-1"},
+ "container": {"program": "~/bin/example-agent", "command": ["/agent", "--model", "{model}"],
+               "key": "EXAMPLE_API_KEY", "key_file": "~/.config/spillway/keys/example"},
+ "domains": ["api.example.com"]}
+JSON
+```
+
+- `--dry-run` checks everything and gives the exact lines, without writing them.
+- `domains` are added to `egress.toml`. None is ever removed: another provider may need it.
+- A value that looks like a key is refused. A key goes through `provider set-key`, which reads it on standard
+  input and writes it to `~/.config/spillway/keys/<name>`, readable by the account alone. It is in no
+  argument, no journal and no repository.
+- `provider remove` also deletes that key file, and leaves any other one.
+
+On a remote environment a provider is a command the agents run, so the file is root's: these commands answer
+`not_permitted`, except `set --dry-run`, which gives root what to write. The desktop app
+([Configuration › Model providers](guide/tasks.md#model-providers)) shows the steps.
 
 ### Trusted repositories
 

@@ -74,7 +74,7 @@ import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import { sshAgentKey, waitingKey, waitingOf } from "./approvals";
 import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
-import { approvalText, briefText, deployText, emptyText, groupText, projectFormText, text, wizardText } from "./strings";
+import { approvalText, briefText, deployText, emptyText, groupText, projectFormText, providerText, text, wizardText } from "./strings";
 import { explain } from "./failure";
 import { githubKey } from "./github";
 import { keep, reread, useLoad } from "./load";
@@ -623,6 +623,7 @@ function arrive(): void {
   // A form's dialog takes the focus itself.
   if (creating.value) return;
   const { screen, item, part } = route.value;
+  if (screen === "configuration" && part !== null) return;
   if (screen === "docs" && item !== null) {
     focusTopic("doc", topic.value);
     return;
@@ -731,7 +732,9 @@ useShortcuts({
 const windowTitle = computed(() =>
   route.value.screen === "docs"
     ? `${pageOf(language.value, topic.value.page)?.title} · ${title.value}`
-    : title.value,
+    : route.value.screen === "configuration" && route.value.part
+      ? route.value.part.startsWith("new") ? providerText.addTitle : providerText.edit
+      : title.value,
 );
 watch(() => creating.value?.title ?? windowTitle.value, (value) => (document.title = `${value} · Spillway`), { immediate: true });
 watch(route, async () => {
@@ -1007,6 +1010,7 @@ watch(route, async () => {
         :save="save"
         :test="testProviders"
         :item="route.item"
+        :part="route.part"
       />
       <template v-else-if="route.screen === 'tasks'">
         <TasksScreen v-if="route.item === null || newTask" :tasks="tasks" :environments="environments" />

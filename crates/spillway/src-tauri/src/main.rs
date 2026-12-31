@@ -174,6 +174,10 @@ commands! {
     groups();
     group_save(name: String, description: String, context: Option<String>, create: bool);
     group_sync(environment: String, group: String, context: String);
+    provider_settings(environment: String, look_for: Vec<String>);
+    provider_save(environment: String, wanted: Value, write: bool);
+    provider_key(environment: String, provider: String, key: String);
+    provider_remove(environment: String, provider: String);
     orchestrator_start();
     orchestrator_stop();
 }

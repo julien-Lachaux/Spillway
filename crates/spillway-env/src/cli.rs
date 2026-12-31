@@ -110,6 +110,14 @@ Commands:
                       head commit, clean or not, files changed since the base
   provider check [--test] [--provider <name>]
                       providers of agents configured here; --test runs their test
+  provider show       commands, models and keys files of these providers, never a key
+  provider set <name> --from <file|-> [--dry-run]
+                      local environment, operator only (--actor operator): add or replace a
+                      provider, described in JSON; --dry-run only prints what would be written
+  provider set-key <name>
+                      local environment, operator only: keep the key read on stdin
+  provider remove <name>
+                      local environment, operator only: with the key set-key kept
   journal export [--since YYYY-MM-DD]
                       events of the attempt journal (read-only)
   run list [--project <project>] [--limit <n>]
@@ -344,6 +352,11 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             }
             if matches!(request.command.as_str(), "run.list" | "run.output") {
                 request.args = crate::runs::from_cli(&request.command, rest).map_err(usage)?;
+                return Ok(Invocation::Run(request));
+            }
+            if group == "provider" && crate::command::is_known(&request.command) && verb != "check"
+            {
+                request.args = crate::providers::from_cli(verb, rest).map_err(usage)?;
                 return Ok(Invocation::Run(request));
             }
             if crate::workspaces::handles(&request.command) {

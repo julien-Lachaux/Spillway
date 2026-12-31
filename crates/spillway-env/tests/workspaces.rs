@@ -1707,8 +1707,9 @@ fn with_agent(body: &str) -> Machine {
     data(&m.up("feat"));
     m.write(
         "root/etc/spillway/providers.toml",
-        "[providers.fake]\ncommand = [\"agent\", \"{model}\", \"{role}\", \"$HOME;x\"]\n\
-         test = [\"agent-test\"]\n[providers.gone]\ncommand = [\"not-installed\"]\n",
+        "[providers.gone]\ncommand = [\"not-installed\"]\n\
+         [providers.fake]\ncommand = [\"agent\", \"{model}\", \"{role}\", \"$HOME;x\"]\n\
+         test = [\"agent-test\"]\n",
     );
     m.program("agent", body);
     m.program("agent-test", "exit 0");
@@ -2340,6 +2341,46 @@ fn providers_are_tested_side_by_side() {
     let tested = data(&m.rpc("provider.check", json!({"test": true})));
     assert_eq!(tested["providers"][0]["responds"], true);
     assert_eq!(tested["providers"][1]["responds"], true);
+}
+
+#[test]
+fn a_program_is_given_its_own_name_of_the_model() {
+    let m = with_agent("echo \"$1 $SPILLWAY_MODEL\"");
+    let file = "root/etc/spillway/providers.toml";
+    let named = "[providers.fake.models]\n\"model-a@1\" = \"a-1\"\n";
+    m.write(file, &format!("{}{named}", m.read(file)));
+    data(&m.rpc("agent.start", start_args()));
+    m.finished();
+    assert_eq!(m.log_lines().last().unwrap(), "a-1 model-a@1");
+    m.write(file, &format!("{}\"x@1\" = \"--x\"\n", m.read(file)));
+    failure(&m.rpc("provider.check", json!({})), "not_configured");
+}
+
+#[test]
+fn the_providers_of_a_remote_environment_are_only_previewed() {
+    let m = with_agent("true");
+    let shown = data(&m.rpc("provider.show", json!({})));
+    assert_eq!(shown["editable"], false);
+    assert_eq!(shown["providers"][0]["provider"], "fake");
+    let new = |dry_run: bool| json!({"provider": "new", "command": ["agent", "{model}"], "dry_run": dry_run});
+    let before = m.read("root/etc/spillway/providers.toml");
+    let preview = data(&m.rpc("provider.set", new(true)));
+    assert!(preview["section"]
+        .as_str()
+        .unwrap()
+        .contains("[providers.new]"));
+    // Whoever asks: the file is root's.
+    for (command, args) in [
+        ("provider.set", new(false)),
+        ("provider.set-key", json!({"provider": "fake", "key": "k"})),
+        ("provider.remove", json!({"provider": "fake"})),
+    ] {
+        failure(&m.rpc(command, args), "not_permitted");
+    }
+    assert_eq!(m.read("root/etc/spillway/providers.toml"), before);
+    // `~` would be the folder of the agents, not of root.
+    let home = json!({"provider": "new", "command": ["~/agent"], "dry_run": true});
+    failure(&m.rpc("provider.set", home), "invalid_request");
 }
 
 const TESTS: &str = "[tests.unit]\ntool = \"make\"\ncommand = [\"make\", \"unit\"]\n\
@@ -3886,6 +3927,30 @@ fn an_isolated_project_has_its_agent_in_a_container_and_its_work_committed() {
     let session = m.path("home/.local/state/spillway/agents/demo-feat");
     assert!(!session.join("given").exists());
     assert_eq!(m.containers(), 0);
+}
+
+/// The command without isolation does not ask for the file of the instructions, the isolated one
+/// does: it finds them there, and only there.
+#[test]
+fn an_isolated_agent_is_given_its_instructions_once() {
+    let contained = (Machine::isolated(""), "in-container");
+    let sandboxed = (Machine::sandboxed(""), "../agent-files/bin");
+    for (m, program) in [contained, sandboxed] {
+        let given = m.text("home/.local/state/spillway/agents/demo-feat/given");
+        m.program(
+            program,
+            &format!(
+                "cp '{given}/brief' '{given}/instructions.md' '{}'",
+                m.text("seen")
+            ),
+        );
+        fs::create_dir(m.path("seen")).unwrap();
+        data(&m.rpc("agent.start", start_args()));
+        assert_eq!(m.finished()["outcome"], "done", "{:?}", m.log_lines());
+        assert_eq!(m.read("seen/brief"), start_args()["brief"]);
+        let told = m.read("seen/instructions.md");
+        assert!(told.contains("# Back"), "{told}");
+    }
 }
 
 #[test]

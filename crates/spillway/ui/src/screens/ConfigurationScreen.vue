@@ -36,6 +36,8 @@ const props = defineProps<{
   test: (provider?: string) => Promise<Configuration>;
   /** The rubric shown. */
   item: string | null;
+  /** What a rubric opens on. */
+  part: string | null;
 }>();
 
 const failed = ref(false);
@@ -72,7 +74,7 @@ const shown = computed(() => items.find((i) => i === props.item) ?? "github");
 
       <section v-if="shown === 'providers'" aria-labelledby="configuration-providers">
         <h2 id="configuration-providers" tabindex="-1">{{ text.providersTitle }}</h2>
-        <ProviderSettings :client="client" :configuration="configuration" :environments="environments" :test="test" />
+        <ProviderSettings :client="client" :configuration="configuration" :environments="environments" :test="test" :part="part" />
       </section>
 
       <section v-if="shown === 'orchestrator'" aria-labelledby="configuration-orchestrator">
