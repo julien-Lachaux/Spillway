@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use spillway::client::Problem;
 use spillway::environments::LOCAL;
+use spillway::programs;
 use spillway::transport::Program;
 use spillway_common::environment::{History, Role};
 use spillway_common::workspace::{ContainerUsage, LogEntry, Route, Workspace, Worktree};
@@ -51,6 +52,8 @@ pub(crate) struct Orchestrator {
     pub projects: Vec<String>,
     /// Those of `projects` the operator stopped, alone.
     stopped: Vec<String>,
+    /// This application started it: it stops it, and ends with it.
+    own: bool,
 }
 
 /// What moves by itself on this workstation. `None`: it did not say.
@@ -149,13 +152,6 @@ pub(crate) struct Run {
     source: String,
 }
 
-/// The named environments that host an orchestrator, as last known.
-pub(crate) fn hosts(all: &[Snapshot]) -> impl Iterator<Item = (&str, &Snapshot)> {
-    all.iter()
-        .filter(|s| s.has_role(Role::Orchestrator))
-        .filter_map(|s| Some((s.name.as_deref()?, s)))
-}
-
 /// The list under `key` of an orchestrator's answer.
 pub(crate) fn list(mut data: Value, key: &str) -> Option<Vec<Value>> {
     match data.get_mut(key).map(Value::take) {
@@ -180,6 +176,25 @@ pub(crate) fn argument(name: &str, value: impl Into<Value>) -> Map<String, Value
 }
 
 impl<F: Fleet> App<F> {
+    /// The named environments that host an orchestrator, as last known. The workstation runs its
+    /// own whatever its roles say, as the command line has it: it only needs the program.
+    pub(crate) fn hosts<'a>(&self, all: &'a [Snapshot]) -> Vec<(&'a str, &'a Snapshot)> {
+        all.iter()
+            .filter_map(|s| Some((s.name.as_deref()?, s)))
+            .filter(|(name, s)| {
+                s.has_role(Role::Orchestrator)
+                    || (*name == LOCAL && s.status == Status::Ok && self.has_orchestrator())
+            })
+            .collect()
+    }
+
+    /// Whether the program is on this workstation, at any version.
+    pub(crate) fn has_orchestrator(&self) -> bool {
+        let program = Program::Orchestrator;
+        !matches!(self.fleet.version(LOCAL, program),
+            Err(Problem::Unreachable(silence)) if programs::is_missing(&silence.why, program.name()))
+    }
+
     pub(crate) fn list_environments(&self) -> Result<Vec<Snapshot>, CommandError> {
         Ok(self.environments()?.to_vec())
     }
@@ -247,7 +262,7 @@ impl<F: Fleet> App<F> {
                 items: Vec::new(),
                 missing: Vec::new(),
             };
-            for (name, snapshot) in hosts(&environments) {
+            for (name, snapshot) in self.hosts(&environments) {
                 match (snapshot.status == Status::Ok)
                     .then(|| self.tasks_of(name))
                     .flatten()
@@ -268,7 +283,7 @@ impl<F: Fleet> App<F> {
     /// One `task.list` with the whole tasks. An entry that is only a summary (an orchestrator
     /// without `full`) is read with `task.show`. `None`: the orchestrator did not answer. A task
     /// that cannot be read is left out, and the list is said to be incomplete.
-    fn tasks_of(&self, name: &str) -> Option<(Vec<TrackedTask>, bool)> {
+    pub(crate) fn tasks_of(&self, name: &str) -> Option<(Vec<TrackedTask>, bool)> {
         self.fleet.version(name, Program::Orchestrator).ok()?;
         let ask = |command: &str, args| self.fleet.call(name, Program::Orchestrator, command, args);
         // An older orchestrator refuses the argument.
@@ -311,7 +326,9 @@ impl<F: Fleet> App<F> {
 
     pub(crate) fn orchestrators(&self) -> Result<Vec<Orchestrator>, CommandError> {
         let environments = self.environments()?;
-        let all: Vec<Orchestrator> = hosts(&environments)
+        let all: Vec<Orchestrator> = self
+            .hosts(&environments)
+            .into_iter()
             .map(|(name, snapshot)| self.orchestrator_of(name, snapshot.status == Status::Ok))
             .collect();
         self.record_orchestrators(&all)?;
@@ -337,6 +354,7 @@ impl<F: Fleet> App<F> {
             version: None,
             projects: Vec::new(),
             stopped: Vec::new(),
+            own: name == LOCAL && self.serves(),
         };
         if let Some((version, status)) = answer {
             let text = |key: &str| status.get(key).and_then(Value::as_str).map(String::from);
@@ -378,7 +396,7 @@ impl<F: Fleet> App<F> {
             Some("workspaces"),
         )
         .ok();
-        let hosted = before.has_role(Role::Orchestrator);
+        let hosted = before.has_role(Role::Orchestrator) || self.has_orchestrator();
         let orchestrator = hosted.then(|| self.orchestrator_of(LOCAL, true));
         let tasks = hosted
             .then(|| self.tasks_of(LOCAL))
@@ -444,7 +462,7 @@ impl<F: Fleet> App<F> {
             items: Vec::new(),
             missing: Vec::new(),
         };
-        for (name, snapshot) in hosts(&environments) {
+        for (name, snapshot) in self.hosts(&environments) {
             let events = (snapshot.status == Status::Ok)
                 .then(|| self.events_of(name))
                 .flatten();

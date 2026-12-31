@@ -5,18 +5,15 @@ import { axeViolations, expect, open, test, title, choose } from "./fixtures";
 const dialog = (page: Page) => page.getByRole("alertdialog");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
-/** The focused deletion button, held with a key, then confirmed by keyboard. */
-async function holdAndConfirm(page: Page) {
-  await page.keyboard.down("Enter");
-  await expect(dialog(page)).toBeVisible();
-  await page.keyboard.up("Enter");
+/** The question starts on the answer that changes nothing. */
+async function confirm(page: Page) {
   await expect(dialog(page).getByRole("button", { name: "Annuler" })).toBeFocused();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
 }
 
 test("works the row menu by keyboard, and closes it with Escape", async ({ page }) => {
-  await open(page, "#/workspaces");
+  await open(page, "#/environments/local");
   const summary = page.getByLabel("Autres actions sur demo-lib-docs-readme");
   await summary.focus();
   await page.keyboard.press("Enter");
@@ -30,14 +27,15 @@ test("works the row menu by keyboard, and closes it with Escape", async ({ page 
 
   await page.keyboard.press("Enter");
   await remove.focus();
-  await holdAndConfirm(page);
+  await page.keyboard.press("Enter");
+  await confirm(page);
   await expect(page.getByText("Atelier demo-lib-docs-readme supprimé.")).toBeVisible();
   await expect(page.getByRole("link", { name: "docs/readme", exact: true })).toHaveCount(0);
   await expect(title(page)).toBeFocused();
 });
 
 test("says in the row why a workspace does not open, by keyboard", async ({ page }) => {
-  await open(page, "#/workspaces");
+  await open(page, "#/environments/local");
   const opens = button(page, "Ouvrir demo-lib-docs-readme");
   const said = page.locator("td", { has: opens }).getByRole("status").first();
   await expect(said).toBeEmpty();
@@ -49,30 +47,23 @@ test("says in the row why a workspace does not open, by keyboard", async ({ page
 });
 
 test("removes a leftover route and puts the focus back", async ({ page }) => {
-  await open(page, "#/workspaces");
+  await open(page, "#/environments/dev-server-1");
   const name = "Supprimer l'URL demo-old.dev.example.com";
   await button(page, name).focus();
-  await holdAndConfirm(page);
+  await page.keyboard.press("Enter");
+  await confirm(page);
   await expect(page.getByText("URL supprimée.")).toBeVisible();
   await expect(button(page, name)).toHaveCount(0);
   await expect(title(page)).toBeFocused();
 });
 
-test("creates a workspace", async ({ page }) => {
-  await open(page, "#/workspaces");
-  await page.getByRole("link", { name: "Nouvel atelier" }).click();
-  await page.getByRole("textbox", { name: "Branche", exact: true }).fill("feat/new");
-  await button(page, "Créer l'atelier").click();
-  await expect(title(page)).toHaveText("feat/new");
-});
-
 test("chooses in a drop-down of a dialog, where Escape closes the list first", async ({ page }) => {
-  await open(page, "#/workspaces");
-  await page.getByRole("link", { name: "Nouvel atelier" }).click();
-  const dialog = page.getByRole("dialog", { name: "Nouvel atelier" });
+  await open(page, "#/tasks");
+  await page.getByRole("link", { name: "Nouvelle tâche" }).click();
+  const dialog = page.getByRole("dialog", { name: "Nouvelle tâche" });
   // Scoped to the dialog: the list behind it has a filter of the same name.
   const field = dialog.getByRole("combobox", { name: "Environnement" });
-  await choose(page, field, /^dev-server-1 · /);
+  await choose(page, field, "dev-server-1");
   await expect(dialog).toBeVisible();
   await expect(field).toContainText("dev-server-1");
   await field.press("Enter");
@@ -82,7 +73,7 @@ test("chooses in a drop-down of a dialog, where Escape closes the list first", a
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(title(page)).toHaveText("Ateliers");
+  await expect(title(page)).toHaveText("Tâches");
 });
 
 test("removes an environment and goes back to the list", async ({ page }) => {
@@ -97,4 +88,24 @@ test("removes an environment and goes back to the list", async ({ page }) => {
   await expect(page.getByText("Environnement dev-server-2 retiré.")).toBeVisible();
   await expect(title(page)).toHaveText("Environnements");
   await expect(page.getByRole("link", { name: "dev-server-2", exact: true })).toHaveCount(0);
+});
+
+test("removes the merged workspaces of a project after a question that lists them, by keyboard", async ({ page }) => {
+  await open(page, "#/projects/demo-site");
+  const remove = button(page, "Supprimer les ateliers fusionnés");
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog(page).getByRole("listitem")).toHaveText(["feat/export sur dev-server-1, pull request n° 12"]);
+  expect(await axeViolations(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "feat/export", exact: true })).toBeVisible();
+
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await confirm(page);
+  await expect(page.getByText("1 atelier supprimé.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "feat/export", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "fix/login", exact: true })).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await expect(title(page)).toBeFocused();
 });

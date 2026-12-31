@@ -28,6 +28,7 @@ mod sandboxed;
 mod scope;
 mod session;
 pub(crate) mod store;
+mod tests_here;
 mod tests_run;
 mod text;
 mod up;

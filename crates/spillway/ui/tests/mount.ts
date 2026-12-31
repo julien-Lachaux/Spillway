@@ -4,13 +4,14 @@ import { createApp, type App as VueApp } from "vue";
 
 import App from "../src/App.vue";
 import type { DataClient } from "../src/data/client";
+import type { AppWindow } from "../src/data/window";
 
 const mounted: VueApp[] = [];
 
-export function mount(client: DataClient, hash = "#/environments") {
+export function mount(client: DataClient, hash = "#/environments", frame?: AppWindow) {
   location.hash = hash;
   const root = document.body.appendChild(document.createElement("div"));
-  const app = createApp(App, { client });
+  const app = createApp(App, { client, frame });
   app.mount(root);
   mounted.push(app);
   return within(root);

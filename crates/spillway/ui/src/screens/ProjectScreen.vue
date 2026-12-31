@@ -14,15 +14,17 @@ import GithubRules from "../components/GithubRules.vue";
 import KeyCheck from "../components/KeyCheck.vue";
 import RegroupProject from "../components/RegroupProject.vue";
 import RequiredReviews from "../components/RequiredReviews.vue";
+import RemoveMerged from "../components/RemoveMerged.vue";
 import ProjectTrust from "../components/ProjectTrust.vue";
+import TaskReadiness from "../components/TaskReadiness.vue";
 import TrustButton from "../components/TrustButton.vue";
 import RepositorySetup from "../components/RepositorySetup.vue";
 import StatePill from "../components/StatePill.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import { dateTime } from "../format";
 import type { DataClient } from "../data/client";
-import type { Collected, Orchestrator, ProjectRules } from "../data/types";
-import { agentHref, atLeast, commandText, managedName, rulesOf, type Project } from "../model";
+import type { Collected, Configuration, EnvironmentSnapshot, Orchestrator, ProjectRules } from "../data/types";
+import { agentHref, atLeast, commandText, managedName, rulesOf, unread, type Project } from "../model";
 import { useLoad } from "../load";
 import { repositoriesOf, useRepository } from "../repository";
 import { href } from "../route";
@@ -32,13 +34,14 @@ import { identityOf, placesOf, refusedAt } from "../trust";
 const props = defineProps<{
   client: DataClient;
   project: Project;
+  environments: EnvironmentSnapshot[];
   /** `null`: they could not be read. */
   orchestrators: Orchestrator[] | null;
   rules: Collected<ProjectRules> | null;
   /** What a link asked for on this page. */
   part: string | null;
-  /** The client's own version, once known. */
-  version: string | null;
+  /** `null` until it is read. */
+  configuration: Configuration | null;
   /** Every known group. */
   groups: string[];
 }>();
@@ -73,9 +76,10 @@ const commands = computed(() => {
 });
 const minimums = computed(() => [...new Set(repositories.value.flatMap((r) => r.min_version ?? []))]);
 /** `null`: nothing to compare, or not comparable. */
+const version = computed(() => props.configuration?.version ?? null);
 const satisfied = computed(() => {
-  if (!props.version || minimums.value.length === 0) return null;
-  const results = minimums.value.map((minimum) => atLeast(props.version!, minimum));
+  if (!version.value || minimums.value.length === 0) return null;
+  const results = minimums.value.map((minimum) => atLeast(version.value!, minimum));
   if (results.includes(false)) return false;
   return results.includes(null) ? null : true;
 });
@@ -88,6 +92,8 @@ const place = computed(() => {
 });
 /** `null`: not known. */
 const rules = computed(() => rulesOf(props.rules?.items ?? [], props.project.id)?.rules ?? null);
+/** Where a workspace of this project may be, unknown. */
+const notRead = computed(() => unread(props.environments, "workspaces"));
 const rows = computed(() =>
   props.project.workspaces.map(({ environment, workspace }) => ({
     environment: environment.name,
@@ -104,7 +110,6 @@ const rows = computed(() =>
       {{ text.repository }} <span class="mono">{{ distinct(repositories.map((r) => r.remote)) || text.unknown }}</span>
     </template>
     <template #actions>
-      <a class="btn" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
       <a
         v-for="name in onGithub"
         :key="name"
@@ -129,6 +134,7 @@ const rows = computed(() =>
   <BaseBanner v-if="commands === 'notDeclared'" severity="info">
     <p><strong>{{ projectText.noCommandTitle }}</strong> {{ projectText.noCommandDetail }}</p>
   </BaseBanner>
+  <TaskReadiness :client="client" :project="project" :orchestrators="orchestrators" :configuration="configuration" :mode="mode" here />
   <BaseCard as="div" class="summary">
     <dl>
       <dt>{{ text.group }}</dt>
@@ -175,6 +181,18 @@ const rows = computed(() =>
     </dl>
   </BaseCard>
 
+  <section aria-labelledby="project-workspaces">
+    <div class="section-head">
+      <h2 id="project-workspaces">{{ text.sections.workspaces }}</h2>
+      <RemoveMerged :client="client" :rows="rows" />
+    </div>
+    <p v-if="notRead.length" class="detail">{{ text.workspacesNotRead(notRead.join(", ")) }}</p>
+    <WorkspaceTable v-if="rows.length" :client="client" :caption="text.caption(project.id)" :rows="rows" show-environment />
+    <EmptyState v-else-if="!notRead.length" :title="emptyText.workspaces.title" :level="3">
+      {{ emptyText.workspaces.why }}
+    </EmptyState>
+  </section>
+
   <template v-if="repository">
     <RepositorySetup :key="`setup ${repository}`" :client="client" :repository="repository" :reader="reader" />
     <GithubRules :key="`rules ${repository}`" :client="client" :repository="repository" :reader="reader" />
@@ -200,17 +218,6 @@ const rows = computed(() =>
         </td>
       </tr>
     </DataTable>
-  </section>
-
-  <section aria-labelledby="project-workspaces">
-    <h2 id="project-workspaces">{{ text.sections.workspaces }}</h2>
-    <EmptyState v-if="rows.length === 0" :title="emptyText.workspaces.title" :level="3">
-      {{ emptyText.workspaces.why }}
-      <template #actions>
-        <a class="btn" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
-      </template>
-    </EmptyState>
-    <WorkspaceTable v-else :client="client" :caption="text.caption(project.id)" :rows="rows" show-environment />
   </section>
 
   <AgentTable :project="project" :read="agents" :reachable="clone !== null" :rules="rules ?? []" :part="part" />

@@ -117,7 +117,7 @@ test("the actions of an environment are in sight in a small window", async ({ pa
 
 // A size container must not become the frame of what floats inside it.
 test("the menu of a row stays beside its button", async ({ page }) => {
-  await open(page, "#/workspaces");
+  await open(page, "#/projects/demo-site");
   const menu = page.locator(".row-menu").first();
   await menu.locator("summary").click();
   const button = (await menu.locator("summary").boundingBox())!;

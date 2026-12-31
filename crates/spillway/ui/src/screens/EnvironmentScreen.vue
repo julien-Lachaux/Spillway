@@ -20,6 +20,7 @@ import StatusBadge from "../components/StatusBadge.vue";
 import TabGroup, { type Tab } from "../components/TabGroup.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
 import TrustedRepositories from "../components/TrustedRepositories.vue";
+import RemoveMerged from "../components/RemoveMerged.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Orchestrator, Reading, Route, TrackedTask, Worktree } from "../data/types";
@@ -214,7 +215,7 @@ const shown = computed({
         :label="text.removeEnvironment"
         :done="text.environmentRemoved(environment.name)"
         :confirm="removal"
-        hold
+        tone="danger"
         :blocked="environment.name === 'local' ? text.cannotRemoveLocal : undefined"
         :action="remove"
       />
@@ -403,12 +404,10 @@ const shown = computed({
 
   <TabGroup v-if="tabs.length && !absent" v-model="shown" :label="text.tabsLabel(environment.name)" :tabs="tabs">
     <template #workspaces>
+      <div class="merged"><RemoveMerged :client="client" :rows="rows" /></div>
       <p v-if="environment.workspaces === null" class="detail">{{ text.unknownWorkspaces }}</p>
       <EmptyState v-else-if="environment.workspaces.length === 0" :title="emptyText.workspaces.title">
         {{ emptyText.workspaces.why }}
-        <template #actions>
-          <a class="btn" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
-        </template>
       </EmptyState>
       <WorkspaceTable
         v-else
@@ -422,10 +421,10 @@ const shown = computed({
         :worktrees="leftovers.worktrees"
         :routes="leftovers.routes"
         :unchecked="leftovers.unchecked"
-        :loading="false"
         :answering="answering"
         :removing="removeAndList"
       />
+      <p v-else-if="leftovers.unchecked.length" class="detail">{{ text.leftoversNotRead }}</p>
     </template>
     <template #repositories>
       <p v-if="environment.repositories === null" class="detail">{{ text.unknownRepositories }}</p>
@@ -456,3 +455,15 @@ const shown = computed({
     </template>
   </TabGroup>
 </template>
+
+<style scoped>
+.merged {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.merged:has(*) {
+  margin-top: 8px;
+}
+</style>

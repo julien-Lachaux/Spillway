@@ -6,13 +6,28 @@ Une tâche confie un travail à un agent, sur une branche et un atelier dédiés
 
 ## Ce qu'il faut à une tâche
 
-- un orchestrateur qui tourne et gère le projet
-  ([commandes](../orchestrator.md#commandes-du-client)) ;
+**Nouvelle tâche** et la page du projet listent ce qui manque, avec de quoi le faire :
+
+- un orchestrateur qui tourne et gère le projet : **Démarrer** pour celui de ce poste, puis **Confier**
+  pour lui donner le projet ;
 - un environnement du projet avec le rôle `dev`, une place libre et un
   [fournisseur](../spillway-env.md#agents) configuré ;
 - un projet dont les agents peuvent y tourner : un projet neuf est en mode Standard, et sa première tâche vous
   attend tant que vous n'avez pas [déclaré son dépôt fiable ou changé le mode](repository.md#changer-le-mode-des-agents) ;
-- la [matrice des modèles](../model-routing.md), qui dit quels modèles chaque niveau peut utiliser.
+- la [matrice des modèles](../model-routing.md), qui dit quels modèles chaque niveau peut utiliser ;
+- de quoi lancer les tests, seulement si le projet en déclare : un runner ou, sur ce poste sans runner,
+  [un conteneur](../spillway-env.md#les-tests-sans-runner), avec une image que le projet déclare. Sans l'un ni
+  l'autre, ses tâches attendent avant la relecture.
+
+Une tâche du niveau le plus haut ne tourne jamais en mode Standard sur une machine partagée, ce qu'est ce
+poste, même pour un dépôt fiable : utilisez le mode Sandbox ou Conteneur.
+
+L'orchestrateur de ce poste tourne tant que Spillway est ouvert, fenêtre réduite comprise. Il s'arrête quand
+vous quittez Spillway, ou avec **Arrêter** dans **Orchestrateur**, et n'est pas relancé tout seul. Si une
+tâche est en cours quand vous quittez, même si son agent n'a pas encore démarré, Spillway demande s'il faut la
+laisser finir ou l'arrêter : elle reprend alors au prochain démarrage. Avec **Arrêter**, les agents au travail
+finissent leur session, et leur travail est repris au prochain démarrage. L'orchestrateur que vous avez
+lancé dans un terminal ou comme service est montré aussi, et s'arrête là où vous l'avez lancé.
 
 **Restez présent pendant que des tâches tournent.** Tant que les approbations n'appartiennent pas à un
 compte hors de portée des agents, un agent pourrait en fabriquer une.
@@ -94,4 +109,4 @@ points de départ ne sont que dans la fenêtre : les programmes de Spillway ne n
   enregistre la clé, puis vérifie le résultat. Elle ne demande jamais la clé.
 
 Le test tourne hors de la sandbox : il ne prouve pas que l'outil y marche.
-<!-- translates: 3993594da1c92c9f6d8eeb0bc85ffa953bcd120c -->
+<!-- translates: d74d8006e30061b0511d16e14e9a5a02926a848e -->

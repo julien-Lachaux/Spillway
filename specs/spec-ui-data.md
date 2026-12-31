@@ -220,7 +220,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `list_runs`, `list_worktrees` | `environment` | reading | `run.list`, `worktree.list`, last state |
 | `list_routes` | `environment` | routes | `route.list` |
 | `containers`, `logs` | `environment`, `slug` | usage, lines | `workspace.stats`, `workspace.logs` |
-| `orchestrators` | | processes and per-project place | orchestrator `status` |
+| `orchestrators` | | processes and per-project place | orchestrator `status`; the workstation is asked whatever its roles say, as soon as it has the program |
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `local_now` | | `{workspaces, orchestrator, tasks}` of the workstation alone, each `null` when it did not say; `null` when the workstation did not answer the last collection, or before the first | `workspace.list`, orchestrator `status`, `task.list`, without any connection |
 | `activity` | | events, newest first | orchestrator `event.list` |
@@ -251,6 +251,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | --- | --- | --- |
 | `workspace_up` | `environment`, `project`, `branch`, `base?` | `workspace.up`; answers with the slug |
 | `workspace_down` | `environment`, `slug` | `workspace.down`, never with `force` |
+| `workspace_down_merged` | `environment`, `slug` | `workspace.down`, never with `force`, for a workspace whose work is merged. GitHub and the environment are asked at that moment, never what was shown: refused with `not_on_github`, `not_merged`, `not_all_merged` (its commit, from `workspace.changes`, is not the last one of the merged pull request) or `worktree_dirty` |
 | `workspace_open` | `environment`, `slug` | `workspace.show`, then opens its URL in the browser |
 | `worktree_remove` | `environment`, `path` | `worktree.remove`, never with `force` |
 | `route_remove` | `environment`, `address` | `route.remove` |
@@ -267,6 +268,9 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_lower_level` | `orchestrator`, `task`, `level` | `task.lower-level` |
 | `task_review` | `orchestrator`, `task` | `task.review` |
 | `workspaces_on_github` | `fresh?` | what GitHub has of the branch of each workspace, by `<environment>/<slug>`: `{branch, pull_request}`, `pull_request` being `null` or `{number, title, state, commit}`: the open one of this branch, else the last one; `state` is `draft`, `open`, `merged` or `closed`, `commit` its last commit (compare it before acting on a merge: a branch may have gone on). No entry for a repository of another forge, or one GitHub refuses; `null` when GitHub is not linked or does not answer. Kept for a minute, unless `fresh` (the operator asks for a reading) or an action was done since |
+| `workspace_branch` | `environment`, `slug` | what a pull request of its branch would hold: the fields of `task_publication_recap`, the `subject` of the last commit, `uncommitted` (files that no commit holds; `null`: some, number not known), `workflows` (the commits change `.github/workflows`; `null`: not known) and `pushed` (GitHub has this commit; `null`: it cannot be asked) |
+| `workspace_publish` | `environment`, `slug`, `title`, `commit` | for work done by hand, that no task reviewed: the same steps as `task_publish`, from the same temporary repository. `commit` is the one of `workspace_branch`; if the branch has another one, nothing is sent (`publication_moved`). Never from the default branch, `main`, `master` or a `task/` branch (`invalid_state`). Finds a pull request already open; answers with its number |
+| `workspace_publication` | `environment`, `slug` | as `task_publication` |
 | `task_publication_recap` | `orchestrator`, `task` | what would be sent: repository and whether it is public, branch, base, reviewed commit, counts from `workspace.changes`, and `release_key`: whether this workstation can check the signature of a pinned version |
 | `task_publish` | `orchestrator`, `task`, `title`, `commit` | as `spillway task publish`, without a clone; `commit` is the one of the recap, and another reviewed commit is refused (`publication_outdated`); `publication_check_unavailable` is a fault of the workstation, `publication_check_failed` of the work; answers with the number of the pull request |
 | `task_publication` | `orchestrator`, `task` | `null`, or `{step, failure}` of the last publication since the application started; `step` is `fetch`, `verify`, `push` or `pull_request`, `failure` is `{code, subject, output[]}` |
@@ -281,15 +285,18 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `group_save` | `name`, `description`, `context` (`owner/repo`, `<forge>/<owner>/<repo>` or null), `create` | `group.set` on every `dev` environment; answers `{environment, error, removed_key}` for each, and fails when none did it. `name_taken` for a new group whose name a group or project has |
 | `group_sync` | `environment`, `group`, `context` (as shown) | `repo.prepare`, then `group.sync` once the forge accepts the key; answers the key to add (`page`, `title`, `public_key`, `fingerprint`), or null when done. `values_differ` unless every environment that says something says this context |
 | `project_stop` | `orchestrator`, `project`, `stop_tasks` | `project.stop`; `stop_tasks` is what the operator agreed to |
+| `orchestrator_start` | none | `spillway-orchestrator serve --attached` on the workstation, after `environment.request-roles` when its program is missing (the role brings it). It ends with the application: nothing works unattended on a workstation (operator decision, 2026-12-26). One that runs already is left as it is |
+| `orchestrator_stop` | none | ends the one this application started (`own` in `orchestrators`); `orchestrator_not_ours` for another |
 | `project_start` | `orchestrator`, `project` | `project.start` |
 | `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `defaults?`, `notifications?`, `ssh_agent?` | client settings; what is not given is kept |
 | `mark_read` | `ids`, `read?` (true when absent; false takes the marks off) | the database |
 
-The shell answers two commands itself (`SHELL_COMMANDS`): `desktop` gives `{tray, paused}` (whether
-the desktop shows icons, whether alerts are paused), and `notification_test` shows a fixed alert.
+The shell answers four commands itself (`SHELL_COMMANDS`): `desktop` gives `{tray, paused}` (whether
+the desktop shows icons, whether alerts are paused), `notification_test` shows a fixed alert,
+`quit_shown` says that the question asked before quitting is on the screen, and `quit` (`stop`) ends the application. With `stop`, it first ends its orchestrator, then the sessions
+at work or starting on the workstation (`agent.stop`, asked again for 10 s while `busy`); one that cannot be stopped keeps the application open.
 
-An action that removes or stops something is confirmed in the view first; a deletion also needs a
-long press. The actor is `operator`.
+An action that removes or stops something is confirmed in the view first. The actor is `operator`.
 
 ### Rules and agents
 
@@ -380,7 +387,7 @@ itself is used.
 
 ### Overview, journal and deploy keys
 
-- **Overview**: links to a new workspace and a new task, and one card per project an orchestrator
+- **Overview**: links to a new task, and one card per project an orchestrator
   manages, with its place and its tasks by state.
 - **Journal**: filters by environment, project, agent, type and severity. A line is an
   attempt, a pass of a rule or an event the workstation observed ("Who records what"). The severity
@@ -485,6 +492,15 @@ itself is used.
   never out of reach. On Linux, that is asked to `org.kde.StatusNotifierWatcher` (500 ms at most):
   GNOME has none without an extension. The two switches are then disabled, with the reason. If the
   area goes while the window is hidden, the window comes back at the next watch.
+- **Quitting** (the window or the icon's menu) while a task is under way shows the window and sends
+  it the event `quitting` with the titles of these tasks: the view asks whether to let them finish or to
+  stop them. While the application's own orchestrator runs, a task is under way from its creation to its
+  end (operator decision, 2026-12-31), its agent started or not and on any environment, unless it waits
+  for the operator (`approval`, `operator`, `publication`) or its project is stopped. Without that
+  orchestrator, only a task whose agent has a session on the workstation (`agent.show`) counts. Nothing
+  is asked for an orchestrator started elsewhere, or when the tasks cannot be read.
+  A view that does not say within 3 seconds that it shows the question (`quit_shown`) does not hold
+  the application: it quits.
 - **On Linux**, every alert goes through one D-Bus connection, kept for the life of the application:
   GNOME takes away the alerts of a connection that closes. The icon is built once, then hidden and
   shown: the library refuses a second one of the same name.
@@ -508,7 +524,7 @@ itself is used.
 - **Messages**: what an action did is said for 4.5 seconds. A failure stays where the action is; if
   its screen was left, it is alerted for 9 seconds. A message can be closed, and stays while the
   pointer or the focus is on it.
-- **Keys**: `n` new workspace, `t` new task, `?` Configuration > Raccourcis clavier, `/` and
+- **Keys**: `t` new task, `?` Configuration > Raccourcis clavier, `/` and
   `Ctrl K` the palette. The configuration changes all but `Ctrl K`. A default already given to
   another action by the operator leaves its own action without a key.
 - **First launch**: the screen opens in place of the overview when the client starts with no
@@ -536,8 +552,9 @@ itself is used.
 - At most 500 tasks are read per orchestrator; beyond, it is named in `missing`.
 - Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
   `[thresholds]`, `[shortcuts]`, `[welcome]`, `[notifications]`, `[approvals]`). A threshold is from 1 to 100. A key is one character:
-  a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`,
-  `task-new`, `help` and `context-help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
+  a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`
+  (an action that is gone, still accepted from an older file), `task-new`, `help` and `context-help`; none is
+  used twice. `[welcome]` has `closed` (boolean) and `skipped`
   (among `environment`, `github`, `project`), and `step` (one of them) until it is closed; it is written only once it differs from the default, as
   `[notifications]` is, so that a client without it still reads the file.
 - A provider that was not tested has `responds: null`.

@@ -8,11 +8,12 @@ import { workspaceReason } from "../failure";
 import { dateTime, shortTime } from "../format";
 import { useGithub } from "../github";
 import { href } from "../route";
-import { addressText, overviewText, text, workspaceState } from "../strings";
+import { addressText, branchText, overviewText, text, workspaceState } from "../strings";
 import ActionButton from "./ActionButton.vue";
 import AddressLink from "./AddressLink.vue";
 import BranchLink from "./BranchLink.vue";
 import CopyButton from "./CopyButton.vue";
+import PullRequestLink from "./PullRequestLink.vue";
 import DataTable, { type Column } from "./DataTable.vue";
 import OpenButton from "./OpenButton.vue";
 import RestartButton from "./RestartButton.vue";
@@ -41,6 +42,10 @@ const props = defineProps<{
 
 const removal = useRemoval();
 const github = useGithub();
+const requests = computed(() =>
+  props.rows.map((row) => github.workspace(row.environment, row.workspace.slug)?.pull_request ?? null),
+);
+const showRequest = computed(() => requests.value.some(Boolean));
 /** Shown where the worktrees are read. */
 const showWorktree = computed(() => props.rows.some((row) => row.worktree));
 const columns = computed<Column[]>(() => [
@@ -49,6 +54,7 @@ const columns = computed<Column[]>(() => [
   text.columns.state,
   text.columns.url,
   ...(showWorktree.value ? [text.columns.worktree] : []),
+  ...(showRequest.value ? [branchText.column] : []),
   text.columns.created,
   { name: text.actionsColumn, hidden: true, class: "row-actions" },
 ]);
@@ -57,8 +63,8 @@ const creator = (by: string) => (by === "operator" ? text.byOperator : text.byAg
 
 <template>
   <!-- Focusable so that the keyboard can scroll it when it is wider than the window. -->
-  <DataTable class="workspaces" :caption="caption" :columns="columns">
-    <tr v-for="{ environment, stale, seenAt, workspace, worktree, readAt } in rows" :key="`${environment}/${workspace.slug}`" :class="{ 'is-stale': stale }">
+  <DataTable class="workspaces" :class="{ requests: showRequest }" :caption="caption" :columns="columns">
+    <tr v-for="({ environment, stale, seenAt, workspace, worktree, readAt }, index) in rows" :key="`${environment}/${workspace.slug}`" :class="{ 'is-stale': stale }">
       <th scope="row">
         <a class="mono" :href="href('workspaces', `${environment}/${workspace.slug}`)">{{ workspace.branch }}</a>
         <span class="detail">
@@ -83,6 +89,14 @@ const creator = (by: string) => (by === "operator" ? text.byOperator : text.byAg
         <WorkStatus v-if="worktree" :worktree="worktree" />
         <span v-if="worktree && readAt" class="detail stale">{{ text.readOn(dateTime(readAt)) }}</span>
       </td>
+      <td v-if="showRequest">
+        <PullRequestLink
+          v-if="requests[index]"
+          :repository="github.repository(environment, workspace.project)"
+          :request="requests[index]"
+        />
+        <span v-else class="detail">{{ branchText.noRequest }}</span>
+      </td>
       <td>
         <time :datetime="workspace.created_at" :title="dateTime(workspace.created_at)">{{ shortTime(workspace.created_at) }}</time>
         <span class="detail">{{ creator(workspace.created_by) }}</span>
@@ -104,7 +118,7 @@ const creator = (by: string) => (by === "operator" ? text.byOperator : text.byAg
               :name="text.deleteName(workspace.slug)"
               :done="text.removed(workspace.slug)"
               :confirm="removal(environment, workspace.slug)"
-              hold
+              tone="danger"
               :action="() => client.workspaceDown(environment, workspace.slug)"
             />
           </RowMenu>
@@ -121,6 +135,11 @@ const creator = (by: string) => (by === "operator" ? text.byOperator : text.byAg
    before being pinned, even with a negative scroll margin on them. */
 .workspaces:not(:has(.row-actions:focus-within)) {
   scroll-padding-right: 11rem;
+}
+
+/* The column of the pull requests takes its room from the address, whose tooltip has it whole. */
+.requests :deep(.address.short a) {
+  max-width: 130px;
 }
 
 .row-actions {

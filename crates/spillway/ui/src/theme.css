@@ -1256,8 +1256,8 @@ body:has(.guided) :is(.topbar > :not(.logotype, .window-controls), .sidebar-bar 
   gap: 8px;
 }
 
-/* What an action says while it is held or under way takes no room: the button must not move from
-   under the pointer. */
+/* What an action says while it is under way takes no room: the button must not move from under the
+   pointer. */
 #page-actions .action {
   position: relative;
 }
@@ -2072,36 +2072,6 @@ td .badge.work {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-float);
-}
-
-/* A deletion's button fills while it is held. */
-.hold {
-  position: relative;
-  overflow: hidden;
-  touch-action: none;
-  user-select: none;
-}
-
-.hold::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 0;
-  height: 3px;
-  background: var(--glow);
-}
-
-.hold.holding::after {
-  width: 100%;
-  transition: width 600ms linear;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hold.holding::after {
-    transition: none;
-    opacity: 0.6;
-  }
 }
 
 .form-dialog {
@@ -3953,6 +3923,20 @@ main > .actions {
 
 .stepper .detail {
   display: block;
+}
+
+/* What a project needs before a task: each step with what does it. */
+.readiness {
+  margin-bottom: 12px;
+}
+
+.readiness.below {
+  margin-top: 12px;
+}
+
+.readiness .step-action {
+  display: block;
+  margin-top: 6px;
 }
 
 .form h2[tabindex="-1"] {

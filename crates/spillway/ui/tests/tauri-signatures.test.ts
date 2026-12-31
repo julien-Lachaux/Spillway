@@ -14,7 +14,7 @@ const SHELL = "../src-tauri/src/main.rs";
 /** The arguments of a command: whether each one may be left out, or be null. */
 type Arguments = Record<string, "required" | "optional">;
 
-/** What the shell declares, in its `commands!` block: one command per line. */
+/** What the shell declares: in its `commands!` block, one command per line, then those it answers itself. */
 function declared(source: string): Map<string, Arguments> {
   const block = source.split("\ncommands! {\n")[1]?.split("\n}")[0] ?? "";
   const commands = new Map<string, Arguments>();
@@ -28,6 +28,11 @@ function declared(source: string): Map<string, Arguments> {
         args.map(([key, type]) => [key, type?.startsWith("Option<") ? "optional" : "required"]),
       ),
     );
+  }
+  for (const [, name, list] of source.matchAll(/#\[tauri::command\]\nasync fn (\w+)\(([^)]*)\)/g)) {
+    // The rest is given by Tauri, not by the view.
+    const args = list!.split(", ").filter((arg) => /: (bool|String)$/.test(arg));
+    commands.set(name!, Object.fromEntries(args.map((arg) => [arg.split(":")[0], "required" as const])));
   }
   return commands;
 }
@@ -118,7 +123,7 @@ test("a forgotten, renamed or stricter argument is named", () => {
     expect(source.includes(from), from).toBe(true);
     return mismatches(view, declared(source.replace(from, to)));
   };
-  expect(change("title: String, commit: String);", "title: String);")).toEqual([
+  expect(change("task: String, title: String, commit: String);", "task: String, title: String);")).toEqual([
     "task_publish: the shell drops `commit`",
   ]);
   expect(change("github_app_check(client_id: String)", "github_app_check(client: String)")).toEqual([

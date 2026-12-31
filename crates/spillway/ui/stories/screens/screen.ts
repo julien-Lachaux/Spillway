@@ -5,6 +5,7 @@ import { userEvent, waitFor, within } from "storybook/test";
 
 import App from "../../src/App.vue";
 import { fakeClient, type FakeData } from "../../src/data/client";
+import { fakeWindow } from "../../src/data/window";
 import type { Accent } from "../../src/display";
 import { scenario, type Scenario } from "./scenarios";
 
@@ -24,6 +25,8 @@ interface Options {
   data?: Partial<FakeData>;
   /** The main colour chosen in the settings. */
   accent?: Accent;
+  /** The tasks whose agent works here when the window is closed. */
+  working?: string[];
   /** What is done once the screen is shown, to reach the step to look at. */
   then?: Gesture[];
   /** The title of the section to look at, when it is under what the window shows. */
@@ -43,9 +46,9 @@ export function screen(name: string, hash: string, options: Options = {}): Story
         // The application reads its address when it starts.
         history.replaceState(null, "", hash);
         localStorage.setItem("spillway.display.accent", options.accent ?? "pink");
-        return { client: fakeClient({ ...scenario(options.scenario ?? "normal"), ...options.data }, 60) };
+        return { frame: fakeWindow(options.working), client: fakeClient({ ...scenario(options.scenario ?? "normal"), ...options.data }, 60) };
       },
-      template: `<div id="app"><App :client="client" /></div>`,
+      template: `<div id="app"><App :client="client" :frame="frame" /></div>`,
     }),
     play: async ({ canvasElement }) => {
       // A dialog is at the end of the body, outside the story.

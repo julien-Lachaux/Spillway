@@ -40,7 +40,7 @@ today's behaviour), how `spillway-env`, containerised agents and runner runs use
 Out of scope: installing the engine on an environment (machine setup: subordinate ID ranges,
 cgroup delegation, packages, stays with setup), the proxy itself (Traefik and its routes), the
 agent container card (one container per agent, referenced in section 7.2 only), the runner queue
-(runq, task T4 of the handover; no runq spec exists yet, referenced in section 7.4 only).
+(runq, task T4 of the handover; no runq spec exists yet, referenced in section 7.5 only).
 
 Nothing here depends on a project's technology (language, framework, build tool). Vocabulary:
 environment, project, workspace, runner, run.
@@ -380,7 +380,27 @@ command.
 - **Again.** `up` replaces the containers and the network and keeps the volumes. It is refused (`busy`)
   while an agent works in the workspace. The posture audit runs afterwards, as for any workspace.
 
-### 7.4 Runner runs (reference: runq, not specified yet)
+### 7.4 The tests of a workstation without a runner
+
+Decided on 2026-12-28 by the project coordinator, reversible, not yet confirmed by the operator:
+`workspace.tests-start` runs the declared tests in a container when the environment is a workstation, names no
+runner and has no `runq-remote`. A runner always comes first. The runs of the rules stay on a runner.
+
+- **Same plan as an agent** (section 7.2: gateway, no route, read-only root, no capability, limits, pinned
+  image never pulled), with `Purpose::Tests`. Objects `tests-<slug>` and `tests-<slug>_gateway`, labelled
+  `io.spillway.kind=run` and `io.spillway.run=<slug>`, not for the workspace: the audit of its application would
+  refuse a checkout that is not its worktree. `workspace.down` removes them by itself.
+- **A checkout of the tested commit**, detached, in the folder of the run and removed with it: what an agent
+  left uncommitted, a `.env` or a key is not in it. `HOME` is a folder of the run, not memory: the cache of a
+  package manager does not fit there.
+- **No secret**: `runs.env` and `runs.env_template` of the base branch only. The template replaces a `.env`
+  of the commit, and is never written through a link.
+- **One at a time** for the machine: a lock held for the whole run, `running` meanwhile.
+- **Approval** as on a runner, checked on the files of the checkout just before each command.
+- **Known limits**: the output is read at the end of each command; `git` does not work inside; an
+  end-to-end test starts its application itself.
+
+### 7.5 Runner runs (reference: runq, not specified yet)
 
 A run executes a project's declared command in a container: `ensure_image` (image declared by the
 project), `create` with the checked-out commit mounted, a scratch volume or tmpfs for writes,

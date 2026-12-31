@@ -14,6 +14,7 @@ const COMMANDS: &[&str] = &[
     "save_configuration",
     "workspace_up",
     "workspace_down",
+    "workspace_down_merged",
     "workspace_open",
     "worktree_remove",
     "route_remove",
@@ -25,6 +26,9 @@ const COMMANDS: &[&str] = &[
     "task_approve",
     "task_review",
     "workspaces_on_github",
+    "workspace_branch",
+    "workspace_publish",
+    "workspace_publication",
     "task_publication_recap",
     "task_publish",
     "task_publication",
@@ -110,8 +114,12 @@ const COMMANDS: &[&str] = &[
     "provider_save",
     "provider_key",
     "provider_remove",
+    "orchestrator_start",
+    "orchestrator_stop",
     "desktop",
     "notification_test",
+    "quit",
+    "quit_shown",
 ];
 
 fn main() {

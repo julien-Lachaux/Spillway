@@ -12,17 +12,19 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use spillway::client::Environment;
-use spillway::environments;
 use spillway::failure::Failure;
-use spillway::github::OnGithub;
+use spillway::github::{OnGithub, PullRequestState};
 use spillway::publish::{self, Choice, Published, Step};
 use spillway::{deploy, github, release};
-use spillway_common::repository::RepositoryList;
+use spillway_common::repository::{Repository, RepositoryList};
 use spillway_common::request::Actor;
+use spillway_common::workspace::Workspace;
 use spillway_orchestrator::task::State;
 use spillway_routing::plain;
 
 use crate::app::lock;
+use crate::github_repository::linked;
+use crate::snapshots::ask;
 use crate::{App, CommandError, Fleet, Program};
 
 /// Between two looks at the open pull requests: each one is a request to GitHub, and one more to its
@@ -32,7 +34,8 @@ const FOLLOW_EVERY: Duration = Duration::from_secs(600);
 /// Requests sent to GitHub together.
 const AT_ONCE: usize = 8;
 
-/// The publications of this run of the application, by orchestrator and task.
+/// The publications of this run of the application, by orchestrator and task, or by
+/// [`of_workspace`].
 pub(crate) type Publications = Mutex<BTreeMap<(String, String), Progress>>;
 
 /// What GitHub has of each workspace, by `<environment>/<slug>`.
@@ -83,6 +86,67 @@ pub(crate) struct Recap {
     release_key: bool,
 }
 
+impl Recap {
+    /// `changes` is the answer of `workspace.changes` for this commit.
+    fn new(
+        repository: &str,
+        base: &str,
+        branch: String,
+        commit: String,
+        changes: Option<&Value>,
+    ) -> Self {
+        let files = changes.and_then(|c| c["files"].as_array());
+        let sum = |name: &str| files.map(|f| f.iter().filter_map(|f| f[name].as_u64()).sum());
+        Self {
+            public: public(repository),
+            // One that cannot be used stops the check, which says why.
+            release_key: release::has_key().unwrap_or(true),
+            repository: repository.into(),
+            base: plain(base),
+            commits: changes.and_then(|c| c["commits"].as_u64()),
+            files: files.map(Vec::len),
+            added: sum("added"),
+            removed: sum("removed"),
+            branch,
+            commit,
+        }
+    }
+}
+
+/// The branch of a workspace, that no task had reviewed.
+#[derive(Debug, Serialize)]
+pub(crate) struct WorkspaceBranch {
+    #[serde(flatten)]
+    recap: Recap,
+    /// The first line of the message of the last commit.
+    subject: String,
+    /// Files that no commit holds: they are not sent. `null` when their number is not known.
+    uncommitted: Option<u64>,
+    /// The commits change a GitHub workflow, which may run with the secrets of the repository as
+    /// soon as the branch is sent; `null` when the files are not known.
+    workflows: Option<bool>,
+    /// GitHub has this commit already; `null` when it cannot be asked.
+    pushed: Option<bool>,
+}
+
+/// The key of the publication of a workspace: no environment has a space in its name.
+fn of_workspace(environment: &str, slug: &str) -> (String, String) {
+    (format!("workspace {environment}"), slug.into())
+}
+
+fn on_github(repository: &Repository) -> Result<&str, CommandError> {
+    publish::on_github(&repository.remote).ok_or_else(|| {
+        CommandError::new("not_on_github", "only a repository on GitHub is published")
+    })
+}
+
+fn changes_args(slug: &Value, base: &str) -> Map<String, Value> {
+    let mut args = Map::new();
+    args.insert("slug".into(), slug.clone());
+    args.insert("base".into(), json!(base));
+    args
+}
+
 #[derive(Debug, Serialize)]
 pub(crate) struct PullRequest {
     number: u64,
@@ -103,10 +167,7 @@ impl<F: Fleet> App<F> {
     /// The orchestrator, once it is known to answer.
     fn orchestrator(&self, name: &str) -> Result<Environment, CommandError> {
         self.usable_orchestrator(name)?;
-        environments::folder()
-            .and_then(|folder| Environment::listed(&folder, name))
-            .map_err(|e| CommandError::new("local_data", e))?
-            .ok_or_else(|| CommandError::new("unknown_environment", "it is not in the list"))
+        self.listed(name)
     }
 
     pub(crate) fn task_publication_recap(
@@ -131,33 +192,21 @@ impl<F: Fleet> App<F> {
             .called(task["project"].as_str().ok_or_else(missing)?)
             .map_err(|why| CommandError::new("invalid_state", why))?
             .ok_or_else(missing)?;
-        let on_github = publish::on_github(&repository.remote).ok_or_else(|| {
-            CommandError::new("not_on_github", "only a repository on GitHub is published")
-        })?;
+        let on_github = on_github(&repository)?;
         let base = repository.default_branch.as_deref().unwrap_or("main");
-        let mut args = Map::new();
-        args.insert("slug".into(), task["workspace"].clone());
-        args.insert("base".into(), json!(base));
+        let args = changes_args(&task["workspace"], base);
         let changes = self
             .fleet
             .call(environment, Program::Env, "workspace.changes", args)
             .ok()
             .filter(|c| c["commit"].as_str() == Some(commit.as_str()));
-        let files = changes.as_ref().and_then(|c| c["files"].as_array());
-        let sum = |name: &str| files.map(|f| f.iter().filter_map(|f| f[name].as_u64()).sum());
-        Ok(Recap {
-            public: public(on_github),
-            // One that cannot be used stops the check, which says why.
-            release_key: release::has_key().unwrap_or(true),
-            repository: on_github.into(),
-            base: plain(base),
-            commits: changes.as_ref().and_then(|c| c["commits"].as_u64()),
-            files: files.map(Vec::len),
-            added: sum("added"),
-            removed: sum("removed"),
+        Ok(Recap::new(
+            on_github,
+            base,
             branch,
             commit,
-        })
+            changes.as_ref(),
+        ))
     }
 
     pub(crate) fn task_publication(&self, orchestrator: &str, id: &str) -> Option<Progress> {
@@ -174,13 +223,33 @@ impl<F: Fleet> App<F> {
         commit: &str,
     ) -> Result<u64, CommandError> {
         let on = self.orchestrator(orchestrator)?;
+        let choice = Choice {
+            title: Some(title),
+            clone: None,
+            commit: Some(commit),
+            // The summary said it before.
+            told: None,
+        };
         let key = (orchestrator.to_string(), id.to_string());
+        self.publishing(&key, |report| {
+            publish::publish(&on, id, &choice, &Actor::Operator, report).map(|done| match done {
+                Published::Opened { number, .. } | Published::Already { number } => number,
+            })
+        })
+    }
+
+    /// Run a publication, one at a time for `key`, while the view reads where it is.
+    fn publishing(
+        &self,
+        key: &(String, String),
+        run: impl FnOnce(&mut dyn FnMut(Step)) -> Result<u64, Failure>,
+    ) -> Result<u64, CommandError> {
         {
             let mut all = lock(&self.publications);
-            if all.get(&key).is_some_and(|p| p.failure.is_none()) {
+            if all.get(key).is_some_and(|p| p.failure.is_none()) {
                 return Err(CommandError::new(
                     "already_running",
-                    "this task is already being published",
+                    "this work is already being published",
                 ));
             }
             let step = Step::Fetch;
@@ -192,28 +261,97 @@ impl<F: Fleet> App<F> {
                 },
             );
         }
-        // Whatever ends it early, the task can be published again.
-        let running = Running(&self.publications, &key);
-        let choice = Choice {
-            title: Some(title),
-            clone: None,
-            commit: Some(commit),
-            // The summary said it before.
-            told: None,
-        };
-        let done = publish::publish(&on, id, &choice, &Actor::Operator, &mut |step| {
-            if let Some(progress) = lock(&self.publications).get_mut(&key) {
+        // Whatever ends it early, the work can be published again.
+        let running = Running(&self.publications, key);
+        let done = run(&mut |step| {
+            if let Some(progress) = lock(&self.publications).get_mut(key) {
                 progress.step = step;
             }
         });
         self.changed();
-        match done {
-            Ok(Published::Opened { number, .. } | Published::Already { number }) => Ok(number),
-            Err(failure) => {
-                running.stopped(&failure);
-                Err(failure.into())
-            }
-        }
+        done.map_err(|failure| {
+            running.stopped(&failure);
+            failure.into()
+        })
+    }
+
+    /// What a pull request of the branch of a workspace would hold.
+    pub(crate) fn workspace_branch(
+        &self,
+        environment: &str,
+        slug: &str,
+    ) -> Result<WorkspaceBranch, CommandError> {
+        self.usable(environment)?;
+        let key = Some("workspaces");
+        let listed: Vec<Workspace> =
+            ask(&self.fleet, environment, "workspace.list", Map::new(), key)?;
+        let workspace = listed
+            .into_iter()
+            .find(|w| w.slug == slug)
+            .ok_or_else(|| CommandError::new("unknown_workspace", "it is not in the list"))?;
+        let listed: RepositoryList = ask(&self.fleet, environment, "repo.list", Map::new(), None)?;
+        let repository = listed
+            .repositories
+            .into_iter()
+            .find(|r| r.project == workspace.project)
+            .ok_or_else(|| {
+                CommandError::new(
+                    "invalid_state",
+                    "nothing says where this project comes from",
+                )
+            })?;
+        let on_github = on_github(&repository)?;
+        let base = repository.default_branch.as_deref().unwrap_or("main");
+        let changes = self.fleet.call(
+            environment,
+            Program::Env,
+            "workspace.changes",
+            changes_args(&json!(slug), base),
+        )?;
+        let commit = word(&changes["commit"]).ok_or_else(CommandError::answer)?;
+        let there = deploy::token()
+            .ok()
+            .and_then(|t| github::branch_commit(&t, on_github, &workspace.branch).ok());
+        Ok(WorkspaceBranch {
+            subject: word(&changes["subject"]).unwrap_or_default(),
+            uncommitted: match changes["clean"].as_bool() {
+                Some(true) => Some(0),
+                // Absent from the answers of an older `spillway-env`.
+                _ => changes["dirty_files"].as_u64(),
+            },
+            workflows: changes["files"].as_array().map(|files| {
+                let mut paths = files.iter().filter_map(|f| f["path"].as_str());
+                paths.any(|path| path.starts_with(".github/workflows"))
+            }),
+            pushed: there.map(|there| there.as_deref() == Some(commit.as_str())),
+            recap: Recap::new(
+                on_github,
+                base,
+                plain(&workspace.branch),
+                commit,
+                Some(&changes),
+            ),
+        })
+    }
+
+    /// Answers once it is over, with the number of the pull request.
+    pub(crate) fn workspace_publish(
+        &self,
+        environment: &str,
+        slug: &str,
+        title: &str,
+        commit: &str,
+    ) -> Result<u64, CommandError> {
+        self.usable(environment)?;
+        let on = self.listed(environment)?;
+        self.publishing(&of_workspace(environment, slug), |report| {
+            publish::publish_workspace(&on, slug, title, commit, &Actor::Operator, report)
+        })
+    }
+
+    pub(crate) fn workspace_publication(&self, environment: &str, slug: &str) -> Option<Progress> {
+        let key = of_workspace(environment, slug);
+        lock(&self.publications).get(&key).cloned()
     }
 
     /// What became of the pull request, asked now.
@@ -334,6 +472,64 @@ impl<F: Fleet> App<F> {
             }
         }
         Ok(Some(found))
+    }
+
+    /// Remove a workspace whose work is merged: `workspace.down`, never with `force`. What the view
+    /// shows may be old, so GitHub and the environment are asked again. Without a proof that
+    /// everything in the workspace is in the merged pull request, it stays.
+    pub(crate) fn workspace_down_merged(
+        &self,
+        environment: &str,
+        slug: &str,
+    ) -> Result<(), CommandError> {
+        self.usable(environment)?;
+        let of_workspace = Map::from_iter([("slug".to_string(), json!(slug))]);
+        let workspace: Workspace = ask(
+            &self.fleet,
+            environment,
+            "workspace.show",
+            of_workspace.clone(),
+            None,
+        )?;
+        let repositories: Vec<Repository> = ask(
+            &self.fleet,
+            environment,
+            "repo.list",
+            Map::new(),
+            Some("repositories"),
+        )?;
+        let repository = repositories
+            .iter()
+            .find(|r| r.project == workspace.project)
+            .ok_or_else(|| CommandError::new("unknown_repo", "the project has no clone there"))?;
+        let on_github = publish::on_github(&repository.remote)
+            .ok_or_else(|| CommandError::new("not_on_github", "only GitHub says what is merged"))?;
+        let pull_request = github::branch_on_github(&linked()?, on_github, &workspace.branch)
+            .map_err(|why| publish::github_failure("failed", why))?
+            .pull_request
+            .filter(|p| p.state == PullRequestState::Merged)
+            .ok_or_else(|| {
+                CommandError::new("not_merged", "its last pull request is not merged")
+            })?;
+        let base = repository.default_branch.as_deref().unwrap_or("main");
+        let mut args = of_workspace;
+        args.insert("base".into(), json!(base));
+        let changes = self
+            .fleet
+            .call(environment, Program::Env, "workspace.changes", args)?;
+        if changes["commit"].as_str() != Some(pull_request.commit.as_str()) {
+            return Err(CommandError::new(
+                "not_all_merged",
+                "its commit is not the one that was merged",
+            ));
+        }
+        if changes["clean"] != true {
+            return Err(CommandError::new(
+                "worktree_dirty",
+                "the worktree has uncommitted changes",
+            ));
+        }
+        self.workspace_down(environment, slug)
     }
 
     /// The pull request was closed without merge, and the operator says that the work is done.

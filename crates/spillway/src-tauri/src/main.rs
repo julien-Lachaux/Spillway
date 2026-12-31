@@ -15,7 +15,7 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 use spillway_ui_commands::{App, CommandError};
 use tauri::webview::NewWindowResponse;
-use tauri::{Manager, State, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use desktop::Desktop;
 use single::Launch;
@@ -55,7 +55,7 @@ macro_rules! commands {
         )*
 
         fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-            tauri::generate_handler![$($name),*, desktop, notification_test]
+            tauri::generate_handler![$($name),*, desktop, notification_test, quit, quit_shown]
         }
     };
 }
@@ -74,6 +74,7 @@ commands! {
     save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, environment_thresholds: Option<Value>, shortcuts: Option<Value>, welcome: Option<Value>, notifications: Option<Value>, defaults: Option<Value>, ssh_agent: Option<bool>);
     workspace_up(environment: String, project: String, branch: String, base: Option<String>);
     workspace_down(environment: String, slug: String);
+    workspace_down_merged(environment: String, slug: String);
     workspace_open(environment: String, slug: String);
     worktree_remove(environment: String, path: String);
     route_remove(environment: String, address: String);
@@ -85,6 +86,9 @@ commands! {
     task_approve(orchestrator: String, task: String, repository: Option<String>, passphrase: Option<String>);
     task_review(orchestrator: String, task: String);
     workspaces_on_github(fresh: Option<bool>);
+    workspace_branch(environment: String, slug: String);
+    workspace_publish(environment: String, slug: String, title: String, commit: String);
+    workspace_publication(environment: String, slug: String);
     task_publication_recap(orchestrator: String, task: String);
     task_publish(orchestrator: String, task: String, title: String, commit: String);
     task_publication(orchestrator: String, task: String);
@@ -170,6 +174,8 @@ commands! {
     provider_save(environment: String, wanted: Value, write: bool);
     provider_key(environment: String, provider: String, key: String);
     provider_remove(environment: String, provider: String);
+    orchestrator_start();
+    orchestrator_stop();
 }
 
 /// What this desktop allows, and whether alerts are paused.
@@ -185,6 +191,22 @@ async fn notification_test() -> Result<(), CommandError> {
     blocking(|| desktop::tell("Spillway", "Ceci est une notification de test."))
         .await?
         .map_err(|e| CommandError::new("notification_failed", e))
+}
+
+/// `stop`: once the agents that would go on alone are stopped. One that cannot be keeps it open.
+#[tauri::command]
+async fn quit(app: AppHandle, core: State<'_, Core>, stop: bool) -> Result<(), CommandError> {
+    if stop {
+        let core = core.app.clone()?;
+        blocking(move || core.stop_agents()).await??;
+    }
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+fn quit_shown(state: State<'_, Arc<Desktop>>) {
+    state.quit_shown();
 }
 
 async fn blocking<T: Send + 'static>(
@@ -252,8 +274,9 @@ fn main() -> ExitCode {
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let desktop: State<Arc<Desktop>> = window.state();
-                if desktop.stays() && window.hide().is_ok() {
-                    api.prevent_close();
+                api.prevent_close();
+                if !(desktop.stays() && window.hide().is_ok()) {
+                    desktop.leave(window.app_handle());
                 }
             }
         })

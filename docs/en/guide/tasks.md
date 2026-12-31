@@ -6,13 +6,28 @@ A task hands work to an agent, on its own branch and workspace.
 
 ## What a task needs
 
-- an orchestrator that runs and manages the project
-  ([commands](../orchestrator.md#client-commands));
+**Nouvelle tâche** and the page of the project list what is missing, each with what does it:
+
+- an orchestrator that runs and manages the project: **Démarrer** for the one of this computer, then
+  **Confier** to give it the project;
 - an environment of the project with the `dev` role, a free place and a configured
   [provider](../spillway-env.md#agents);
 - a project whose agents may run there: a new project is in the Standard mode, and its first task waits for
   you until you [trust its repository or change the mode](repository.md#change-the-mode-of-the-agents);
-- the [model matrix](../model-routing.md), which says which models each level may use.
+- the [model matrix](../model-routing.md), which says which models each level may use;
+- what runs the tests, only when the project declares some: a runner, or on this computer without one,
+  [a container](../spillway-env.md#the-tests-without-a-runner), with an image that the project declares. Without
+  either, its tasks wait before the review.
+
+A task of the highest level never runs in the Standard mode on a shared machine, which this computer is,
+even for a trusted repository: use the Sandbox or the Conteneur mode.
+
+The orchestrator of this computer runs as long as Spillway is open, its window reduced included. It stops
+when you quit Spillway, or with **Arrêter** in **Orchestrateur**, and it is not started again by itself.
+If a task is under way when you quit, even one whose agent has not started yet, Spillway asks whether to let
+it finish or to stop it: it then goes on at the next start. With **Arrêter**, the agents at work end their
+session, and their work is taken up at the next start. An orchestrator that you
+started in a terminal or as a service is shown too, and is stopped where you started it.
 
 **Stay there while tasks run.** Until approvals belong to an account that agents cannot use, an agent
 could forge one.

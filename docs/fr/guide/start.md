@@ -54,12 +54,13 @@ ensuite par quatre étapes :
 3. **Clonage sur l'environnement**.
 4. **Premier atelier** : un premier atelier. Si vous avez laissé sa commande de démarrage à décider plus
    tard, le déploiement se termine sans lui : choisissez **Compléter la définition**, fusionnez la pull
-   request, puis créez un atelier.
+   request, puis choisissez **Déployer sur un environnement** sur la page du projet : le premier atelier démarre.
 
 Le projet va ensuite à l'orchestrateur choisi dans **Configuration > Orchestrateur**, celui de ce poste
-par défaut. Si ce n'est pas possible, le déploiement reste terminé : l'application dit pourquoi et propose
-**Confier à nouveau à l'orchestrateur**. Une fois cet écran quitté, utilisez
-[`spillway orchestrator assign`](../orchestrator.md#commandes-du-client).
+par défaut. Si celui de ce poste ne tourne pas, choisissez **Démarrer l'orchestrateur et lui confier le
+projet**. Si autre chose l'empêche, le déploiement reste terminé : l'application dit pourquoi et propose
+**Confier à nouveau à l'orchestrateur**. Une fois cet écran quitté, la page du projet montre
+[ce qui manque](tasks.md#ce-quil-faut-à-une-tâche), avec **Confier**.
 
 Une étape en échec se relance seule : les étapes terminées sont gardées. Un déploiement interrompu
 apparaît dans **Déploiements incomplets**, où il se reprend ou s'abandonne.
@@ -94,6 +95,6 @@ La page d'un projet dit quand sa définition manque ou garde des points à déci
 
 ## Et ensuite
 
-Créez un [atelier](workspaces.md) par branche ou par ticket. Un seul agent travaille dans un atelier à
-la fois. Pour confier un travail à un agent, créez une [tâche](tasks.md).
-<!-- translates: 50708ddb075e6c61770aec00d3af47a7fb2ed3f5 -->
+Pour confier un travail à un agent, créez une [tâche](tasks.md) : elle a son propre
+[atelier](workspaces.md), où un seul agent travaille à la fois.
+<!-- translates: 0f8ae698d5fe65b471e50010d568f5c2ae8d1ff5 -->

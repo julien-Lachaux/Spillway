@@ -18,7 +18,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 109] = [
+pub const COMMANDS: [&str; 115] = [
     "list_environments",
     "attention",
     "notices",
@@ -32,6 +32,7 @@ pub const COMMANDS: [&str; 109] = [
     "save_configuration",
     "workspace_up",
     "workspace_down",
+    "workspace_down_merged",
     "workspace_open",
     "worktree_remove",
     "route_remove",
@@ -43,6 +44,9 @@ pub const COMMANDS: [&str; 109] = [
     "task_approve",
     "task_review",
     "workspaces_on_github",
+    "workspace_branch",
+    "workspace_publish",
+    "workspace_publication",
     "task_publication_recap",
     "task_publish",
     "task_publication",
@@ -128,10 +132,12 @@ pub const COMMANDS: [&str; 109] = [
     "provider_save",
     "provider_key",
     "provider_remove",
+    "orchestrator_start",
+    "orchestrator_stop",
 ];
 
-/// The commands the shell answers itself: they are about the desktop it runs on.
-pub const SHELL_COMMANDS: [&str; 2] = ["desktop", "notification_test"];
+/// The commands the shell answers itself: they are about the application itself and its desktop.
+pub const SHELL_COMMANDS: [&str; 4] = ["desktop", "notification_test", "quit", "quit_shown"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -209,6 +215,16 @@ struct ApproveTask {
     task: String,
     repository: Option<String>,
     passphrase: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PublishWorkspace {
+    environment: String,
+    slug: String,
+    title: String,
+    /// The commit the operator was shown.
+    commit: String,
 }
 
 #[derive(Deserialize)]
@@ -858,6 +874,13 @@ impl<F: Fleet> App<F> {
                 let a: SyncGroup = arguments(args)?;
                 result(self.group_sync(&a.environment, &a.group, &a.context))
             }
+            "orchestrator_start" | "orchestrator_stop" => {
+                let Nothing {} = arguments(args)?;
+                match command {
+                    "orchestrator_start" => result(self.orchestrator_start()),
+                    _ => result(self.orchestrator_stop()),
+                }
+            }
             "worktree_remove" => {
                 let a: OfWorktree = arguments(args)?;
                 result(self.worktree_remove(&a.environment, &a.path))
@@ -888,14 +911,31 @@ impl<F: Fleet> App<F> {
                     _ => result(self.list_routes(&environment)),
                 }
             }
-            "workspace_down" | "workspace_open" | "containers" | "logs" => {
+            "workspace_down"
+            | "workspace_down_merged"
+            | "workspace_open"
+            | "workspace_branch"
+            | "workspace_publication"
+            | "containers"
+            | "logs" => {
                 let a: Workspace = arguments(args)?;
                 match command {
                     "workspace_down" => result(self.workspace_down(&a.environment, &a.slug)),
+                    "workspace_down_merged" => {
+                        result(self.workspace_down_merged(&a.environment, &a.slug))
+                    }
                     "workspace_open" => result(self.workspace_open(&a.environment, &a.slug)),
+                    "workspace_branch" => result(self.workspace_branch(&a.environment, &a.slug)),
+                    "workspace_publication" => {
+                        result(Ok(self.workspace_publication(&a.environment, &a.slug)))
+                    }
                     "containers" => result(self.containers(&a.environment, &a.slug)),
                     _ => result(self.logs(&a.environment, &a.slug)),
                 }
+            }
+            "workspace_publish" => {
+                let a: PublishWorkspace = arguments(args)?;
+                result(self.workspace_publish(&a.environment, &a.slug, &a.title, &a.commit))
             }
             "workspaces_on_github" => {
                 let a: Fresh = arguments(args)?;

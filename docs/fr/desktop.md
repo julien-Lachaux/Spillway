@@ -42,8 +42,11 @@ sa version.
   Les tâches sont un onglet d'« Orchestrateur » ; « Activité » s'atteint par la palette.
 - Les flèches en haut du menu reviennent d'un écran et avancent de nouveau ; les écrans de détail indiquent la
   section à laquelle ils appartiennent.
-- Un nouvel atelier, une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
+- Une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
   « Annuler » ou Échap revient en arrière.
+- Les ateliers n'ont pas de section à eux : la page d'un projet liste les siens, celle d'un environnement ceux
+  qu'il porte. Une tâche crée son atelier. « Supprimer les ateliers fusionnés » supprime ceux dont la pull
+  request est fusionnée et qui ne contiennent rien d'autre.
 - Un écran sur un environnement qui ne répond pas, ou qui parle un autre contrat, le dit au-dessus de son
   contenu, avec ce qu'il faut faire.
 - Ce qui vous attend a la couleur de ce qui vous est demandé, sur l'aperçu et dans les notifications : rouge
@@ -55,12 +58,13 @@ sa version.
   par la version du client.
 - La palette range par catégories les actions, les écrans, les environnements, les projets, les ateliers, les tâches
   et la documentation ; taper le nom d'une catégorie montre tout ce qu'elle contient.
-- Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
-  `t` pour une nouvelle tâche, `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
+- Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `t` pour une nouvelle tâche,
+  `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
   `Ctrl` et la molette, `Ctrl +` et `Ctrl −` agrandissent ou réduisent l'affichage sur tous les écrans, `Ctrl 0` revient à 100 %.
   `Alt ←`, `Alt →` et `F5` reviennent en arrière, avancent et relisent les données. Les flèches se déplacent dans le « ⋯ » d'une ligne.
 - En haut du menu se trouvent retour, avance et « Actualiser », puis « Chercher ou agir », qui ouvre la palette.
-- « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
+- « Orchestrateur » démarre et arrête celui de ce poste, qui tourne jusqu'à ce que l'application soit quittée. Il
+  a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
   tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
 - Une tâche relue a un bouton « Publier… ». Une fenêtre récapitule ce qui sera envoyé (dépôt, branche, commits,
   commit relu) et prévient quand le dépôt est public. La page suit ensuite la
@@ -69,7 +73,7 @@ sa version.
   matrice en choisit un, il n'y a pas de choix manuel. Une tâche de niveau 5 peut être validée dès sa
   création. Une tâche qui attend le niveau le plus haut peut être validée, ou passée au niveau du dessous.
   Sur un orchestrateur distant, valider demande la [clé opérateur](#approuver-des-commandes).
-- « Aperçu » mène à un nouvel atelier ou une nouvelle tâche et montre l'orchestrateur de chaque projet.
+- « Aperçu » mène à une nouvelle tâche et montre l'orchestrateur de chaque projet.
   « Journal » filtre par environnement, projet, agent, type et gravité. Il montre les tentatives des agents,
   les passages des règles, et ce qui a changé dans les ateliers, les environnements et les projets. Ces
   derniers changements sont constatés par cette application quand elle lit les environnements : un changement
@@ -88,6 +92,15 @@ sa version.
 - Le nom d'une branche ouvre sa page sur GitHub, sur la page d'un atelier, sur celle d'une tâche et dans
   « Restes sans application ». Là où le nom ouvre l'atelier, « GitHub » est à côté. Une branche que GitHub
   n'a pas le dit, et celle d'une autre forge reste un texte.
+- La page d'un atelier dit ce qu'est devenue la pull request de sa branche (brouillon, ouverte, fusionnée ou
+  fermée), avec un lien vers elle, et la table des ateliers d'un projet aussi. Pour un travail fait à la main,
+  « Créer une pull request… » en ouvre une après un récapitulatif : les commits, les fichiers qui ne partiront
+  pas parce qu'aucun commit ne les contient, et un avertissement quand le dépôt est public ou que la
+  branche modifie ses workflows GitHub, qui peuvent se lancer avec ses secrets dès l'envoi. Seul le commit du
+  récapitulatif est envoyé, depuis ce poste et avec votre accès à GitHub ; personne ne l'a relu, et Spillway ne
+  fusionne jamais. Quand votre app n'a pas le droit d'ouvrir des pull requests, « Créer sur GitHub » ouvre la
+  page de GitHub. Une tâche publie elle-même son travail : rien n'est proposé ici avant qu'elle soit
+  terminée ou en échec.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
   une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
 - « Documentation » contient le guide et le glossaire, en anglais et en français : ils font partie de
@@ -127,6 +140,10 @@ l'essayer. L'application lit pour cela les environnements toutes les 2 minutes, 
 - Fermer la fenêtre laisse l'application en arrière-plan tant que l'icône est affichée. Sans l'icône, fermer
   quitte. **GNOME n'affiche pas d'icône sans une extension** (comme AppIndicator) ; sous Linux, l'icône demande
   aussi `libayatana-appindicator3`.
+- Quitter pendant qu'une tâche est en cours pose d'abord la question, même si son agent n'a pas encore démarré :
+  la laisser finir (l'application reste ouverte), ou l'arrêter et quitter. De même depuis le menu de l'icône. Une
+  tâche qui vous attend (accord, décision, publication) ne demande rien. Si un agent ne peut pas être arrêté, la
+  fenêtre dit pourquoi et vous laisse quand même quitter. Rien n'est demandé quand la session de l'ordinateur se ferme.
 - Relancer l'application ramène la fenêtre de celle qui tourne.
 - Sous Windows, l'application écrit son nom d'affichage dans le registre du compte courant, sans quoi le
   système ignore ses alertes. Il n'y a pas de désinstalleur : après avoir supprimé l'application, retirez la clé
@@ -364,4 +381,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: a86e3b819b0e6ea24c6d284a9fc4b5811a650e0e -->
+<!-- translates: 15cda9bf6e0ef4187896a4f6a66cbf9b53c01216 -->
