@@ -135,7 +135,7 @@ impl Desktop {
         self.wants(|on| on.tray && on.background) && self.shown() && shows_icons()
     }
 
-    /// Quit. When agents would go on alone, the view asks first what becomes of them. A view that
+    /// Quit. When tasks are under way, the view asks first what becomes of them. A view that
     /// cannot ask does not hold the application.
     pub fn leave(self: &Arc<Self>, app: &AppHandle) {
         let (app, this) = (app.clone(), self.clone());

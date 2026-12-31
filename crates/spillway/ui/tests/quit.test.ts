@@ -15,7 +15,7 @@ afterEach(() => {
 
 const page = within(document.body);
 
-/** Closes the window while an agent works on `tasks`. */
+/** Closes the window while `tasks` are under way. */
 async function close(tasks: string[]) {
   const user = userEvent.setup();
   const client = fakeClient();
@@ -27,16 +27,16 @@ async function close(tasks: string[]) {
 }
 
 describe("quitting", () => {
-  it("asks nothing when no agent works here", async () => {
+  it("asks nothing when no task is under way", async () => {
     await close([]);
     expect(document.documentElement.dataset.window).toBe("close");
     expect(page.queryByRole("alertdialog")).toBeNull();
   });
 
-  it("lets the agent finish: the application stays, which is what Enter and Escape do", async () => {
+  it("lets the task finish: the application stays, which is what Enter and Escape do", async () => {
     for (const key of ["{Enter}", "{Escape}"]) {
       const { user, quit } = await close(["Empty cart"]);
-      const question = within(await page.findByRole("alertdialog", { name: "Un agent travaille encore sur ce poste" }));
+      const question = within(await page.findByRole("alertdialog", { name: "Une tâche est en cours" }));
       expect(question.getByText("Empty cart")).toBeTruthy();
       expect(await axeViolations()).toEqual([]);
       expect(document.activeElement).toBe(question.getByRole("button", { name: "Laisser finir" }));
@@ -47,9 +47,9 @@ describe("quitting", () => {
     }
   });
 
-  it("stops the agents first", async () => {
+  it("stops the tasks first", async () => {
     const { user, quit, shown } = await close(["Empty cart", "Full cart"]);
-    await page.findByRole("alertdialog", { name: "Des agents travaillent encore sur ce poste" });
+    await page.findByRole("alertdialog", { name: "Des tâches sont en cours" });
     expect(shown).toHaveBeenCalledOnce();
     await user.click(page.getByRole("button", { name: "Arrêter et quitter" }));
     expect(quit.mock.calls).toEqual([[true]]);

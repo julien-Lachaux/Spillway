@@ -14,7 +14,7 @@ use spillway::environments::LOCAL;
 use spillway::transport::Program;
 use spillway_common::envelope::ErrorCode;
 use spillway_common::environment::Role;
-use spillway_orchestrator::task::{State, Task};
+use spillway_orchestrator::task::{State, Task, WaitingReason};
 
 use crate::app::{lock, App};
 use crate::{CommandError, Fleet};
@@ -41,6 +41,22 @@ impl Serving {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
+}
+
+/// Whether the orchestrator takes this task further by itself. One that waits for the operator does
+/// not move until they decide, whether the application runs or not.
+fn advances(task: &Task) -> bool {
+    use WaitingReason::{Approval, Operator, Publication};
+    matches!(task.state, State::Waiting | State::Running | State::Review)
+        && !matches!(task.waiting_reason, Some(Approval | Operator | Publication))
+}
+
+/// The workspace of this workstation where an agent of this task may be at work.
+fn works_here(task: &Task) -> Option<&str> {
+    let reviewed = task.review.as_ref().is_some_and(|r| r.state == "running");
+    let at_work = task.state == State::Running || reviewed;
+    let here = at_work && task.environment == LOCAL;
+    task.workspace.as_deref().filter(|_| here)
 }
 
 impl<F: Fleet> App<F> {
@@ -98,50 +114,78 @@ impl<F: Fleet> App<F> {
         Ok(())
     }
 
-    /// The tasks whose agent works on this workstation and would go on alone once the application
-    /// has quit. None while an orchestrator started elsewhere looks after them. What cannot be read
-    /// does not hold the application.
+    /// The tasks under way that quitting would leave: those the orchestrator of this application has
+    /// not finished, even before their agent starts, and those with a session here. None while an
+    /// orchestrator started elsewhere looks after them. What cannot be read does not hold the
+    /// application.
     pub fn left_alone(&self) -> Vec<String> {
-        if self.is_serving().unwrap_or(false) && !self.serves() {
+        let status = self.status().unwrap_or_default();
+        let ours = self.serves();
+        if status["state"] == json!("running") && !ours {
             return Vec::new();
         }
-        let at_work = self.at_work_here().unwrap_or_default().into_iter();
-        at_work.map(|task| task.title).collect()
+        let stopped: Vec<&str> = status["projects"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|project| !project["stopped_at"].is_null())
+            .filter_map(|project| project["project"].as_str())
+            .collect();
+        let tasks = self.tasks_here().unwrap_or_default().into_iter();
+        tasks
+            .filter(|task| {
+                (ours && advances(task) && !stopped.contains(&task.project.as_str()))
+                    || self.has_session(task)
+            })
+            .map(|task| task.title)
+            .collect()
     }
 
-    /// Stops the orchestrator, then these agents: their tasks go on at its next start.
+    /// Stops the orchestrator, then the agents of this workstation: their tasks go on at its next
+    /// start.
     pub fn stop_agents(&self) -> Result<(), CommandError> {
         // First, or it would give out the next task.
         self.orchestrator_stop()?;
-        for task in self.at_work_here()? {
-            let slug = Map::from_iter([("slug".to_string(), json!(task.workspace))]);
-            self.fleet.call(LOCAL, Program::Env, "agent.stop", slug)?;
+        // All of them, whatever `agent.show` says: a session may still be starting.
+        for slug in self.tasks_here()?.iter().filter_map(works_here) {
+            self.stop_agent(slug)?;
         }
         self.changed();
         Ok(())
     }
 
-    /// The tasks with a session on this workstation, an author or a reviewer, as its environment
-    /// says: a state may have been written long ago.
-    fn at_work_here(&self) -> Result<Vec<Task>, CommandError> {
+    /// A session that is starting holds its workspace: it is waited for, then stopped.
+    fn stop_agent(&self, slug: &str) -> Result<(), CommandError> {
+        let limit = Instant::now() + PATIENCE;
+        loop {
+            let args = Map::from_iter([("slug".to_string(), json!(slug))]);
+            match self.fleet.call(LOCAL, Program::Env, "agent.stop", args) {
+                Err(Problem::Refused(e)) if e.code == ErrorCode::UnknownWorkspace => return Ok(()),
+                Err(Problem::Refused(e)) if e.code == ErrorCode::Busy && Instant::now() < limit => {
+                    thread::sleep(LOOK);
+                }
+                answer => return Ok(answer.map(drop)?),
+            }
+        }
+    }
+
+    fn tasks_here(&self) -> Result<Vec<Task>, CommandError> {
         let (tasks, _) = self.tasks_of(LOCAL).ok_or_else(CommandError::answer)?;
-        let runs = |task: &Task| {
-            let reviewed = task.review.as_ref().is_some_and(|r| r.state == "running");
-            let Some(slug) = &task.workspace else {
-                return false;
-            };
-            if task.environment != LOCAL || (task.state != State::Running && !reviewed) {
-                return false;
-            }
-            let slug = Map::from_iter([("slug".to_string(), json!(slug))]);
-            match self.fleet.call(LOCAL, Program::Env, "agent.show", slug) {
-                Ok(session) => session["state"] == json!("running"),
-                Err(Problem::Refused(e)) => e.code != ErrorCode::UnknownWorkspace,
-                Err(_) => true,
-            }
+        Ok(tasks.into_iter().map(|tracked| tracked.task).collect())
+    }
+
+    /// Whether an agent of this task, an author or a reviewer, is at work on this workstation, as its
+    /// environment says: a state may have been written long ago.
+    fn has_session(&self, task: &Task) -> bool {
+        let Some(slug) = works_here(task) else {
+            return false;
         };
-        let tasks = tasks.into_iter().map(|tracked| tracked.task);
-        Ok(tasks.filter(runs).collect())
+        let slug = Map::from_iter([("slug".to_string(), json!(slug))]);
+        match self.fleet.call(LOCAL, Program::Env, "agent.show", slug) {
+            Ok(session) => session["state"] == json!("running"),
+            Err(Problem::Refused(e)) => e.code != ErrorCode::UnknownWorkspace,
+            Err(_) => true,
+        }
     }
 
     /// The role brings its program: `spillway-env` downloads the one of the release.
@@ -163,11 +207,15 @@ impl<F: Fleet> App<F> {
         self.environment_roles(LOCAL, &roles).map(|_| ())
     }
 
-    fn is_serving(&self) -> Result<bool, CommandError> {
+    fn status(&self) -> Result<Value, CommandError> {
         let status = self
             .fleet
             .call(LOCAL, Program::Orchestrator, "status", Map::new())?;
-        Ok(status["state"] == json!("running"))
+        Ok(status)
+    }
+
+    fn is_serving(&self) -> Result<bool, CommandError> {
+        Ok(self.status()?["state"] == json!("running"))
     }
 
     /// Until it says that it runs, so that the project can be given to it at once.

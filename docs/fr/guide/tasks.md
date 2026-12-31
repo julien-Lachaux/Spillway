@@ -23,9 +23,9 @@ Une tâche du niveau le plus haut ne tourne jamais en mode Standard sur une mach
 poste, même pour un dépôt fiable : utilisez le mode Sandbox ou Conteneur.
 
 L'orchestrateur de ce poste tourne tant que Spillway est ouvert, fenêtre réduite comprise. Il s'arrête quand
-vous quittez Spillway, ou avec **Arrêter** dans **Orchestrateur**, et n'est pas relancé tout seul. Si un
-agent travaille sur ce poste quand vous quittez, Spillway demande s'il faut le laisser finir ou l'arrêter : sa
-tâche reprend alors au prochain démarrage, avec une nouvelle tentative. Avec **Arrêter**, les agents au travail
+vous quittez Spillway, ou avec **Arrêter** dans **Orchestrateur**, et n'est pas relancé tout seul. Si une
+tâche est en cours quand vous quittez, même si son agent n'a pas encore démarré, Spillway demande s'il faut la
+laisser finir ou l'arrêter : elle reprend alors au prochain démarrage. Avec **Arrêter**, les agents au travail
 finissent leur session, et leur travail est repris au prochain démarrage. L'orchestrateur que vous avez
 lancé dans un terminal ou comme service est montré aussi, et s'arrête là où vous l'avez lancé.
 
@@ -76,4 +76,4 @@ jamais : relisez-la et fusionnez-la sur GitHub.
 
 **Arrêter la tâche** met fin à la session de l'agent et garde l'atelier. **Relancer la tâche** fait une
 nouvelle tentative.
-<!-- translates: 4b280cb964fe88cff13741ed352b36ea1e2dc0fe -->
+<!-- translates: 4c889cddf0868ea49473104c76c638928b40b1b7 -->

@@ -289,7 +289,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 The shell answers four commands itself (`SHELL_COMMANDS`): `desktop` gives `{tray, paused}` (whether
 the desktop shows icons, whether alerts are paused), `notification_test` shows a fixed alert,
 `quit_shown` says that the question asked before quitting is on the screen, and `quit` (`stop`) ends the application. With `stop`, it first ends its orchestrator, then the sessions
-at work on the workstation (`agent.stop`); one that cannot be stopped keeps the application open.
+at work or starting on the workstation (`agent.stop`, asked again for 10 s while `busy`); one that cannot be stopped keeps the application open.
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a
 long press. The actor is `operator`.
@@ -488,10 +488,13 @@ itself is used.
   never out of reach. On Linux, that is asked to `org.kde.StatusNotifierWatcher` (500 ms at most):
   GNOME has none without an extension. The two switches are then disabled, with the reason. If the
   area goes while the window is hidden, the window comes back at the next watch.
-- **Quitting** (the window or the icon's menu) while a task's agent has a session on the workstation
-  (`agent.show`) shows the window and sends it the event `quitting` with the titles of these tasks: the
-  view asks whether to let them finish or to stop them. Nothing is asked for an agent on another
-  environment, for an orchestrator started elsewhere, for tests alone, or when the tasks cannot be read.
+- **Quitting** (the window or the icon's menu) while a task is under way shows the window and sends
+  it the event `quitting` with the titles of these tasks: the view asks whether to let them finish or to
+  stop them. While the application's own orchestrator runs, a task is under way from its creation to its
+  end (operator decision, 2026-12-31), its agent started or not and on any environment, unless it waits
+  for the operator (`approval`, `operator`, `publication`) or its project is stopped. Without that
+  orchestrator, only a task whose agent has a session on the workstation (`agent.show`) counts. Nothing
+  is asked for an orchestrator started elsewhere, or when the tasks cannot be read.
   A view that does not say within 3 seconds that it shows the question (`quit_shown`) does not hold
   the application: it quits.
 - **On Linux**, every alert goes through one D-Bus connection, kept for the life of the application:

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Asked when Spillway is quit while agents work on this workstation: none goes on unattended.
+// Asked when Spillway is quit while tasks are under way, their agent started or not: none goes on unattended.
 import {
   AlertDialogCancel,
   AlertDialogContent,
@@ -50,7 +50,8 @@ async function quit(): Promise<void> {
         <ul class="gone">
           <li v-for="(task, index) in tasks" :key="index">{{ task }}</li>
         </ul>
-        <p class="detail">{{ words.finishDetail }} {{ words.stopDetail }}</p>
+        <p class="detail">{{ words.finishDetail }}</p>
+        <p class="detail">{{ words.stopDetail }}</p>
         <p role="status" class="detail">{{ busy ? words.stopping : "" }}</p>
         <FailureNote v-if="failure" :failure="failure" />
         <p class="dialog-actions">

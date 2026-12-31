@@ -2808,9 +2808,80 @@ fn quitting_names_the_agents_that_would_go_on_alone_and_stops_them() {
         .insert("agent.stop".into(), refused);
     assert_eq!(setup.app.stop_agents().unwrap_err().code, refused.as_str());
 
+    // Its workspace went away meanwhile: nothing is left to stop.
+    let gone = ErrorCode::UnknownWorkspace;
+    setup
+        .fleet
+        .world()
+        .refused
+        .insert("agent.stop".into(), gone);
+    setup.app.stop_agents().unwrap();
+
     // One that runs in a terminal goes on without the application, and looks after them.
     workstation(&setup, "running", json!(["sensei", "dev", "orchestrator"]));
     assert!(setup.app.left_alone().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn quitting_asks_for_every_task_under_way_even_before_its_agent_starts() {
+    let setup = setup();
+    let started = |setup: &Setup| {
+        let mut status = status_of(&["demo", "halted"]);
+        status["projects"][1]["stopped_at"] = json!("2026-12-23T00:00:00Z");
+        setup.fleet.answer("local", "status", status);
+    };
+    let task = |name: &str, state: &str, reason: Value| {
+        let mut task = at_work("automatic", name, state);
+        task["workspace"] = Value::Null;
+        task["waiting_reason"] = reason;
+        task
+    };
+    let mut halted = task("halted", "waiting", Value::Null);
+    halted["project"] = json!("halted");
+    let tasks = json!({"tasks": [
+        task("queued", "waiting", Value::Null),
+        task("limited", "waiting", json!("limit")),
+        at_work("local", "starting", "running"),
+        at_work("dev-1", "elsewhere", "running"),
+        task("in-review", "review", Value::Null),
+        // These wait for the operator, whether the application runs or not.
+        task("to-approve", "waiting", json!("approval")),
+        task("to-decide", "waiting", json!("operator")),
+        task("to-publish", "review", json!("publication")),
+        halted,
+        task("finished", "done", Value::Null),
+        task("lost", "failed", Value::Null),
+    ]});
+    setup.fleet.answer("local", "task.list", tasks);
+    let session = json!({"slug": "starting", "state": "none"});
+    setup.fleet.answer("local", "agent.show", session);
+
+    // Without an orchestrator, none of them moves.
+    workstation(&setup, "stopped", json!(["sensei", "dev", "orchestrator"]));
+    assert!(setup.app.left_alone().is_empty());
+
+    setup.fleet.world().orchestrator = Some("cat");
+    let fleet = setup.fleet.clone();
+    let later = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        fleet.answer("local", "status", status_of(&[]));
+    });
+    setup.run("orchestrator_start", json!({}));
+    later.join().unwrap();
+    started(&setup);
+    let expected = ["queued", "limited", "starting", "elsewhere", "in-review"];
+    assert_eq!(
+        setup.app.left_alone(),
+        expected.map(|name| format!("Title of {name}"))
+    );
+
+    // The session that was starting is stopped too.
+    workstation(&setup, "stopped", json!(["sensei", "dev", "orchestrator"]));
+    setup.fleet.answer("local", "agent.stop", json!({}));
+    setup.app.stop_agents().unwrap();
+    let stopped = [("local".to_string(), json!({"slug": "starting"}))];
+    assert_eq!(setup.fleet.sent("agent.stop"), stopped);
 }
 
 #[test]
