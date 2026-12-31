@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A disclosure rather than an ARIA menu: what it holds are ordinary buttons, reached with Tab or
-// the arrows, which keep their long press, their question and the reason of a refusal.
+// the arrows, which keep their question and the reason of a refusal.
 import { onUnmounted, ref, useTemplateRef } from "vue";
 
 defineProps<{ label: string }>();

@@ -292,8 +292,7 @@ the desktop shows icons, whether alerts are paused), `notification_test` shows a
 `quit_shown` says that the question asked before quitting is on the screen, and `quit` (`stop`) ends the application. With `stop`, it first ends its orchestrator, then the sessions
 at work or starting on the workstation (`agent.stop`, asked again for 10 s while `busy`); one that cannot be stopped keeps the application open.
 
-An action that removes or stops something is confirmed in the view first; a deletion also needs a
-long press. The actor is `operator`.
+An action that removes or stops something is confirmed in the view first. The actor is `operator`.
 
 ### Rules and agents
 

@@ -1,4 +1,4 @@
-import { axeViolations, expect, holdWithPointer, open, test, title } from "./fixtures";
+import { axeViolations, expect, open, test, title } from "./fixtures";
 
 test("commands are read, then approved with the keyboard and one passphrase", async ({ page }) => {
   await open(page, "#/overview");
@@ -35,7 +35,7 @@ test("commands are read, then approved with the keyboard and one passphrase", as
 test("a workspace whose script waits can still be removed, with a warning", async ({ page }) => {
   await open(page, "#/workspaces/dev-server-1%2Fdemo-site-feat-search");
   await expect(page.getByText("Commande à approuver : workspace.down")).toBeVisible();
-  await holdWithPointer(page, page.getByRole("button", { name: "Supprimer l'atelier" }));
+  await page.getByRole("button", { name: "Supprimer l'atelier" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("Le script de nettoyage ne sera pas lancé");
   expect(await axeViolations(page)).toEqual([]);

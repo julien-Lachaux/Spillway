@@ -5,14 +5,6 @@ import { axeViolations, expect, open, test, title, choose } from "./fixtures";
 const dialog = (page: Page) => page.getByRole("alertdialog");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
-/** The focused deletion button, held with a key, then confirmed by keyboard. */
-async function holdAndConfirm(page: Page) {
-  await page.keyboard.down("Enter");
-  await expect(dialog(page)).toBeVisible();
-  await page.keyboard.up("Enter");
-  await confirm(page);
-}
-
 /** The question starts on the answer that changes nothing. */
 async function confirm(page: Page) {
   await expect(dialog(page).getByRole("button", { name: "Annuler" })).toBeFocused();
@@ -35,7 +27,8 @@ test("works the row menu by keyboard, and closes it with Escape", async ({ page 
 
   await page.keyboard.press("Enter");
   await remove.focus();
-  await holdAndConfirm(page);
+  await page.keyboard.press("Enter");
+  await confirm(page);
   await expect(page.getByText("Atelier demo-lib-docs-readme supprimé.")).toBeVisible();
   await expect(page.getByRole("link", { name: "docs/readme", exact: true })).toHaveCount(0);
   await expect(title(page)).toBeFocused();
@@ -57,7 +50,8 @@ test("removes a leftover route and puts the focus back", async ({ page }) => {
   await open(page, "#/environments/dev-server-1");
   const name = "Supprimer l'URL demo-old.dev.example.com";
   await button(page, name).focus();
-  await holdAndConfirm(page);
+  await page.keyboard.press("Enter");
+  await confirm(page);
   await expect(page.getByText("URL supprimée.")).toBeVisible();
   await expect(button(page, name)).toHaveCount(0);
   await expect(title(page)).toBeFocused();

@@ -118,7 +118,7 @@ const creator = (by: string) => (by === "operator" ? text.byOperator : text.byAg
               :name="text.deleteName(workspace.slug)"
               :done="text.removed(workspace.slug)"
               :confirm="removal(environment, workspace.slug)"
-              hold
+              tone="danger"
               :action="() => client.workspaceDown(environment, workspace.slug)"
             />
           </RowMenu>
