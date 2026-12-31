@@ -106,7 +106,7 @@ const lines = computed(() =>
         :name="text.removeWorkspace"
         :done="text.removed(workspace.slug)"
         :confirm="removal(environment.name, workspace.slug)"
-        hold
+        tone="danger"
         :action="() => client.workspaceDown(environment.name, workspace.slug)"
       />
     </template>

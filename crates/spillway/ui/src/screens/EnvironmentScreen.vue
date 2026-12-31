@@ -215,7 +215,7 @@ const shown = computed({
         :label="text.removeEnvironment"
         :done="text.environmentRemoved(environment.name)"
         :confirm="removal"
-        hold
+        tone="danger"
         :blocked="environment.name === 'local' ? text.cannotRemoveLocal : undefined"
         :action="remove"
       />

@@ -16,13 +16,11 @@ async function open(hash: string, client = fakeClient()) {
   return screen;
 }
 
-/** A deletion asks only after a long press: held, then confirmed. */
-async function holdAndConfirm(button: HTMLElement, name?: string) {
+/** A deletion asks first. */
+async function removeAndConfirm(button: HTMLElement, name?: string) {
   const user = userEvent.setup();
-  button.focus();
-  await user.keyboard("[Enter>]");
+  await user.click(button);
   const dialog = await page.findByRole("alertdialog", {}, SLOW);
-  await user.keyboard("[/Enter]");
   let confirm = within(dialog).getAllByRole("button")[1]!;
   if (name) {
     // Nothing happens until the name is typed.
@@ -87,7 +85,7 @@ describe("the actions of a workspace", () => {
 
   it("shows why a removal from the row menu is refused", async () => {
     const screen = await open("#/environments/local");
-    await holdAndConfirm(screen.getByRole("button", { name: "Supprimer demo-site-fix-login" }));
+    await removeAndConfirm(screen.getByRole("button", { name: "Supprimer demo-site-fix-login" }));
     expect((await screen.findByRole("alert", {}, SLOW)).textContent).toContain("Le worktree contient des changements non enregistrés");
   });
 
@@ -105,7 +103,7 @@ describe("what is left without an application", () => {
   it("removes a route once confirmed", async () => {
     const screen = await open("#/environments/dev-server-1");
     const name = "Supprimer l'URL demo-old.dev.example.com";
-    await holdAndConfirm(await screen.findByRole("button", { name }, SLOW));
+    await removeAndConfirm(await screen.findByRole("button", { name }, SLOW));
     expect(await screen.findByText("URL supprimée.", {}, SLOW)).toBeTruthy();
     expect(screen.queryByRole("button", { name })).toBeNull();
   });
@@ -140,9 +138,9 @@ describe("what is left without an application", () => {
       fakeClient({ worktrees: { local: [left("/w/clean", 0), left("/w/dirty", 2)] } }),
     );
     const dirty = "Supprimer le worktree /w/dirty";
-    await holdAndConfirm(await screen.findByRole("button", { name: dirty }, SLOW));
+    await removeAndConfirm(await screen.findByRole("button", { name: dirty }, SLOW));
     expect((await screen.findByRole("alert", {}, SLOW)).textContent).toContain("Le worktree contient des changements non enregistrés");
-    await holdAndConfirm(screen.getByRole("button", { name: "Supprimer le worktree /w/clean" }));
+    await removeAndConfirm(screen.getByRole("button", { name: "Supprimer le worktree /w/clean" }));
     expect(await screen.findByText("Worktree supprimé.", {}, SLOW)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Supprimer le worktree /w/clean" })).toBeNull();
     expect(screen.getByRole("button", { name: dirty })).toBeTruthy();
@@ -159,7 +157,7 @@ describe("removing an environment", () => {
 
   it("goes back to the list without it, once confirmed", async () => {
     const screen = await open("#/environments/dev-server-2");
-    await holdAndConfirm(screen.getByRole("button", { name: "Retirer l'environnement" }), "dev-server-2");
+    await removeAndConfirm(screen.getByRole("button", { name: "Retirer l'environnement" }), "dev-server-2");
     expect(await screen.findByText("Environnement dev-server-2 retiré.", {}, SLOW)).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Environnements");
     expect(screen.queryByRole("link", { name: "dev-server-2" })).toBeNull();

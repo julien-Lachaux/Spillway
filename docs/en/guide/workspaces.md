@@ -51,8 +51,8 @@ A stopped or failed workspace counts toward the limit until it is deleted.
 
 ## Delete a workspace
 
-**Supprimer** asks for a long press, then a confirmation; with the keyboard, hold Enter or Space.
-The app, its volumes and the working folder are removed. The branch stays.
+**Supprimer** asks for a confirmation. The app, its volumes and the working folder are removed. The
+branch stays.
 
 Spillway refuses while there is uncommitted work, or while an agent is at work. Commit in the
 workspace, or stop the agent's task, then try again.

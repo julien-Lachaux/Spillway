@@ -1,7 +1,7 @@
 {
   "Button": {
     "kind": "basic",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "status": "stable",
     "parts": [],
     "files": [
@@ -15,7 +15,6 @@
       ".danger",
       ".ghost",
       ".picture",
-      ".hold",
       ".action"
     ],
     "summary": {
@@ -29,7 +28,7 @@
         "Un bouton coloré s’illumine dans sa propre couleur : le néon rose est réservé aux boutons roses et normaux.",
         "Un pictogramme seul (`picture`) n’a pas de cadre : c’est lui qui s’allume, et il porte un `aria-label`.",
         "Un bouton texte (`ghost`) reste simple : son texte passe en rose clair, sans halo.",
-        "Le libellé est un verbe. Une suppression demande un appui long, puis une confirmation.",
+        "Le libellé est un verbe. Une suppression est rouge (`danger`) et demande une confirmation.",
         "Un bouton indisponible garde le focus (`aria-disabled`) et dit pourquoi."
       ],
       "en": [
@@ -38,7 +37,7 @@
         "A coloured button lights up in its own colour: the pink neon is for pink and plain buttons.",
         "A picture alone (`picture`) has no frame: the picture lights up, and has an `aria-label`.",
         "A text button (`ghost`) stays plain: its text turns light pink, without a halo.",
-        "The label is a verb. A deletion asks for a long press, then a confirmation.",
+        "The label is a verb. A deletion is red (`danger`) and asks for a confirmation.",
         "A button that is not available keeps the focus (`aria-disabled`) and says why."
       ]
     }
@@ -557,7 +556,7 @@
   },
   "Table": {
     "kind": "complex",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "status": "stable",
     "parts": [
       "Pill",
