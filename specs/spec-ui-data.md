@@ -288,8 +288,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 The shell answers two commands itself (`SHELL_COMMANDS`): `desktop` gives `{tray, paused}` (whether
 the desktop shows icons, whether alerts are paused), and `notification_test` shows a fixed alert.
 
-An action that removes or stops something is confirmed in the view first; a deletion also needs a
-long press. The actor is `operator`.
+An action that removes or stops something is confirmed in the view first. The actor is `operator`.
 
 ### Rules and agents
 

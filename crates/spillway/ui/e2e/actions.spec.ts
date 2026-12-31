@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeViolations, expect, holdWithPointer, open, test, title } from "./fixtures";
+import { axeViolations, expect, open, test, title } from "./fixtures";
 
 const remove = "Supprimer l'atelier";
 const clean = "#/workspaces/local%2Fdemo-lib-docs-readme";
@@ -9,22 +9,12 @@ const dirty = "#/workspaces/local%2Fdemo-site-fix-login";
 const dialog = (page: Page) => page.getByRole("alertdialog");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
-/** A deletion asks only after a long press: the focused button, held with a key. */
-async function hold(page: Page, key = "Enter") {
-  await page.keyboard.down(key);
-  await expect(dialog(page)).toBeVisible();
-  await page.keyboard.up(key);
-}
-
 test.describe("the confirm dialog", () => {
   test("is modal, starts on cancel and returns the focus", async ({ page }, info) => {
     await open(page, clean);
     const trigger = button(page, remove);
     await trigger.focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByText("Suppression annulée : relâché trop tôt.")).toBeVisible();
-    await expect(dialog(page)).toHaveCount(0);
-    await hold(page);
     const cancel = dialog(page).getByRole("button", { name: "Annuler" });
     const confirm = dialog(page).getByRole("button", { name: "Supprimer", exact: true });
     await expect(dialog(page)).toHaveAccessibleName("Supprimer demo-lib-docs-readme ?");
@@ -43,7 +33,7 @@ test.describe("the confirm dialog", () => {
     await expect(dialog(page)).toHaveCount(0);
     await expect(trigger).toBeFocused();
 
-    await hold(page, "Space");
+    await page.keyboard.press("Space");
     await expect(confirm).toBeVisible();
     await cancel.click();
     await expect(dialog(page)).toHaveCount(0);
@@ -54,7 +44,7 @@ test.describe("the confirm dialog", () => {
   test("removes a workspace once confirmed, by keyboard only", async ({ page }) => {
     await open(page, clean);
     await button(page, remove).focus();
-    await hold(page);
+    await page.keyboard.press("Enter");
     await expect(dialog(page).getByRole("button", { name: "Annuler" })).toBeFocused();
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
@@ -66,7 +56,7 @@ test.describe("the confirm dialog", () => {
 
   test("shows why a removal is refused", async ({ page }) => {
     await open(page, dirty);
-    await holdWithPointer(page, button(page, remove));
+    await button(page, remove).click();
     await dialog(page).getByRole("button", { name: "Supprimer", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Le worktree contient des changements non enregistrés");
     await expect(page.getByRole("button", { name: "Que faire ?" })).toBeVisible();

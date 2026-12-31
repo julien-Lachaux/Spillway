@@ -218,7 +218,7 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
           :name="workspaceText.removeDone"
           :done="text.removed(workspace.slug)"
           :confirm="removal(environment, workspace.slug)"
-          hold
+          tone="danger"
           :action="() => client.workspaceDownMerged(environment, workspace.slug)"
         />
       </p>

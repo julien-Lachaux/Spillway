@@ -14,7 +14,7 @@ restart or remove a workspace, remove a leftover worktree or URL and test a URL,
 remove an environment, change the mode of the agents of a project, unlink GitHub, create, deploy or abandon a project, create, approve, retry or stop a task, move a
 project to another orchestrator, stop or start the orchestrator of one project, turn a rule on or off, test the providers, mark notifications as read) run against the
 fake client only in a browser, and none but removing it is offered on an environment that does not
-answer. A deletion needs a long press, then a confirmation; a workspace's other actions are under
+answer. A deletion needs a confirmation; a workspace's other actions are under
 "⋯" on its row. The first launch is a three-step wizard over the whole window, without the sidebar,
 top bar and status bar; its steps can be skipped and resumed.
 

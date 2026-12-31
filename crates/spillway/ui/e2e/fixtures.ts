@@ -63,17 +63,6 @@ export async function axeViolations(page: Page): Promise<string[]> {
   });
 }
 
-/**
- * Holds a deletion's button with the pointer until its question is there. A fixed time is not enough:
- * on a busy machine, the release can be handled before the end of the press.
- */
-export async function holdWithPointer(page: Page, button: Locator): Promise<void> {
-  await button.hover();
-  await page.mouse.down();
-  await expect(page.getByRole("alertdialog")).toBeVisible();
-  await page.mouse.up();
-}
-
 /** Drags from the middle of `handle` by `dx` and `dy` pixels, in steps, as a hand does. */
 export async function dragBy(page: Page, handle: Locator, dx: number, dy = 0): Promise<void> {
   const box = await handle.boundingBox();

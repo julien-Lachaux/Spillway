@@ -47,7 +47,7 @@ démarrage**. Un atelier arrêté ou en échec compte dans la limite tant qu'il 
 
 ## Supprimer un atelier
 
-**Supprimer** demande un appui long, puis une confirmation ; au clavier, maintenez Entrée ou Espace.
+**Supprimer** demande une confirmation.
 L'application, ses volumes et le dossier de travail sont supprimés. La branche reste.
 
 Spillway refuse s'il reste du travail non commité, ou si un agent est à l'œuvre. Commitez dans
@@ -60,4 +60,4 @@ fusionné, est gardé, et la page dit pourquoi. Le bouton n'est là que si GitHu
 
 **Restes sans application**, sur la page de l'environnement, liste ce qui n'a plus d'atelier :
 un dossier de travail, une adresse.
-<!-- translates: dfb131c3e0c3bcefbcdef38763adb0ecb129e7a2 -->
+<!-- translates: 3dfaed4c5ee655f96fb9c551fd583fd3bfa2c68f -->

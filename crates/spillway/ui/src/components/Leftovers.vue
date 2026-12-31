@@ -58,7 +58,7 @@ defineProps<{
             :name="text.removeWorktreeName(worktree.path)"
             :done="text.worktreeRemoved"
             :confirm="{ title: text.removeWorktreeTitle, detail: text.removeWorktreeDetail(worktree.path) }"
-            hold
+            tone="danger"
             :action="() => removing(() => client.removeWorktree(name, worktree.path))"
           />
         </td>
@@ -77,7 +77,7 @@ defineProps<{
               :name="text.removeRouteName(route.host)"
               :done="text.routeRemoved"
               :confirm="{ title: text.removeRouteTitle, detail: text.removeRouteDetail(route.host) }"
-              hold
+              tone="danger"
               :action="() => removing(() => client.removeRoute(name, route.host!))"
             />
           </template>
