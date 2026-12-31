@@ -60,8 +60,6 @@ export function useShortcuts(options: {
       since = event.timeStamp;
     } else if (key === keys.palette) {
       run = options.palette;
-    } else if (key === keys["workspace-new"]) {
-      run = () => (location.hash = href("workspaces", "new"));
     } else if (key === keys["task-new"]) {
       run = () => (location.hash = href("tasks", "new"));
     } else if (key === keys.help) {

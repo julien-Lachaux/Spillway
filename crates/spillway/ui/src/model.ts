@@ -313,7 +313,7 @@ export function issueTarget(issue: Issue): { label: string; href: string } | nul
     case "update":
       return to("versions", "configuration", "versions");
     case "limit":
-      return to("workspaces", "workspaces");
+      return environment;
     case "workspace-failed":
     case "workspace-containers":
       return issue.named ? to("workspace", "workspaces", `${name}/${issue.slug}`) : null;
@@ -360,10 +360,10 @@ export function linked(project: ProjectGroup, environments: EnvironmentSnapshot[
   return { ...project, clones: named(project.clones), workspaces: named(project.workspaces) };
 }
 
-/** Named environments that run workspaces but never said which repositories they hold. */
-export function unreadRepositories(environments: EnvironmentSnapshot[]): string[] {
+/** Named environments that run workspaces but never said which ones, or which repositories they hold. */
+export function unread(environments: EnvironmentSnapshot[], what: "repositories" | "workspaces"): string[] {
   return environments
-    .filter((e) => e.name !== null && hasRole(e, "dev") && !e.repositories)
+    .filter((e) => e.name !== null && hasRole(e, "dev") && !e[what])
     .map(environmentName);
 }
 

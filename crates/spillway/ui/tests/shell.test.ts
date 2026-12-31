@@ -127,7 +127,6 @@ it("shows the client version in the status bar and in the configuration", async 
 
 describe("a creation form", () => {
   it.each([
-    ["#/workspaces/new", "#/workspaces", "Ateliers"],
     ["#/tasks/new", "#/tasks", "Tâches"],
     ["#/add-environment", "#/environments", "Environnements"],
   ])("opened at %s closes onto its list", async (hash, list, name) => {
@@ -142,8 +141,8 @@ describe("a creation form", () => {
   it("closed with Escape goes back where it was opened from", async () => {
     const user = userEvent.setup();
     mount(fakeClient(), "#/overview");
-    await user.click(await page.findByRole("link", { name: "Nouvel atelier" }));
-    await page.findByRole("dialog", { name: "Nouvel atelier" });
+    await user.click(await page.findByRole("link", { name: "Nouvelle tâche" }));
+    await page.findByRole("dialog", { name: "Nouvelle tâche" });
     await user.keyboard("{Escape}");
     await expect.poll(() => location.hash).toBe("#/overview");
     await expect.poll(() => page.queryByRole("dialog")).toBeNull();
@@ -190,14 +189,14 @@ describe("keys", () => {
     return userEvent.setup();
   }
 
-  it("opens a new workspace with n, but not in a field", async () => {
+  it("opens a new task with t, but not in a field", async () => {
     const user = await ready("#/tasks");
     await user.click(main().getByLabelText("État"));
-    await user.keyboard("n");
+    await user.keyboard("t");
     expect(location.hash).toBe("#/tasks");
     (await heading("Tâches")).focus();
-    await user.keyboard("n");
-    expect(await heading("Nouvel atelier")).toBeTruthy();
+    await user.keyboard("t");
+    expect(await heading("Nouvelle tâche")).toBeTruthy();
   });
 
   it("opens the shortcuts with ?, from elsewhere and again from there", async () => {
@@ -211,13 +210,25 @@ describe("keys", () => {
   });
 
   it("leaves to the operator a key given away before its action existed", () => {
-    expect(keysOf({ "task-new": "n" })).toMatchObject({ "task-new": "n", "workspace-new": "" });
-    expect(keysOf({ "go:journal": "n" })["workspace-new"]).toBe(defaultKeys["workspace-new"]);
+    expect(keysOf({ help: "t" })).toMatchObject({ help: "t", "task-new": "" });
+    expect(keysOf({ "go:journal": "t" })["task-new"]).toBe(defaultKeys["task-new"]);
     expect(keysOf({ "go:overview": "t", "go:journal": "z" })["go:overview"]).toBe("t");
   });
 
+  it("gives to another action the key chosen before for one that is gone", async () => {
+    const client = fakeClient();
+    await client.saveConfiguration({ shortcuts: { "workspace-new": "x" } });
+    const save = vi.spyOn(client, "saveConfiguration");
+    mount(client, "#/configuration/shortcuts");
+    const user = userEvent.setup();
+    await user.click(await page.findByRole("button", { name: /Nouvelle tâche/ }));
+    await user.clear(page.getByRole("textbox"));
+    await user.type(page.getByRole("textbox"), "x{Enter}");
+    expect(save).toHaveBeenCalledWith({ shortcuts: { "task-new": "x" } });
+  });
+
   it("moves between the entries of a row menu with the arrows", async () => {
-    const user = await ready("#/workspaces");
+    const user = await ready("#/projects/demo-site");
     const [summary] = document.querySelectorAll<HTMLElement>(".row-menu summary");
     const menu = summary!.parentElement as HTMLDetailsElement;
     menu.open = true;

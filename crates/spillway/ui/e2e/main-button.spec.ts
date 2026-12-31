@@ -55,7 +55,7 @@ test("the main button of a dialog stays at the bottom right, in sight", async ({
   await linkGithub(page);
   for (const [width, height] of windows) {
     await page.setViewportSize({ width, height });
-    for (const hash of ["#/new-group", "#/new-project", "#/tasks/new", "#/workspaces/new", "#/add-environment"]) {
+    for (const hash of ["#/new-group", "#/new-project", "#/tasks/new", "#/add-environment"]) {
       await page.goto(`/${hash}`);
       await expect(page.locator(".dialog .primary")).toBeVisible();
       expect(await place(page), `${hash} ${width}`).toEqual({ inFooter: true, seen: true, right: 19, bottom: 11 });

@@ -27,7 +27,7 @@ const HOLD_MS = 600;
 
 const props = defineProps<{
   label: string;
-  done: string;
+  done: string | (() => string);
   action: () => Promise<void>;
   /** Asked before an action that removes or stops something. */
   confirm?: {
