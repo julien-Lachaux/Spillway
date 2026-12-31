@@ -15,7 +15,7 @@ use spillway_ui_data::{
 };
 
 use crate::app::{lock, now, App};
-use crate::reads::{hosts, list, ActivityKind, Collected, Orchestrator, Run};
+use crate::reads::{list, ActivityKind, Collected, Orchestrator, Run};
 use crate::snapshots::time;
 use crate::{CommandError, Fleet};
 
@@ -176,7 +176,9 @@ impl<F: Fleet> App<F> {
             .filter(|s| s.status != Status::Absent)
             .filter_map(|s| Some((s.name.as_deref()?, s.status == Status::Ok)))
             .collect();
-        let orchestrators: Vec<(&str, bool)> = hosts(&environments)
+        let orchestrators: Vec<(&str, bool)> = self
+            .hosts(&environments)
+            .into_iter()
             .map(|(name, s)| (name, s.status == Status::Ok))
             .collect();
         let (attempts, passes) = thread::scope(|scope| {
@@ -293,7 +295,9 @@ impl<F: Fleet> App<F> {
             .filter(|s| s.has_role(Role::Runner))
             .filter_map(|s| Some((s.name.as_deref()?, s.status == Status::Ok)))
             .collect();
-        let orchestrators: Vec<(&str, bool)> = hosts(environments)
+        let orchestrators: Vec<(&str, bool)> = self
+            .hosts(environments)
+            .into_iter()
             .map(|(name, s): (&str, &Snapshot)| (name, s.status == Status::Ok))
             .collect();
         let (runs, tasks) = thread::scope(|scope| {

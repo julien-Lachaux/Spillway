@@ -102,6 +102,10 @@ export interface DataClient {
   groups(): Promise<KnownGroup[]>;
   /** The orchestrator processes, one per environment that hosts one. */
   orchestrators(): Promise<Orchestrator[]>;
+  /** That of this workstation, which runs until the application quits. */
+  startOrchestrator(): Promise<void>;
+  /** Only one that this application started. */
+  stopOrchestrator(): Promise<void>;
   /** `task.list` and `task.show` of every orchestrator that answers. */
   tasks(): Promise<Collected<TrackedTask>>;
   /**
@@ -151,6 +155,10 @@ export interface DataClient {
   desktop(): Promise<Desktop>;
   /** Shows an alert of the system, whatever the settings. */
   testNotification(): Promise<void>;
+  /** Quits the application. `stop`: its orchestrator and the agents at work here first; when one cannot be, it stays. */
+  quit(stop: boolean): Promise<void>;
+  /** Says that the question asked before quitting is shown: without it, the application quits. */
+  quitShown(): Promise<void>;
   // Actions. Each answers once done and fails with the code of the refusal. None is possible on
   // an environment that cannot be reached.
   /** `workspace.up`: a new workspace, or one started again. Answers with its slug. */
@@ -1596,6 +1604,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
           throw new CommandFailure("orchestrator_missing", "", target);
         }
         if (environment === "local" && target !== "local") throw new CommandFailure("orchestrator_elsewhere", "", target);
+        if (found.state === "stopped") throw new CommandFailure("orchestrator_stopped", "", target);
         orchestrator(target);
         found.projects = [...found.projects, project].sort();
         return { orchestrator: target, already: false };
@@ -1607,6 +1616,21 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         deployments.splice(deployments.indexOf(found), 1);
       }),
     orchestrators: () => answer(() => all.orchestrators),
+    startOrchestrator: () =>
+      answer(() => {
+        reachable("local");
+        const found = all.orchestrators.find((o) => o.environment === "local");
+        if (found?.state === "running") return;
+        const started = { environment: "local", version: "0.1.0", projects: [], stopped: [], ...found };
+        Object.assign(started, { state: "running", since: new Date().toISOString(), own: true });
+        all.orchestrators = [started as Orchestrator, ...all.orchestrators.filter((o) => o !== found)];
+      }),
+    stopOrchestrator: () =>
+      answer(() => {
+        const found = all.orchestrators.find((o) => o.environment === "local");
+        if (found?.state === "running" && !found.own) throw new CommandFailure("orchestrator_not_ours");
+        if (found) Object.assign(found, { state: "stopped", since: null, own: false });
+      }),
     tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
     // Nothing moves by itself here.
     localNow: () => answer(() => null),
@@ -1620,6 +1644,8 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     configuration: () => answer(() => configuration),
     desktop: () => answer(() => ({ tray: true, paused: false })),
     testNotification: () => answer(() => undefined),
+    quit: () => answer(() => undefined),
+    quitShown: () => answer(() => undefined),
     saveConfiguration: (change) => answer(() => (configuration = { ...configuration, ...change })),
     listEnvironments: () => answer(() => environments),
     attention: () =>

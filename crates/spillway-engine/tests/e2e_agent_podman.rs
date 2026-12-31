@@ -20,7 +20,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use spillway_engine::agent::{self, Agent, Input};
+use spillway_engine::agent::{self, Agent, Input, Purpose};
 use spillway_engine::gateway::Gateway;
 use spillway_engine::podman::{PodmanConfig, PodmanEngine};
 use spillway_engine::posture::MountRules;
@@ -161,6 +161,7 @@ async fn an_agent_sees_its_worktree_only_on_real_podman() {
     fs::write(&rules, "").unwrap();
     let image = pinned(&image);
     let plan = agent::plan(Agent {
+        purpose: Purpose::Agent,
         workspace: &names,
         environment: "e2e",
         project: "demo",
@@ -172,6 +173,7 @@ async fn an_agent_sees_its_worktree_only_on_real_podman() {
             source: &program,
             target: "/opt/agent",
         }],
+        home: None,
         resources: ResourceLimits::new(0.5, 128 << 20, 64).unwrap(),
         gateway: Gateway {
             image,
@@ -182,8 +184,10 @@ async fn an_agent_sees_its_worktree_only_on_real_podman() {
     .unwrap();
 
     let engine = PodmanEngine::new(PodmanConfig::new(NetworkName::new("edge").unwrap())).unwrap();
-    let cleanup = Cleanup(agent::name(&names));
-    let id = agent::start(&engine, &names, &plan).await.unwrap();
+    let cleanup = Cleanup(Purpose::Agent.name(&names));
+    let id = agent::start(&engine, Purpose::Agent, &names, &plan)
+        .await
+        .unwrap();
     let outcome = engine
         .wait(&id, Some(Duration::from_secs(120)))
         .await

@@ -114,8 +114,12 @@ const COMMANDS: &[&str] = &[
     "groups",
     "group_save",
     "group_sync",
+    "orchestrator_start",
+    "orchestrator_stop",
     "desktop",
     "notification_test",
+    "quit",
+    "quit_shown",
 ];
 
 fn main() {

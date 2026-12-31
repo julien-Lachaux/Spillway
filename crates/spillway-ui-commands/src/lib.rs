@@ -22,6 +22,7 @@ mod publication;
 mod reads;
 mod reviews;
 mod rules;
+mod serving;
 mod settings;
 mod setup;
 mod snapshots;

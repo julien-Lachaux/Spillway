@@ -220,7 +220,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `list_runs`, `list_worktrees` | `environment` | reading | `run.list`, `worktree.list`, last state |
 | `list_routes` | `environment` | routes | `route.list` |
 | `containers`, `logs` | `environment`, `slug` | usage, lines | `workspace.stats`, `workspace.logs` |
-| `orchestrators` | | processes and per-project place | orchestrator `status` |
+| `orchestrators` | | processes and per-project place | orchestrator `status`; the workstation is asked whatever its roles say, as soon as it has the program |
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `local_now` | | `{workspaces, orchestrator, tasks}` of the workstation alone, each `null` when it did not say; `null` when the workstation did not answer the last collection, or before the first | `workspace.list`, orchestrator `status`, `task.list`, without any connection |
 | `activity` | | events, newest first | orchestrator `event.list` |
@@ -281,12 +281,16 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `group_save` | `name`, `description`, `context` (`owner/repo`, `<forge>/<owner>/<repo>` or null), `create` | `group.set` on every `dev` environment; answers `{environment, error, removed_key}` for each, and fails when none did it. `name_taken` for a new group whose name a group or project has |
 | `group_sync` | `environment`, `group`, `context` (as shown) | `repo.prepare`, then `group.sync` once the forge accepts the key; answers the key to add (`page`, `title`, `public_key`, `fingerprint`), or null when done. `values_differ` unless every environment that says something says this context |
 | `project_stop` | `orchestrator`, `project`, `stop_tasks` | `project.stop`; `stop_tasks` is what the operator agreed to |
+| `orchestrator_start` | none | `spillway-orchestrator serve --attached` on the workstation, after `environment.request-roles` when its program is missing (the role brings it). It ends with the application: nothing works unattended on a workstation (operator decision, 2026-12-26). One that runs already is left as it is |
+| `orchestrator_stop` | none | ends the one this application started (`own` in `orchestrators`); `orchestrator_not_ours` for another |
 | `project_start` | `orchestrator`, `project` | `project.start` |
 | `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `defaults?`, `notifications?`, `ssh_agent?` | client settings; what is not given is kept |
 | `mark_read` | `ids`, `read?` (true when absent; false takes the marks off) | the database |
 
-The shell answers two commands itself (`SHELL_COMMANDS`): `desktop` gives `{tray, paused}` (whether
-the desktop shows icons, whether alerts are paused), and `notification_test` shows a fixed alert.
+The shell answers four commands itself (`SHELL_COMMANDS`): `desktop` gives `{tray, paused}` (whether
+the desktop shows icons, whether alerts are paused), `notification_test` shows a fixed alert,
+`quit_shown` says that the question asked before quitting is on the screen, and `quit` (`stop`) ends the application. With `stop`, it first ends its orchestrator, then the sessions
+at work or starting on the workstation (`agent.stop`, asked again for 10 s while `busy`); one that cannot be stopped keeps the application open.
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a
 long press. The actor is `operator`.
@@ -495,6 +499,15 @@ itself is used.
   never out of reach. On Linux, that is asked to `org.kde.StatusNotifierWatcher` (500 ms at most):
   GNOME has none without an extension. The two switches are then disabled, with the reason. If the
   area goes while the window is hidden, the window comes back at the next watch.
+- **Quitting** (the window or the icon's menu) while a task is under way shows the window and sends
+  it the event `quitting` with the titles of these tasks: the view asks whether to let them finish or to
+  stop them. While the application's own orchestrator runs, a task is under way from its creation to its
+  end (operator decision, 2026-12-31), its agent started or not and on any environment, unless it waits
+  for the operator (`approval`, `operator`, `publication`) or its project is stopped. Without that
+  orchestrator, only a task whose agent has a session on the workstation (`agent.show`) counts. Nothing
+  is asked for an orchestrator started elsewhere, or when the tasks cannot be read.
+  A view that does not say within 3 seconds that it shows the question (`quit_shown`) does not hold
+  the application: it quits.
 - **On Linux**, every alert goes through one D-Bus connection, kept for the life of the application:
   GNOME takes away the alerts of a connection that closes. The icon is built once, then hidden and
   shown: the library refuses a second one of the same name.

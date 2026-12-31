@@ -56,15 +56,16 @@ describe("a creation form", () => {
       const screen = mount(fakeClient(), hash);
       await screen.findByRole("heading", { level: 1 }).catch(() => null);
       const dialog = await within(document.body).findByRole("dialog");
-      const controls = [...dialog.querySelectorAll<HTMLElement>("a[href], button, select, input:not([disabled]), textarea")];
+      // Read again each time: a card may come in while the focus moves.
+      const controls = () => [...dialog.querySelectorAll<HTMLElement>("a[href], button, select, input:not([disabled]), textarea")];
       await expect.poll(() => dialog.contains(document.activeElement)).toBe(true);
       const reached = new Set<Element>([document.activeElement!]);
-      for (let stop = 0; stop < controls.length; stop++) {
+      for (let stop = 0; stop < controls().length; stop++) {
         await user.tab();
         expect(dialog.contains(document.activeElement)).toBe(true);
         reached.add(document.activeElement!);
       }
-      for (const control of controls) expect(reached).toContain(control);
+      for (const control of controls()) expect(reached).toContain(control);
     },
   );
 });

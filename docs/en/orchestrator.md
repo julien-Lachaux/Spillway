@@ -14,6 +14,7 @@ publication. The workstation publishes it (below).
 | Command | What it does |
 | --- | --- |
 | `serve` | Runs until stopped. The only process that writes the state. Refuses to run as root. |
+| `serve --attached` | The same, until its standard input is closed: how the desktop application starts it, so that it ends with it. |
 | `service install\|remove\|status` | `serve` as a systemd user service. |
 | `rpc` | Reads one JSON request on stdin, writes one JSON result line. |
 | `version` | Name, version and contracts, as one line of JSON. |
@@ -21,7 +22,8 @@ publication. The workstation publishes it (below).
 
 `spillway-orchestrator service install` runs `serve` as a systemd user service (no root), which
 starts with the session and restarts after a failure; `service remove` and `service status`. On a
-server, `loginctl enable-linger` keeps it running without a login.
+server, `loginctl enable-linger` keeps it running without a login. On the workstation, start it from the
+[application](desktop.md) instead: it then never works while nobody is there.
 
 ## Requests
 
@@ -171,7 +173,7 @@ Every 5 seconds, oldest task first:
   (`interrupted`). Past the time limit it is stopped.
 - **A session that says `done`** is followed by the project's tests (`workspace.tests-start`,
   `tests-show`), if its base branch declares any. They must pass: a red run is a failure, and the
-  `fixer` gets the end of the output. A runner that cannot be reached, a missing command or
+  `fixer` gets the end of the output. A runner that cannot be reached, a missing command, image or
   approval, or uncommitted files make the task wait (`runner`, `operator`); it is never passed on.
 - **An ended attempt** is journalled (`finish`). Passed work goes to `review`; anything else makes
   a new attempt, until `max_attempts` since the last `task.retry`. After a

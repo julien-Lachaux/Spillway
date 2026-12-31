@@ -65,6 +65,7 @@ import DeploymentScreen from "./screens/DeploymentScreen.vue";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
 import { environmentName, linked, ownThresholdsKey, projectNamed, thresholds, thresholdsKey, welcomeSteps } from "./model";
+import QuitDialog from "./components/QuitDialog.vue";
 import OverviewScreen from "./screens/OverviewScreen.vue";
 import ProjectScreen from "./screens/ProjectScreen.vue";
 import ProjectsScreen from "./screens/ProjectsScreen.vue";
@@ -88,7 +89,7 @@ import SplitHandle from "./components/SplitHandle.vue";
 import { ICONS, MAX, useSidebar } from "./sidebar";
 import { useToasts } from "./toasts";
 
-const props = withDefaults(defineProps<{ client: DataClient; frame?: AppWindow }>(), { frame: fakeWindow });
+const props = withDefaults(defineProps<{ client: DataClient; frame?: AppWindow }>(), { frame: () => fakeWindow() });
 const display = useDisplay(props.frame);
 provide(displayKey, display);
 const { zoom, said: zoomSaid } = display;
@@ -697,6 +698,20 @@ watch(route, (now, before) => {
   else if (topicOf(now) !== topicOf(before)) helped.value = helpFor(now);
 });
 
+/** The tasks whose agent works here while the operator quits; `null`: nothing to ask. */
+const quitting = shallowRef<string[] | null>(null);
+const listening = props.frame.listen("quitting", async ({ payload }) => {
+  quitting.value = payload;
+  await nextTick();
+  void props.client.quitShown();
+});
+onUnmounted(async () => (await listening)());
+function stay(): void {
+  quitting.value = null;
+  // The orchestrator may have been stopped, or the agents ended.
+  void refresh();
+}
+
 onMounted(load);
 useRefresh(refresh, follow);
 useShortcuts({
@@ -732,6 +747,7 @@ watch(route, async () => {
 </script>
 
 <template>
+  <QuitDialog v-if="quitting" :client="client" :tasks="quitting" @close="stay" />
   <!-- The first launch covers the window: neither sidebar nor status bar. -->
   <WelcomeScreen
     v-if="route.screen === 'welcome' && configuration && environments"
@@ -946,7 +962,7 @@ watch(route, async () => {
           :orchestrators="orchestrators"
           :rules="rules"
           :part="route.part"
-          :version="configuration?.version ?? null"
+          :configuration="configuration"
           :groups="groups.map((g) => g.name)"
           @read="readIssues"
         />
@@ -1023,9 +1039,9 @@ watch(route, async () => {
         <NewTaskScreen
           v-if="creating.list === 'tasks'"
           :client="client"
-          :orchestrators="orchestrators ?? []"
+          :orchestrators="orchestrators"
           :projects="linkedProjects"
-          :default-environment="configuration?.defaults?.execution"
+          :configuration="configuration"
         />
         <EditGroupScreen
           v-else-if="creating.list === 'groups'"

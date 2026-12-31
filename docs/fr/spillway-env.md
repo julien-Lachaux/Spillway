@@ -667,6 +667,30 @@ testé, la fin de la sortie et l'`outcome` :
 | `timeout`, `cancelled` | code 124 ou 130 sans cette ligne |
 | `error` | `runq-remote` ou le runner a échoué (requête refusée, tout code sans la ligne de fin du runner), ou le run a été perdu |
 
+### Les tests sans runner
+
+Sur un poste sans runner rattaché (`SPILLWAY_RUNNER` absent, pas de `runq-remote`), `workspace tests-start` lance les mêmes
+commandes dans un conteneur de cette machine. Un runner passe toujours devant dès qu'il y en a un, et un environnement distant
+ne le fait jamais. Les runs des règles ont toujours besoin d'un runner.
+
+À faire une fois :
+
+1. une image dans la définition, sur la branche de base : `runs.image`, sinon `agents.image`, épinglée par son empreinte, avec les
+   outils du projet dedans ;
+2. cette image et celle de la passerelle sur la machine : rien n'est téléchargé tout seul. L'erreur nomme celle qui manque, par
+   exemple `podman pull <image>` ;
+3. les noms de domaine que joignent `runs.prepare` et les tests, comme le registre d'un gestionnaire de paquets, dans
+   `egress.toml` ([agents en conteneur](#agents-en-conteneur)).
+
+Chaque run a sa propre copie du commit testé, supprimée à la fin : `runs.prepare` d'abord, puis les commandes, avec `runs.env` et
+`runs.env_template` comme sur un runner. Un seul run à la fois pour toute la machine, les autres attendent leur tour. Les limites
+sont celles d'un agent (`SPILLWAY_AGENT_CPUS`, `_MEMORY`, `_PIDS`), et une commande est arrêtée après 3 heures. La sortie est là une
+fois la commande finie.
+
+**Ce que le conteneur n'a pas** : les fichiers que Git ne connaît pas (`.env`, clés), les données de Git (aucune commande `git` ne
+marche), tout autre dossier, l'application du workspace, le moteur, et une route vers un réseau autre que les noms listés. Des tests de
+bout en bout doivent démarrer ce qu'ils testent.
+
 ## Runs des règles
 
 Utilisés par l'orchestrateur pour les [règles](orchestrator.md#règles) d'un projet :
@@ -1056,4 +1080,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
-<!-- translates: 713a137bb50849e659fecdfbc4323c5af10063a5 -->
+<!-- translates: 7954d6312703db93ef1c87d985559de54c8e0f95 -->
