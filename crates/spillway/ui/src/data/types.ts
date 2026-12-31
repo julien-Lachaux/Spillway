@@ -925,6 +925,36 @@ export interface ProjectAgents {
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
 }
 
+/** What the default branch on GitHub says of the agents, and the changes that wait for a review. */
+export interface AgentSettings {
+  agents: {
+    key: string;
+    active: boolean;
+    /** What Spillway deduces when the project says nothing, and why. */
+    automatic: boolean;
+    why: string;
+    /** The project adds instructions to it. */
+    customised: boolean;
+  }[];
+  /** Its definitions are still in `.claude/agents/`, where an earlier Spillway put them. */
+  former: boolean;
+  /** Of the list of the active agents. */
+  pending: PullRequest | null;
+  /** Of the instructions, by agent. */
+  pending_texts: Record<string, PullRequest>;
+}
+
+export interface AgentTexts {
+  /** Of the pinned version: never edited. `null`: the default branch does not have it. */
+  provided: string | null;
+  provided_path: string;
+  /** Of the project; `null`: none. */
+  project: string | null;
+  project_path: string;
+  /** The project keeps it where it is not changed from here. */
+  elsewhere: boolean;
+}
+
 export type Isolation = "standard" | "sandbox" | "container";
 
 /** A pull request that changes the mode of the agents and waits for a review. */

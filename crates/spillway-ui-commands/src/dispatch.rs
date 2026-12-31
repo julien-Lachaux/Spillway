@@ -17,7 +17,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 111] = [
+pub const COMMANDS: [&str; 115] = [
     "list_environments",
     "attention",
     "notices",
@@ -110,6 +110,10 @@ pub const COMMANDS: [&str; 111] = [
     "documentation_open",
     "agent_mode",
     "agent_mode_change",
+    "agent_choices",
+    "agent_choices_change",
+    "agent_text",
+    "agent_text_change",
     "latest_release",
     "environment_update",
     "model_matrix",
@@ -493,6 +497,30 @@ struct ChangeMode {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ChooseAgents {
+    repository: String,
+    active: BTreeMap<String, bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfAgent {
+    repository: String,
+    agent: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WriteAgent {
+    repository: String,
+    agent: String,
+    /// What was there when it was opened.
+    read: Option<String>,
+    content: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SyncGroup {
     environment: String,
     group: String,
@@ -724,6 +752,27 @@ impl<F: Fleet> App<F> {
             "agent_mode_change" => {
                 let a: ChangeMode = arguments(args)?;
                 result(self.agent_mode_change(&a.repository, &a.isolation, a.image.as_deref()))
+            }
+            "agent_choices" => {
+                let a: OfRepository = arguments(args)?;
+                result(self.agent_choices(&a.repository))
+            }
+            "agent_choices_change" => {
+                let a: ChooseAgents = arguments(args)?;
+                result(self.agent_choices_change(&a.repository, &a.active))
+            }
+            "agent_text" => {
+                let a: OfAgent = arguments(args)?;
+                result(self.agent_text(&a.repository, &a.agent))
+            }
+            "agent_text_change" => {
+                let a: WriteAgent = arguments(args)?;
+                result(self.agent_text_change(
+                    &a.repository,
+                    &a.agent,
+                    a.read.as_deref(),
+                    a.content.as_deref(),
+                ))
             }
             "github_repositories" => {
                 let a: Listing = arguments(args)?;

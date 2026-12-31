@@ -45,6 +45,7 @@ const PIDS: &str = "512";
 const GIVEN: &str = "given";
 pub(super) const PROGRAM: &str = "/agent";
 pub(super) const BRIEF: &str = "/spillway/brief";
+pub(super) const INSTRUCTIONS: &str = "/spillway/instructions.md";
 pub(super) const KEY: &str = "/spillway/key";
 pub(super) const REPORT: &str = "/tmp/spillway-report.json";
 /// What the last line of the container begins with.
@@ -118,9 +119,27 @@ impl Provided {
             .map(str::to_string)
             .to_vec();
         argv.push(variable);
-        argv.extend(provider::arguments(&self.provider.command, model, role));
+        argv.extend(provider::arguments(
+            &self.provider.command,
+            model,
+            role,
+            INSTRUCTIONS,
+        ));
         argv
     }
+
+    /// What the program reads on its standard input.
+    pub fn input(&self, work: &Work<'_>) -> Result<String, String> {
+        input(&self.provider.command, work.instructions, work.brief)
+    }
+}
+
+pub(super) fn input(command: &[String], told: &Path, brief: &Path) -> Result<String, String> {
+    let read = |path: &Path, what: &str| {
+        fs::read_to_string(path).map_err(|e| format!("cannot read the {what}: {e}"))
+    };
+    let (told, brief) = (read(told, "instructions")?, read(brief, "brief")?);
+    Ok(provider::input(command, &told, &brief))
 }
 
 pub(super) fn provided(
@@ -290,10 +309,17 @@ pub struct Work<'a> {
     /// The files of the session; the brief is there.
     pub dir: &'a Path,
     pub brief: &'a Path,
+    pub instructions: &'a Path,
     pub role: &'a str,
     pub model: &'a str,
     pub env: BTreeMap<String, String>,
     pub limit: Duration,
+}
+
+impl Work<'_> {
+    pub(super) fn told(&self) -> Result<Vec<u8>, String> {
+        fs::read(self.instructions).map_err(|e| format!("cannot read the instructions: {e}"))
+    }
 }
 
 /// How a session ended.
@@ -397,8 +423,14 @@ pub async fn run(
         .file("egress.toml", provided.list.as_bytes(), 0o644)
         .map_err(unwritten)?;
     let gateway = copy_this_program(&given.folder).map_err(unwritten)?;
-    let brief = fs::read(work.brief).map_err(|e| format!("cannot read the brief: {e}"))?;
-    let brief = given.file("brief", &brief, 0o600).map_err(unwritten)?;
+    let input = provided.input(&work)?;
+    let brief = given
+        .file("brief", input.as_bytes(), 0o600)
+        .map_err(unwritten)?;
+    let told = work.told()?;
+    let told = given
+        .file("instructions.md", &told, 0o600)
+        .map_err(unwritten)?;
     let key = match &provided.key {
         Some(key) => Some(given.file("key", key, 0o600).map_err(unwritten)?),
         None => None,
@@ -411,6 +443,10 @@ pub async fn run(
         Input {
             source: &brief,
             target: BRIEF,
+        },
+        Input {
+            source: &told,
+            target: INSTRUCTIONS,
         },
     ];
     inputs.extend(key.as_ref().map(|source| Input {

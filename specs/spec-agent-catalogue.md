@@ -113,14 +113,16 @@ Checks:
 
 | Path | Kind | Content |
 | --- | --- | --- |
-| `.claude/agents/spillway-<key>.md` | `agent-definition` | one per provided agent |
+| `.spillway/agents/<key>.md` | `agent-definition` | one per provided agent |
 | `.spillway/agent-instructions.md` | `agent-instructions` | what every agent follows, conventions included, each under its key |
 
 - Every release embeds these files; they replace today's placeholders.
 - **All** definitions are written, active or not, so that the managed set stays the embedded set
   of the pinned version and `check` compares it as today. Activation is applied by whoever starts
   an agent. `.spillway/agent-instructions.md` says to start no inactive agent.
-- The `spillway-` prefix keeps them apart from the project's own agents.
+- They were in `.claude/agents/spillway-<key>.md` until 2026-12-28, a folder of one engine. `upgrade` moves
+  them; until a project has done it, whoever reads a definition falls back to the former place. No copy is
+  left in `.claude/`.
 - A definition holds: front matter (name, description, tools; **no model**), the mission, its
   limits, the conventions it must apply, and the overlay instruction.
 - The rules are code in the library, versioned with Spillway: a project gets new rules only by
@@ -139,6 +141,10 @@ only, offline, never writes). `check` runs the same function for the errors and 
 - UTF-8 text, at most 32 KiB (`overlay_too_large`).
 - Never a managed file, never listed in the lock, never touched by `sync` or `upgrade`.
 - An overlay for an inactive agent gives the warning `overlay_unused`.
+- **Handed over by `spillway-env`**, never left to the agent to find: the shared instructions, the
+  definition without its front matter and the overlay, in this order, read on the default base branch when the
+  session starts. The provider's command takes them as a file (`{instructions}`), or they come before the
+  brief. A declared overlay that is missing or unreadable refuses the start.
 - To verify in practice (already asked on 2026-12-22): that models do read it. The end-to-end
   check is a marker instruction in an overlay that the agent's output must show.
 

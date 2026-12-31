@@ -280,7 +280,8 @@ exec {PODMAN} "$@""#
             "root/etc/spillway/providers.toml",
             &format!(
                 "[providers.demo]\ncommand = [\"none\"]\n[providers.demo.container]\n\
-                 program = \"{}\"\ncommand = [\"/agent\", \"{{model}}\", \"{{role}}\"]\n\
+                 program = \"{}\"\ncommand = [\"/agent\", \"{{model}}\", \"{{role}}\", \
+                 \"{{instructions}}\"]\n\
                  key = \"DEMO_KEY\"\nkey_file = \"{}\"\n",
                 self.text("program/agent"),
                 self.text("key")
@@ -781,12 +782,14 @@ fn a_workspace_cannot_reach_into_another_on_real_podman() {
 const AGENT: &str = r#"#!/bin/sh
 echo "args=$1,$2"
 echo "brief=$(cat)"
+echo "instructions=$(head -c 25 "$3")"
 echo "key=$DEMO_KEY"
 echo "user=$(id -u)"
 echo "files=$(ls /workspace)"
 try() { name=$1; shift; if "$@" 2>/dev/null >&2; then echo "$name=yes"; else echo "$name=no"; fi; }
 try writes-root touch /escape
 try writes-program sh -c 'echo x >> /agent'
+try writes-instructions sh -c 'echo x >> /spillway/instructions.md'
 try writes-git-file sh -c 'echo x >> /workspace/.git'
 try moves-git-file mv /workspace/.git /workspace/git
 try mounts mount -t tmpfs none /mnt
@@ -880,6 +883,8 @@ fn an_isolated_agent_works_in_its_container_only_on_real_podman() {
     for expected in [
         "args=model-a,dev-back",
         "brief=the brief",
+        "instructions=You are the agent `dev-ba",
+        "writes-instructions=no",
         "key=a-key",
         "user=0",
         "writes-root=no",

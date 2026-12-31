@@ -12,7 +12,7 @@ use spillway_project::definition::{DEFINITION_PATH, MAX_BYTES, RULES_PATH};
 use super::git::Git;
 use super::{internal, project, Context, Output};
 
-const MAX_OVERLAY_BYTES: u64 = 32 * 1024;
+pub(super) const MAX_OVERLAY_BYTES: u64 = 32 * 1024;
 const LOCK_PATH: &str = ".spillway/lock.toml";
 const MAX_LOCK_BYTES: u64 = 1 << 20;
 /// Longest version given to a caller.

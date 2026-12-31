@@ -5,6 +5,7 @@
 //! never executes anything, bounds the size and depth of what it reads, and never repeats a
 //! rejected value in a message.
 
+mod active;
 mod agents;
 mod containers;
 mod env_file;
@@ -27,6 +28,7 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 
+pub use active::set_active_agents;
 pub use agents::{agent_settings, AgentSettings, Isolation};
 pub use containers::{workspace_containers, WorkspaceContainer, WorktreeAccess};
 pub use env_file::{workspace_env_file, EnvFile};
